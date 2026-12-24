@@ -20,6 +20,7 @@ const PARTS: [string, (message: MessageInput) => unknown][] = [
   ['push', ({ push }) => push],
   ['page à ouvrir', ({ link }) => link],
   ['horaires', ({ anytime }) => anytime],
+  ['refus possible', ({ label }) => label],
 ];
 
 export const differences = (a: MessageInput, b: MessageInput): string[] =>

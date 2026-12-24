@@ -11,6 +11,7 @@ const seconds = (from: string, to: string) =>
 function describe(s: Send, timezone: string): { label: string; badge: string; detail: string | null } {
   if (s.status === 'failed') return { label: 'Échec', badge: 'badge error', detail: s.error };
   if (s.status === 'skipped') return { label: 'Non envoyé', badge: 'badge', detail: s.error };
+  if (s.status === 'refused') return { label: 'Refusé', badge: 'badge', detail: s.error };
   if (s.status === 'canceled') return { label: 'Annulé', badge: 'badge', detail: s.error };
   if (s.planned) {
     const why = s.sendAt ? "à la demande de l'app" : "à l'ouverture des envois";

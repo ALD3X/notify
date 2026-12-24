@@ -6,6 +6,7 @@ import { json } from 'node:stream/consumers';
 import {
   type AlertInput,
   cancelNotification,
+  getPreferences,
   type NotifyInput,
   notify,
   raiseAlert,
@@ -125,6 +126,13 @@ const actions: Record<string, (form: Form) => Call> = {
   logout: () => ({
     code: `unregisterDevice(${JSON.stringify(phone)})`,
     run: () => unregisterDevice(phone),
+  }),
+  preferences: () => ({
+    code: `getPreferences('${userId}')`,
+    run: async () => {
+      const { url } = await getPreferences(userId);
+      return url ?? "Le service n'a pas d'adresse publique : définissez PUBLIC_URL.";
+    },
   }),
   /** Ce qu'il faut au navigateur pour s'inscrire chez Firebase. */
   config: () => ({ code: 'webPushConfig()', run: webPushConfig }),

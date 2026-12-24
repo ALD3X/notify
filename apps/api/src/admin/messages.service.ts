@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
+import { publicUrl } from '../config.js';
 import { transaction } from '../db.js';
 import { compose, type Format, LOGO } from '../email.js';
 import { fill } from '../fill.js';
@@ -28,6 +29,8 @@ export interface MessageInput {
   anytime: boolean;
   /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
   link: string | null;
+  /** Le nom sous lequel une personne peut le refuser. null : il part toujours. */
+  label: string | null;
   email: EmailInput | null;
   push: Content | null;
 }
@@ -37,7 +40,13 @@ export interface Message extends MessageInput {
 }
 
 /** Une version gardée avant l'arrivée d'un réglage prend sa valeur d'ici. */
-const DEFAULTS: MessageInput = { anytime: false, link: null, email: null, push: null };
+const DEFAULTS: MessageInput = {
+  anytime: false,
+  link: null,
+  label: null,
+  email: null,
+  push: null,
+};
 
 export interface TestInput {
   email?: string;
@@ -64,9 +73,10 @@ export class MessagesService {
       event: string;
       anytime: boolean;
       link: string | null;
+      label: string | null;
       contents: { email?: EmailInput; push?: Content };
     }>(
-      `SELECT t.event, COALESCE(m.anytime, false) AS anytime, m.link,
+      `SELECT t.event, COALESCE(m.anytime, false) AS anytime, m.link, m.label,
          json_object_agg(t.channel, CASE t.channel
            WHEN 'email' THEN json_build_object(
              'title', t.title, 'body', t.body, 'format', t.format, 'button', t.button)
@@ -122,10 +132,10 @@ export class MessagesService {
       return content ? [{ channel, format: 'html', button: null, ...content }] : [];
     });
     await tx.query(
-      `INSERT INTO messages (app_id, event, anytime, link) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (app_id, event)
-         DO UPDATE SET anytime = EXCLUDED.anytime, link = EXCLUDED.link`,
-      [appId, event, message.anytime, message.link],
+      `INSERT INTO messages (app_id, event, anytime, link, label) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (app_id, event) DO UPDATE
+         SET anytime = EXCLUDED.anytime, link = EXCLUDED.link, label = EXCLUDED.label`,
+      [appId, event, message.anytime, message.link, message.label],
     );
     await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);
     await tx.query(
@@ -158,7 +168,7 @@ export class MessagesService {
         link: `/apps/${appId}/settings/style`,
       });
     }
-    return { ...message, link };
+    return { ...message, link, label: message.label?.trim() || null };
   }
 
   versions(appId: string, event: string) {
@@ -174,27 +184,29 @@ export class MessagesService {
   /** Ce que la personne recevra, par le même code que les envois. */
   async preview(
     appId: string,
-    { email, push, link }: Omit<MessageInput, 'anytime'>,
+    { email, push, link, label }: Omit<MessageInput, 'anytime'>,
     data: Record<string, unknown>,
     draft?: StyleDraft,
   ) {
     const filled = push && fill({ channel: 'push', format: 'html', button: null, link, ...push }, data);
     return {
-      email: email && (await this.previewEmail(appId, { ...email, link }, data, draft)),
+      email: email && (await this.previewEmail(appId, { ...email, link, label }, data, draft)),
       push: filled && { title: filled.title, body: filled.body, link: filled.link },
     };
   }
 
   private async previewEmail(
     appId: string,
-    email: EmailInput & { link: string | null },
+    { label, ...email }: EmailInput & { link: string | null; label: string | null },
     data: Record<string, unknown>,
     { logo: file, ...draft }: Partial<StyleDraft> = {},
   ) {
     const saved = await this.style.get(appId);
     const logo = file === undefined ? saved.logo : file && readLogo(file);
     const content = fill({ channel: 'email', ...email }, data);
-    const { html, text } = compose(content, { ...saved, ...draft, logo: logo || null });
+    const site = publicUrl();
+    const manage = label && site ? `${site}/preferences/apercu` : null;
+    const { html, text } = compose(content, { ...saved, ...draft, logo: logo || null }, manage);
     const image =
       logo && html.includes(LOGO)
         ? file

@@ -22,6 +22,7 @@ interface Props {
 export function EventsPanel({ stats, period, withApp }: Props) {
   const { events, tracking, timezone } = stats;
   const opens = events.some((e) => e.opened > 0);
+  const refusals = events.some((e) => e.refused > 0);
   return (
     <Panel title="Par événement" description="Le nom de l'événement ouvre ses envois.">
       {events.length === 0 ? (
@@ -36,6 +37,7 @@ export function EventsPanel({ stats, period, withApp }: Props) {
               <th className="num">Réussite</th>
               <th className="num">Échecs</th>
               <th className="num">Sans appareil</th>
+              {refusals && <th className="num">Refusés</th>}
               <th className="num">Délai médian</th>
               {tracking && <th className="num">Livrés</th>}
               {opens && <th className="num">Ouverts</th>}
@@ -69,6 +71,7 @@ export function EventsPanel({ stats, period, withApp }: Props) {
                     {formatCount(e.failed)}
                   </td>
                   <td className="num">{email ? '–' : formatCount(e.skipped)}</td>
+                  {refusals && <td className="num">{formatCount(e.refused)}</td>}
                   <td className="num">{formatDuration(e.median)}</td>
                   {tracking && (
                     <td className="num">

@@ -16,8 +16,7 @@ export default async function MessagePage({
   const sender = app.senderName || app.senderEmail;
   const { rights } = app;
   if (!rights.write) {
-    const { email, push, link } = message;
-    const shown = await preview(id, { email, push, link, data: {} });
+    const shown = await preview(id, { ...message, data: {} });
     return (
       <Panel
         title={message.event}
@@ -33,6 +32,7 @@ export default async function MessagePage({
       app={id}
       sender={sender}
       hours={app.hours}
+      canUnsubscribe={app.canUnsubscribe}
       message={message}
       versions={versions.map(({ savedAt, savedBy, ...version }) => ({
         ...version,

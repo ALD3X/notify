@@ -79,6 +79,16 @@ test("l'habillage entoure un texte simple, pas du HTML", () => {
   assert.match(raw.text, /Bonjour\n+Voir ici \[https:\/\/a\.fr\]/i);
 });
 
+test("un message facultatif dit comment le refuser", () => {
+  const manage = 'https://notif.exemple.fr/preferences/x&y';
+  const simple = compose({ ...email, body: 'Promo' }, { ...style, footer: 'DVGroup' }, manage);
+  assert.equal(simple.text, `Promo\n\n--\nDVGroup\n\nSe désinscrire ou choisir ses notifications : ${manage}`);
+  assert.match(simple.html, /<a href="https:\/\/notif\.exemple\.fr\/preferences\/x&amp;y"/);
+  const raw = (body) => compose({ ...email, format: 'html', body }, style, manage).html;
+  assert.match(raw('<html><body><p>Promo</p></body></html>'), /^<html><body><p>Promo<\/p><p style=.*<\/a><\/p><\/body><\/html>$/);
+  assert.match(raw('<p>Promo</p>'), /^<p>Promo<\/p><p style=.*<\/a><\/p>$/);
+});
+
 test("sans adresse de site, un lien relatif n'est pas affiché", () => {
   const content = { ...email, body: 'Votre [colis](/colis/1) part.', button: 'Suivre', link: '/colis/1' };
   const { html, text } = compose(content, { ...style, siteUrl: null });

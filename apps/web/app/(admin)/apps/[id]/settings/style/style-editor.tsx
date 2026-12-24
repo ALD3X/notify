@@ -20,6 +20,7 @@ const SAMPLE: Omit<PreviewInput, 'style'> = {
   },
   push: null,
   link: 'https://exemple.fr',
+  label: null,
   data: { prenom: 'Camille' },
 };
 

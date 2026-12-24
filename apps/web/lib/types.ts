@@ -110,6 +110,7 @@ export interface EventStats extends Tracking {
   previousSent: number;
   failed: number;
   skipped: number;
+  refused: number;
   queued: number;
   median: number | null;
   last: string;
@@ -135,8 +136,11 @@ export interface TopUser {
   last: string;
 }
 
-/** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
-export type SendStatus = 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+/**
+ * skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
+ * abandonné, périmé ou effacé avant de partir.
+ */
+export type SendStatus = 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
 
 /** Une ligne du journal. Le contenu du message n'y figure pas. */
 export interface Send {
@@ -223,6 +227,8 @@ export interface MessageInput {
   anytime: boolean;
   /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
   link: string | null;
+  /** Le nom sous lequel une personne peut le refuser. null : il part toujours. */
+  label: string | null;
   email: EmailInput | null;
   push: Content | null;
 }
@@ -235,6 +241,14 @@ export interface Version {
   savedBy: string | null;
   /** Ce qui a changé depuis la version précédente. */
   changes: string[];
+}
+
+/** Un message qu'une personne peut refuser, et ce qu'elle a choisi. */
+export interface Preference {
+  event: string;
+  label: string;
+  /** true : elle le reçoit. Un canal absent n'est pas utilisé par ce message. */
+  channels: Partial<Record<Channel, boolean>>;
 }
 
 /** Des messages à passer d'un environnement à l'autre. Seule l'API en lit le contenu. */
@@ -319,6 +333,8 @@ export interface AppDetails {
   canSaveFirebaseKey: boolean;
   /** Le service tourne en mode simulation. */
   dryRun: boolean;
+  /** Faux si l'API n'a pas de PUBLIC_URL. */
+  canUnsubscribe: boolean;
   devices: number;
   /** Messages acceptés et pas encore partis. */
   waiting: number;

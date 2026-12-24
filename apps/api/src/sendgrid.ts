@@ -8,6 +8,8 @@ export interface Mail {
   html: string;
   text: string;
   replyTo?: string | null;
+  /** Les messageries y prennent leur bouton « Se désinscrire ». */
+  unsubscribe?: string | null;
   /** Affiché dans l'email sous l'adresse cid:logo. */
   logo?: { type: string; data: string } | null;
   /** Permet de filtrer dans SendGrid : le nom de l'app. */
@@ -65,6 +67,12 @@ export async function sendMail(mail: Mail): Promise<void> {
           { type: 'text/html', value: mail.html },
         ],
         ...(mail.replyTo && { reply_to: { email: mail.replyTo } }),
+        ...(mail.unsubscribe && {
+          headers: {
+            'List-Unsubscribe': `<${mail.unsubscribe}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        }),
         ...(mail.logo && { attachments: [attachment(mail.logo)] }),
         categories: [mail.category],
         ...(mail.notificationId && { custom_args: { notification_id: mail.notificationId } }),

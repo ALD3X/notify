@@ -15,11 +15,15 @@ import { transaction } from './db.js';
 import type { Format } from './email.js';
 import { fill, missing, type Template } from './fill.js';
 import type { NotifyDto } from './notify.controller.js';
+import { refused } from './preferences.service.js';
 import { NEXT_DUE, opening } from './schedule.js';
 
 export type Channel = 'email' | 'push';
-/** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
-export type Status = 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+/**
+ * skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
+ * abandonné, périmé ou effacé avant de partir.
+ */
+export type Status = 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
 
 /** Un appareil Firebase, désigné par son FID ou par un ancien token. */
 export type Device = { id: string; isFid: boolean };
@@ -35,6 +39,8 @@ export interface NotificationRow {
   format: Format;
   button: string | null;
   link: string | null;
+  /** La personne peut le refuser. */
+  optional: boolean;
   status: Status;
   expires_at: Date | null;
 }
@@ -51,6 +57,7 @@ interface Planned extends Template {
   paused: boolean;
   limit: number | null;
   anytime: boolean;
+  refused: boolean;
   dueAt: Date;
 }
 
@@ -63,6 +70,7 @@ interface Accepted {
   dueAt?: Date;
 }
 
+const REFUSED = 'La personne ne veut pas recevoir ces messages';
 const COUNTED = 2_000; // au-delà, une app est de toute façon en queue de file
 const MAX_WAITING = 100_000; // d'une app suspendue. Ensuite, l'API refuse
 
@@ -99,7 +107,7 @@ export class NotifyService {
     const sendAt = dto.sendAt ? readDate(dto.sendAt) : null;
     const { rows: templates } = await this.db.query<Planned>(
       `SELECT t.channel, t.title, t.body, t.format, t.button, m.link, a.paused_at IS NOT NULL AS paused,
-         a.hourly_limit AS "limit", o.anytime,
+         a.hourly_limit AS "limit", o.anytime, ${refused('$5', 't.channel')} AS refused,
          CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
        FROM templates t JOIN apps a ON a.id = t.app_id
        LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
@@ -107,7 +115,7 @@ export class NotifyService {
          SELECT GREATEST(now(), $3::timestamptz) AS at, $4 OR COALESCE(m.anytime, false) AS anytime
        ) AS o
        WHERE t.app_id = $1 AND t.event = $2`,
-      [appId, dto.event, sendAt, urgent],
+      [appId, dto.event, sendAt, urgent, dto.userId],
     );
     if (!templates.length) {
       throw new UnprocessableEntityException(
@@ -142,8 +150,9 @@ export class NotifyService {
             anytime, send_at, due_at, format, button, link, expires_at, status, error)
          SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz,
            $14, $15, $16, e.at,
-           CASE WHEN $12 > e.at THEN 'canceled' ELSE 'queued' END,
-           CASE WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
+           CASE WHEN $17 THEN 'refused' WHEN $12 > e.at THEN 'canceled' ELSE 'queued' END,
+           CASE WHEN $17 THEN '${REFUSED}'
+             WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
          FROM (SELECT GREATEST(now(), $11) + make_interval(secs => $13) AS at) AS e
          ON CONFLICT (app_id, idempotency_key, channel)
            DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
@@ -171,6 +180,7 @@ export class NotifyService {
           format,
           button,
           link,
+          t.refused,
         ],
       );
       const { id, status, dueAt, planned, waiting } = rows[0];
@@ -384,17 +394,26 @@ export class NotifyService {
    */
   async loadPending(job: Job<{ id: string }>): Promise<NotificationRow | null> {
     const { id } = job.data;
-    const { rows } = await this.db.query<NotificationRow & { next_due: Date; closed: boolean }>(
-      `SELECT n.*, next.due AS next_due,
+    const { rows } = await this.db.query<
+      NotificationRow & { refused: boolean; next_due: Date; closed: boolean }
+    >(
+      `SELECT n.*, m.label IS NOT NULL AS optional, ${refused('n.user_id', 'n.channel')} AS refused,
+         next.due AS next_due,
          -- Une seconde de marge : les horloges du service et de Postgres diffèrent un peu.
          next.due > now() + interval '1 second' AS closed
        FROM notifications n JOIN apps a ON a.id = n.app_id
+       LEFT JOIN messages m ON m.app_id = n.app_id AND m.event = n.event
        CROSS JOIN LATERAL (SELECT ${NEXT_DUE()} AS due) AS next
        WHERE n.id = $1 AND n.status = 'queued' AND a.paused_at IS NULL`,
       [id],
     );
     const pending = rows[0];
     if (!pending) return null;
+    if (pending.refused) {
+      // Elle l'a refusé après la demande de l'app, avant la date d'envoi.
+      await this.mark(id, 'refused', 0, REFUSED);
+      return null;
+    }
     const leaves = pending.closed ? pending.next_due : new Date();
     if (pending.expires_at && pending.expires_at < leaves) {
       await this.mark(id, 'canceled', 0, 'Périmé avant de pouvoir partir');
@@ -412,10 +431,9 @@ export class NotifyService {
    */
   async forgetUser(appId: string, userId: string) {
     await transaction(this.db, async (tx) => {
-      await tx.query('DELETE FROM device_tokens WHERE app_id = $1 AND user_id = $2', [
-        appId,
-        userId,
-      ]);
+      for (const table of ['device_tokens', 'opt_outs']) {
+        await tx.query(`DELETE FROM ${table} WHERE app_id = $1 AND user_id = $2`, [appId, userId]);
+      }
       await tx.query(
         `UPDATE notifications SET user_id = $3, recipient = NULL, title = '', body = '',
            button = NULL, link = NULL, data = '{}', idempotency_key = 'effacé:' || id,

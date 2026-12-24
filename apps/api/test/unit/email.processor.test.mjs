@@ -42,7 +42,7 @@ function setup({ data = {}, row = pending } = {}) {
     mark: async (...args) => marks.push(args),
   };
   const found = async (problem) => alerts.push(problem);
-  return { job, marks, alerts, run: () => new EmailProcessor(service, styles, { found }).process(job) };
+  return { job, marks, alerts, run: () => new EmailProcessor(service, styles, {}, { found }).process(job) };
 }
 
 let sendgrid;

@@ -44,14 +44,17 @@ export interface NotifyInput {
   sendAt?: Date;
 }
 
+export type Channel = 'email' | 'push';
+
 /**
  * Ce que le service a accepté, par canal. L'envoi lui-même se fait juste après. Un appel
  * rejoué renvoie l'état actuel du message.
  */
 export interface NotifyResult {
-  channel: 'email' | 'push';
+  channel: Channel;
   id?: string;
-  status: 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+  /** skipped : aucun appareil à joindre. refused : la personne n'en veut pas. */
+  status: 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
   /** Quand il partira, s'il attend sendAt ou l'ouverture des envois. */
   dueAt?: string;
 }
@@ -69,6 +72,35 @@ export async function cancelNotification(idempotencyKey: string): Promise<boolea
   return canceled > 0;
 }
 
+/** Un message que l'utilisateur peut refuser, et ce qu'il a choisi. */
+export interface Preference {
+  event: string;
+  label: string;
+  /** true : il le reçoit. Un canal absent n'est pas utilisé par ce message. */
+  channels: Partial<Record<Channel, boolean>>;
+}
+
+export interface Preferences {
+  preferences: Preference[];
+  /** Une page toute faite où il choisit, à son nom. À ne donner qu'à lui. */
+  url: string | null;
+}
+
+/** Pour montrer ces choix dans les réglages de l'app, ou mener à la page toute faite. */
+export async function getPreferences(userId: string): Promise<Preferences> {
+  return (await call('GET', `/preferences?userId=${encodeURIComponent(userId)}`)).json();
+}
+
+/** accepted : faux si l'utilisateur ne veut plus recevoir ce message par ce canal. */
+export async function setPreference(
+  userId: string,
+  event: string,
+  channel: Channel,
+  accepted: boolean,
+): Promise<void> {
+  await call('PUT', '/preferences', { userId, event, channel, accepted });
+}
+
 /** fid : Firebase Installation ID. token : ancien identifiant, déprécié par Firebase. */
 export type Device = { fid: string } | { token: string };
 
@@ -82,7 +114,10 @@ export async function unregisterDevice(device: Device): Promise<void> {
   await call('DELETE', '/devices', device);
 }
 
-/** À appeler quand un utilisateur supprime son compte : efface son nom, ses adresses, ses appareils. */
+/**
+ * À appeler quand un utilisateur supprime son compte : efface son nom, ses adresses, ses
+ * appareils et ses choix.
+ */
 export async function forgetUser(userId: string): Promise<void> {
   await call('DELETE', '/users', { userId });
 }

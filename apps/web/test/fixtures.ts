@@ -30,6 +30,7 @@ export const message: Message = {
   event: 'order.shipped',
   anytime: false,
   link: '/commandes/{{numero}}',
+  label: null,
   email: { title: 'Colis {{numero}}', body: '<p>En route</p>', format: 'html', button: null },
   push: { title: 'Colis expédié', body: 'En route' },
 };
@@ -43,6 +44,7 @@ export const app: AppDetails = {
   otherProjects: [],
   canSaveFirebaseKey: true,
   dryRun: false,
+  canUnsubscribe: true,
   devices: 0,
   waiting: 0,
   pausedAt: null,

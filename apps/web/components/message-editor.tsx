@@ -22,6 +22,8 @@ interface Props {
   sender: string;
   /** Les horaires de l'app. null : à toute heure. */
   hours: Hours | null;
+  /** Le service a une adresse publique, où mener un lien de désinscription. */
+  canUnsubscribe: boolean;
   /** Absent quand on crée un message. */
   message?: Message;
   versions?: PastVersion[];
@@ -37,6 +39,9 @@ const NEW_PUSH: Content = { title: '', body: '' };
 interface Draft {
   anytime: boolean;
   link: string;
+  /** La personne peut le refuser, sous ce nom. */
+  optional: boolean;
+  label: string;
   emailOn: boolean;
   email: EmailInput;
   pushOn: boolean;
@@ -46,6 +51,8 @@ interface Draft {
 const toDraft = (message?: MessageInput): Draft => ({
   anytime: message?.anytime ?? false,
   link: message?.link ?? '',
+  optional: Boolean(message?.label),
+  label: message?.label ?? '',
   emailOn: !message || message.email !== null,
   email: message?.email ?? NEW_EMAIL,
   pushOn: Boolean(message?.push),
@@ -53,9 +60,10 @@ const toDraft = (message?: MessageInput): Draft => ({
 });
 
 /** Le message à enregistrer, sans ce que l'API ignorerait. */
-const toMessage = ({ anytime, link, emailOn, email, pushOn, push }: Draft): MessageInput => ({
-  anytime,
-  link: link.trim() || null,
+const toMessage = ({ emailOn, email, pushOn, push, ...draft }: Draft): MessageInput => ({
+  anytime: draft.anytime,
+  link: draft.link.trim() || null,
+  label: (draft.optional && draft.label.trim()) || null,
   email: emailOn
     ? { ...email, button: (email.format === 'text' && email.button?.trim()) || null }
     : null,
@@ -74,6 +82,7 @@ export function MessageEditor({
   app,
   sender,
   hours,
+  canUnsubscribe,
   message,
   versions = [],
   taken = [],
@@ -163,6 +172,30 @@ export function MessageEditor({
               autoComplete="off"
               spellCheck={false}
             />
+            <Check
+              id="optional"
+              label="Les personnes peuvent refuser ce message"
+              hint="À cocher pour une promotion ou un rappel, pas pour une confirmation de commande."
+              checked={form.optional}
+              onChange={(e) => change({ optional: e.target.checked })}
+            />
+            {form.optional && (
+              <Field
+                id="label"
+                label="Nom affiché aux personnes"
+                hint={
+                  canUnsubscribe
+                    ? "Un lien pour se désinscrire s'ajoute au bas de l'email."
+                    : "Le service n'a pas d'adresse publique (PUBLIC_URL) : l'email part sans lien pour se désinscrire."
+                }
+                placeholder="Promotions et nouveautés"
+                maxLength={60}
+                value={form.label}
+                onChange={(e) => change({ label: e.target.value })}
+                autoComplete="off"
+                required
+              />
+            )}
             {hours && (
               <Check
                 id="anytime"

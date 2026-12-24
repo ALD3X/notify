@@ -44,6 +44,8 @@ envoient et enregistrent le résultat.
 - **Contenu d'un message** : `fill.ts` remplit les variables à la demande de l'app, en protégeant
   chaque valeur selon l'endroit où elle va. `email.ts` habille le texte simple (`markup.ts`) au
   moment de l'envoi. L'aperçu du dashboard passe par les mêmes fonctions, jamais par une copie.
+- **Refus** (`opt_outs`) : une ligne par message et par canal refusés. Vérifié à la demande de
+  l'app, puis juste avant l'envoi. Sans effet sur un message sans `label`, qui part toujours.
 - **Pas de doublon** : unicité sur (app, `idempotencyKey`, canal). SendGrid n'a pas
   d'équivalent : sans réponse de sa part, un seul nouvel essai, d'où `accepted` et `unconfirmed`
   dans le job.
@@ -80,8 +82,9 @@ et envoie.
   l'efface pas.
 - `alone` (`db.ts`) réserve une tâche à un seul serveur à la fois.
 
-**Accès** : les apps ont une clé (`/notify`, `/devices`, `/alerts`), le dashboard une session (`/admin`,
-jamais exposé par le chart Helm), SendGrid signe son webhook.
+**Accès** : les apps ont une clé (`/notify`, `/devices`, `/preferences`, `/alerts`), le dashboard une
+session (`/admin`, jamais exposé par le chart Helm), SendGrid signe son webhook. La page des
+préférences n'a que le lien chiffré reçu par email (`/public`, appelé par le serveur du dashboard).
 
 - **Chaque route de `/admin` annonce le droit qu'elle exige** avec `@Needs` : `read`, `write` ou
   `delete` sur l'app de l'adresse, `admin`, ou `session`. Sans lui, `SessionGuard` la ferme à
@@ -93,7 +96,9 @@ jamais exposé par le chart Helm), SendGrid signe son webhook.
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
 écritures dans les Server Actions `lib/*-actions.ts`. Seul le push d'essai appelle Google depuis
 le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeurs a besoin de
-`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré.
+`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré. La page
+publique des préférences est un formulaire HTML ordinaire, sans Server Action : elle doit marcher
+sans JavaScript.
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
 

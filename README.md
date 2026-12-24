@@ -127,7 +127,7 @@ notify({
    [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
 
 5. **Quand un utilisateur supprime son compte**, appelle `forgetUser(user.id)`. Ses appareils, ses
-   adresses et le contenu de ses messages sont effacés. Les envois restent comptés dans les
+   adresses, ses choix et le contenu de ses messages sont effacés. Les envois restent comptés dans les
    statistiques, sous un nom qui ne mène plus à personne.
 
 **Ouvrir la bonne page** quand la personne touche la notification : remplis « Page à ouvrir » dans
@@ -219,6 +219,27 @@ message.
   `<img src="cid:logo">`.
 - Chaque email part aussi en version texte, écrite par le service : les messageries sans HTML
   l'affichent, et les filtres anti-spam l'attendent.
+
+## Laisser chacun choisir
+
+Un message part toujours, sauf si tu coches « Les personnes peuvent refuser ce message » sur sa
+page. Coche-le pour une promotion ou un rappel, pas pour une confirmation de commande ou un code
+de connexion. Chaque personne choisit alors message par message, et canal par canal :
+
+- **depuis l'email** : un lien s'ajoute en bas, et les messageries affichent leur bouton « Se
+  désinscrire ». Il ouvre une page à son nom, sans connexion ;
+- **depuis ton app** : `getPreferences(user.id)` donne ses choix, et l'adresse de cette même page.
+  `setPreference` en change un, si tu préfères les montrer dans tes propres réglages.
+
+Un message refusé apparaît dans le journal, avec sa raison, et la réponse de `notify` le dit. Tout
+cela est effacé par `forgetUser`.
+
+**L'adresse de cette page** est celle du dashboard. S'il n'est ouvert qu'en interne, tes clients ne
+peuvent pas l'ouvrir : donne un autre nom de domaine dans `public.host`, avec le chart Helm. Cette
+adresse-là ne montre que la page des choix, et reçoit le suivi de SendGrid.
+
+**Un email publicitaire à quelqu'un qui n'est pas client** demande en plus son accord avant le
+premier envoi. Recueille-le dans ton app, et n'appelle `notify` qu'ensuite.
 
 ## Changer un message sans risque
 
@@ -383,7 +404,7 @@ cliqués ou rejetés, et pourquoi.
    clé, l'adresse répond 404. Avec elle, tout appel mal signé est refusé.
 
 SendGrid doit pouvoir joindre cette adresse depuis internet. Si ton dashboard n'est ouvert
-qu'en interne, expose seulement ce chemin.
+qu'en interne, prends celle de `public.host`.
 
 L'ouverture se mesure avec un pixel invisible, et le service garde l'heure d'ouverture de
 chaque email. D'après la [FAQ de la CNIL](https://cnil.fr/fr/faq-recommandation-pixels-courriers-electroniques),
@@ -490,7 +511,8 @@ kubectl -n notify-accp create secret docker-registry ghcr --docker-server=ghcr.i
 ```
 
 **3. Dans `helm/notify/values-accp.yaml` et `values-prod.yaml`** : `dashboard.host`,
-l'adresse du dashboard. Si une app tourne hors du cluster, remplis aussi `api.host`.
+l'adresse du dashboard. Si une app tourne hors du cluster, remplis aussi `api.host`. Si le
+dashboard n'est ouvert qu'en interne, remplis `public.host`.
 
 **4. Dans GitHub**, onglet Settings du dépôt
 
@@ -552,14 +574,16 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 | `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
+| `GET /preferences?userId=` | Les messages que cette personne peut refuser, ses choix, et la page où elle les change |
+| `PUT /preferences` | `{ userId, event, channel, accepted }` : change un de ces choix |
 | `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
 | `DELETE /users` | `{ userId }` : efface tout ce qui mène à cet utilisateur |
 | `POST /alerts` | `{ level, title, detail?, key? }` : signale un problème de l'app |
 | `POST /alerts/resolve` | `{ key }` : annonce qu'il est réglé |
 | `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |
 
-L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` servent au dashboard et ne sont
-jamais exposées par le chart Helm.
+L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` et `/public` servent au dashboard et
+ne sont jamais exposées par le chart Helm.
 
 | Variable de l'API | Rôle | Défaut |
 |---|---|---|
@@ -569,6 +593,7 @@ jamais exposées par le chart Helm.
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
 | `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |
+| `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |
 | `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |

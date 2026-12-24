@@ -5,13 +5,22 @@ import { PLANNED } from '../schedule.js';
 import { STATS_DB } from '../stats-db.js';
 import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
-export const STATES = ['sent', 'rejected', 'failed', 'skipped', 'queued', 'canceled'] as const;
+export const STATES = [
+  'sent',
+  'rejected',
+  'failed',
+  'skipped',
+  'refused',
+  'queued',
+  'canceled',
+] as const;
 
 const CONDITIONS: Record<(typeof STATES)[number], string> = {
   sent: "n.status = 'sent' AND n.rejected_at IS NULL",
   rejected: 'n.rejected_at IS NOT NULL',
   failed: "n.status = 'failed'",
   skipped: "n.status = 'skipped'",
+  refused: "n.status = 'refused'",
   queued: "n.status = 'queued'",
   canceled: "n.status = 'canceled'",
 };

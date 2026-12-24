@@ -246,6 +246,7 @@ export function start(redisDb) {
       TIMEZONE: 'Europe/Paris',
       CONTENT_RETENTION_DAYS: '30',
       SENDGRID_API_KEY: 'test',
+      PUBLIC_URL: 'https://notif.exemple.fr/',
       SENDGRID_WEBHOOK_KEY: webhookKeys.publicKey
         .export({ type: 'spki', format: 'der' })
         .toString('base64'),

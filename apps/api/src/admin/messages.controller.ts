@@ -81,6 +81,9 @@ export class MessageDto {
   @IsOptional() @MaxLength(1_000, { message: 'Le lien fait 1 000 caractères au plus.' })
   link?: string | null;
 
+  @IsOptional() @MaxLength(60, { message: 'Ce nom fait 60 caractères au plus.' })
+  label?: string | null;
+
   @IsOptional() @ValidateNested() @Type(() => EmailContentDto)
   email?: EmailContentDto | null;
 
@@ -139,6 +142,7 @@ export class DraftContentDto {
 
 export class PreviewDto {
   @IsOptional() @IsString() @MaxLength(1_000) link?: string | null;
+  @IsOptional() @IsString() @MaxLength(60) label?: string | null;
   @IsOptional() @ValidateNested() @Type(() => DraftContentDto) email?: DraftContentDto | null;
   @IsOptional() @ValidateNested() @Type(() => DraftContentDto) push?: DraftContentDto | null;
   @IsOptional() @IsObject() data?: Record<string, unknown>;
@@ -160,12 +164,16 @@ const readEmail = ({ title, body, format = 'html', button }: DraftContentDto | E
   button: (format === 'text' && button?.trim()) || null,
 });
 
-export const readMessage = ({ anytime = false, link = null, email, push }: MessageDto) => ({
-  anytime,
-  link,
-  email: email ? readEmail(email) : null,
-  push: push ? { title: push.title, body: push.body } : null,
-});
+export const readMessage = (dto: MessageDto) => {
+  const { anytime = false, link = null, label = null, email, push } = dto;
+  return {
+    anytime,
+    link,
+    label,
+    email: email ? readEmail(email) : null,
+    push: push ? { title: push.title, body: push.body } : null,
+  };
+};
 
 /** Ce que l'app envoie : ses messages, et l'habillage de ses emails. */
 @Controller('admin/apps')
@@ -231,10 +239,11 @@ export class MessagesController {
   @Post(':id/preview')
   @Needs('read')
   @HttpCode(200)
-  preview(@Param('id') app: string, @Body() { link = null, email, push, data = {}, style }: PreviewDto) {
+  preview(@Param('id') app: string, @Body() dto: PreviewDto) {
+    const { link = null, label = null, email, push = null, data = {}, style } = dto;
     return this.messages.preview(
       app,
-      { link, email: email ? readEmail(email) : null, push: push ?? null },
+      { link, label, email: email ? readEmail(email) : null, push },
       data,
       style && { ...readStyle(style), logo: style.logo },
     );

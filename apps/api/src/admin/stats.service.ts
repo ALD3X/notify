@@ -157,6 +157,7 @@ export class StatsService {
            count(*) FILTER (WHERE n.status = 'sent')::int AS sent,
            count(*) FILTER (WHERE n.status = 'failed')::int AS failed,
            count(*) FILTER (WHERE n.status = 'skipped')::int AS skipped,
+           count(*) FILTER (WHERE n.status = 'refused')::int AS refused,
            count(*) FILTER (WHERE n.status = 'queued')::int AS queued,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY ${SECONDS})
              FILTER (WHERE n.status = 'sent') AS median,

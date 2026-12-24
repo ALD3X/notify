@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { generateKey } from '../api-key.js';
-import { timezone } from '../config.js';
+import { publicUrl, timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
 import { FirebaseSetupService } from '../firebase-setup.service.js';
 import { formatSender, parseSender } from '../sender.js';
@@ -98,6 +98,7 @@ export class AppsService {
       otherProjects,
       canSaveFirebaseKey: this.fcm.canSave,
       dryRun: process.env.DRY_RUN === 'true',
+      canUnsubscribe: publicUrl() !== null,
       devices: app.devices,
       waiting: app.waiting,
       pausedAt: app.pausedAt,

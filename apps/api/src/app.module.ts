@@ -37,6 +37,11 @@ import { HealthController } from './health.controller.js';
 import { MaintenanceService } from './maintenance.service.js';
 import { NotifyController } from './notify.controller.js';
 import { NotifyService } from './notify.service.js';
+import {
+  PreferencesController,
+  PublicPreferencesController,
+} from './preferences.controller.js';
+import { PreferencesService } from './preferences.service.js';
 import { PushProcessor } from './push.processor.js';
 import { SendGridWebhookController } from './sendgrid-webhook.controller.js';
 import { STATS_DB } from './stats-db.js';
@@ -69,6 +74,8 @@ function createPool(config?: PoolConfig) {
   ],
   controllers: [
     NotifyController,
+    PreferencesController,
+    PublicPreferencesController,
     ReportController,
     LoginController,
     AdminController,
@@ -105,6 +112,7 @@ function createPool(config?: PoolConfig) {
     FcmService,
     FirebaseSetupService,
     NotifyService,
+    PreferencesService,
     MaintenanceService,
     AlertsService,
     AlertDispatcher,

@@ -4,11 +4,11 @@ const ALGORITHM = 'aes-256-gcm';
 const IV = 12;
 const TAG = 16;
 
-/** Chiffre les secrets gardés en base. */
+/** Chiffre un texte, avec une clé de 32 octets. */
 export class SecretBox {
-  private constructor(private readonly key: Buffer) {}
+  constructor(private readonly key: Buffer) {}
 
-  /** Renvoie null si ENCRYPTION_KEY n'est pas définie. */
+  /** Pour les secrets gardés en base. Renvoie null si ENCRYPTION_KEY n'est pas définie. */
   static fromEnv(): SecretBox | null {
     const { ENCRYPTION_KEY } = process.env;
     if (!ENCRYPTION_KEY) return null;
@@ -19,7 +19,7 @@ export class SecretBox {
     return new SecretBox(key);
   }
 
-  /** owner fait partie du sceau : recopié chez une autre app, le secret est illisible. */
+  /** owner fait partie du sceau : recopié ailleurs, le secret est illisible. */
   seal(secret: string, owner: string): Buffer {
     const iv = randomBytes(IV);
     const cipher = createCipheriv(ALGORITHM, this.key, iv).setAAD(Buffer.from(owner));

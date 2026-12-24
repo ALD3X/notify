@@ -124,6 +124,10 @@
           <small>Il remplace le téléphone. Configurez d'abord les push dans le dashboard</small>
         </button>
 
+        <button data-action="preferences">
+          <b>Choisir ses notifications</b> <small>La page où le client refuse les rappels de panier</small>
+        </button>
+
         <h2>Alertes</h2>
         <button data-action="trouble">
           <b>Les paiements échouent</b> <small>Ouvre une alerte critique</small>
@@ -189,6 +193,11 @@
             ? element('pre', 'error', answer.error)
             : element('pre', 'result', format(answer.result)),
         );
+        if (/^https?:/.test(answer.result)) {
+          const link = element('a', '', 'Ouvrir cette page');
+          link.href = answer.result;
+          item.append(link);
+        }
         list.prepend(item);
       }
 

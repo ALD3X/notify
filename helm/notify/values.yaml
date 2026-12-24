@@ -24,9 +24,15 @@ dashboard:
     requests: { cpu: 25m, memory: 96Mi }
     limits: { memory: 384Mi }
 
+# Les pages ouvertes aux personnes qui reçoivent les emails : se désinscrire, choisir ses
+# notifications. Vide = même adresse que le dashboard. À remplir s'il n'est ouvert qu'en
+# interne : cette adresse-ci ne montre que ces pages, et reçoit le suivi de SendGrid.
+public:
+  host: ""
+
 api:
   # Vide = API joignable seulement depuis le cluster. À remplir si une app tourne
-  # ailleurs : seuls /notify, /devices, /users et /alerts sont alors exposés, jamais /admin.
+  # ailleurs : seules les routes des apps sont alors exposées, jamais /admin.
   host: ""
   replicas: 2
   resources:

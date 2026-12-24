@@ -31,26 +31,46 @@ export interface EmailStyle {
 /** L'adresse du logo dans un email : il voyage avec lui, en pièce jointe. */
 export const LOGO = 'cid:logo';
 
-/** L'email à envoyer, et sa version sans mise en page. */
-export function compose(content: EmailContent, style: EmailStyle): { html: string; text: string } {
+const CHOOSE = 'Se désinscrire ou choisir ses notifications';
+
+/**
+ * L'email à envoyer, et sa version sans mise en page. manage : la page où la personne peut
+ * refuser ce message, s'il est facultatif.
+ */
+export function compose(
+  content: EmailContent,
+  style: EmailStyle,
+  manage: string | null = null,
+): { html: string; text: string } {
   const { title, body, format, button } = content;
-  if (format === 'html') return { html: body, text: htmlToText(body) };
+  const choose = manage && `<a href="${escapeHtml(manage)}" style="color:inherit">${CHOOSE}</a>`;
+  if (format === 'html') {
+    // Seul ajout à un email en HTML : la personne doit pouvoir le refuser.
+    const link = choose && `<p style="${FONT};font-size:13px;color:#5b6472">${choose}</p>`;
+    const html = link ? body.replace(/<\/body>|$/i, (end) => link + end) : body;
+    return { html, text: htmlToText(html) };
+  }
 
   const complete = (href: string) => absoluteLink(href, style.siteUrl);
   const link = button && content.link && complete(content.link);
+  const footer = join([toText(style.footer, complete), manage && `${CHOOSE} : ${manage}`]);
   const text = [
     toText(body, complete),
     link && `${button} : ${link}`,
-    style.footer && `--\n${toText(style.footer, complete)}`,
+    footer && `--\n${footer}`,
   ];
   return {
-    text: text.filter(Boolean).join('\n\n'),
+    text: join(text),
     html: page(title, style, {
       content: toHtml(body, complete) + (link ? buttonHtml(button, link, style.color) : ''),
-      footer: toHtml(style.footer, complete),
+      footer: [toHtml(style.footer, complete), choose && `<p style="margin:0 0 16px">${choose}</p>`]
+        .filter(Boolean)
+        .join('\n'),
     }),
   };
 }
+
+const join = (parts: (string | null)[]) => parts.filter(Boolean).join('\n\n');
 
 const htmlToText = (html: string) =>
   convert(html, {

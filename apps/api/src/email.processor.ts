@@ -4,6 +4,7 @@ import { Job, UnrecoverableError } from 'bullmq';
 import { AlertsService } from './alerts/alerts.service.js';
 import { compose, LOGO } from './email.js';
 import { type NotificationRow, NotifyService } from './notify.service.js';
+import { PreferencesService } from './preferences.service.js';
 import { sendMail, SendGridError } from './sendgrid.js';
 import { StyleService } from './style.service.js';
 
@@ -22,6 +23,7 @@ export class EmailProcessor extends WorkerHost {
   constructor(
     private readonly service: NotifyService,
     private readonly style: StyleService,
+    private readonly preferences: PreferencesService,
     private readonly alerts: AlertsService,
   ) {
     super();
@@ -48,7 +50,10 @@ export class EmailProcessor extends WorkerHost {
 
   private async send(job: Job<EmailJob>, n: NotificationRow) {
     const style = await this.style.get(n.app_id);
-    const { html, text } = compose(n, style);
+    const manage = n.optional
+      ? await this.preferences.link(n.app_id, n.user_id, n.event)
+      : null;
+    const { html, text } = compose(n, style, manage);
     const logo =
       style.logo && html.includes(LOGO)
         ? await this.style.logo(n.app_id, style.logo.updatedAt)
@@ -62,6 +67,7 @@ export class EmailProcessor extends WorkerHost {
         html,
         text,
         logo,
+        unsubscribe: manage && `${manage}/unsubscribe`,
         category: n.app_id,
         notificationId: n.id,
       });

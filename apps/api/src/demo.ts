@@ -36,9 +36,9 @@ const templates = [
 
 /** Les pages de demo-app où mènent ses messages. */
 const links = [
-  ['order.paid', '/commandes/{{numero}}'],
-  ['order.shipped', '/commandes/{{numero}}'],
-  ['cart.reminder', '/panier'],
+  ['order.paid', '/commandes/{{numero}}', null],
+  ['order.shipped', '/commandes/{{numero}}', null],
+  ['cart.reminder', '/panier', 'Rappels de panier'],
 ];
 
 /** Trois apps fictives et six mois d'historique, pour essayer le dashboard. */
@@ -65,8 +65,9 @@ export async function demo(db: Pool) {
   }
   for (const link of links) {
     await db.query(
-      `INSERT INTO messages (app_id, event, link) VALUES ('boutique', $1, $2)
-       ON CONFLICT (app_id, event) DO UPDATE SET link = COALESCE(messages.link, EXCLUDED.link)`,
+      `INSERT INTO messages (app_id, event, link, label) VALUES ('boutique', $1, $2, $3)
+       ON CONFLICT (app_id, event) DO UPDATE SET link = COALESCE(messages.link, EXCLUDED.link),
+         label = COALESCE(messages.label, EXCLUDED.label)`,
       link,
     );
   }

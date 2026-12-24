@@ -392,6 +392,7 @@ test("chaque état d'un message se retrouve, même après sa suppression", async
   assert.deepEqual(before, {
     anytime: false,
     link: '/x',
+    label: null,
     email: { title: 'Deux', body: 'a', format: 'html', button: null },
     push: { title: 'P', body: 'p' },
   });
@@ -495,4 +496,121 @@ test("un fichier étranger ou trafiqué est refusé", async () => {
     ),
     [200, 403, 403, 403, 200],
   );
+});
+
+// --- Préférences des personnes ----------------------------------------------------------
+
+const PROMO = { email: { title: 'Promo', body: 'Moins cher', format: 'text' }, push: { title: 'Promo', body: 'x' }, label: ' Promotions ' };
+const app1 = (method, path, body) => request(method, path, { key: keys.app1, body });
+const choose = (userId, channel, accepted, event = 'promo') =>
+  app1('PUT', '/preferences', { userId, event, channel, accepted });
+
+test("une personne ne reçoit plus ce qu'elle a refusé, et rien d'autre ne change", async () => {
+  await write('promo', PROMO);
+  await write('obligatoire', { email: EMAIL });
+  const list = async (userId) => (await app1('GET', `/preferences?userId=${userId}`)).body.preferences;
+  const promo = async (userId) => (await list(userId)).find((p) => p.event === 'promo');
+  assert.deepEqual(await promo('zoe'), { event: 'promo', label: 'Promotions', channels: { email: true, push: true } });
+  assert.equal((await list('zoe')).some((p) => p.event === 'obligatoire'), false);
+
+  assert.equal((await choose('zoe', 'email', false)).status, 204);
+  assert.equal((await choose('zoe', 'email', false)).status, 204, 'une seconde fois');
+  assert.deepEqual((await promo('zoe')).channels, { email: false, push: true });
+  const { body } = await mail('zoe', { event: 'promo' });
+  assert.deepEqual(body.map(({ channel, status }) => [channel, status]).sort(), [['email', 'refused'], ['push', 'queued']]);
+  assert.equal((await settled('zoe')).push.status, 'skipped');
+  assert.deepEqual(mailsTo('zoe@exemple.fr'), []);
+  await mail('zoe', { event: 'obligatoire' });
+  await eventually(() => mailsTo('zoe@exemple.fr').length === 1);
+  // Les autres le reçoivent toujours.
+  await mail('yann', { event: 'promo' });
+  await settled('yann');
+  assert.equal(mailsTo('yann@exemple.fr').length, 1);
+
+  const log = (await admin('GET', '/notifications?app=app1&state=refused&period=7')).body.rows;
+  assert.deepEqual(log.map((r) => [r.userId, r.channel, r.error]), [['zoe', 'email', 'La personne ne veut pas recevoir ces messages']]);
+  const { events } = (await admin('GET', '/stats?app=app1&period=7')).body;
+  assert.equal(events.find((e) => e.event === 'promo' && e.channel === 'email').refused, 1);
+
+  await choose('zoe', 'email', true);
+  await mail('zoe', { event: 'promo' });
+  await eventually(() => mailsTo('zoe@exemple.fr').length === 2);
+
+  // Un message redevenu obligatoire ne tient plus compte d'un ancien refus.
+  await choose('zoe', 'email', false);
+  await write('promo', { ...PROMO, label: null });
+  await mail('zoe', { event: 'promo' });
+  await eventually(() => mailsTo('zoe@exemple.fr').length === 3);
+  await write('promo', PROMO);
+
+  assert.deepEqual(
+    await statuses(
+      choose('zoe', 'email', false, 'obligatoire'),
+      choose('zoe', 'email', false, 'inconnu'),
+      choose('zoe', 'sms', false),
+      app1('GET', '/preferences'),
+      request('GET', '/preferences?userId=zoe'),
+    ),
+    [422, 422, 400, 400, 401],
+  );
+});
+
+test("un refus vaut aussi pour un message déjà programmé, et s'efface avec la personne", async () => {
+  const at = new Date(Date.now() + 1_200).toISOString();
+  assert.equal((await mail('xena', { event: 'promo', sendAt: at })).body[0].status, 'queued');
+  await choose('xena', 'email', false);
+  assert.equal((await settled('xena')).email.status, 'refused');
+  assert.deepEqual(mailsTo('xena@exemple.fr'), []);
+
+  await app1('DELETE', '/users', { userId: 'xena' });
+  const { rows } = await db.query("SELECT FROM opt_outs WHERE user_id = 'xena'");
+  assert.equal(rows.length, 0);
+});
+
+test("un email facultatif permet de se désinscrire sans se connecter", async () => {
+  await mail('will', { event: 'promo' });
+  await settled('will');
+  const [sent] = mailsTo('will@exemple.fr');
+  const [, page] = sent.content[0].value.match(/choisir ses notifications : (\S+)$/);
+  assert.match(page, /^https:\/\/notif\.exemple\.fr\/preferences\/[\w-]+$/);
+  assert.ok(sent.content[1].value.includes(`href="${page}"`));
+  assert.deepEqual(sent.headers, {
+    'List-Unsubscribe': `<${page}/unsubscribe>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  });
+  // Rien dans le lien ne dit qui est la personne.
+  const token = page.split('/').at(-1);
+  assert.doesNotMatch(Buffer.from(token, 'base64url').toString('latin1'), /will|promo|app1/);
+
+  const open = (method = 'GET', path = '', body) => request(method, `/public/preferences/${token}${path}`, { body });
+  const { status, body } = await open();
+  assert.equal(status, 200);
+  assert.deepEqual([body.name, body.event, body.preferences.map((p) => p.label)], ['app1', 'promo', ['Promotions']]);
+  const channels = async () => (await open()).body.preferences[0].channels;
+  assert.deepEqual(await channels(), { email: true, push: true }, 'ouvrir la page ne désinscrit pas');
+  assert.equal((await open('POST', '/unsubscribe')).status, 204);
+  assert.deepEqual(await channels(), { email: false, push: true });
+  const choices = [{ event: 'promo', channel: 'email', accepted: true }, { event: 'promo', channel: 'push', accepted: false }];
+  assert.equal((await open('PUT', '', { choices })).status, 204);
+  assert.deepEqual(await channels(), { email: true, push: false });
+
+  const other = `${token.slice(0, -2)}AA`;
+  assert.deepEqual(
+    await statuses(
+      request('GET', `/public/preferences/${other}`),
+      request('POST', `/public/preferences/${other}/unsubscribe`),
+      request('GET', '/public/preferences/x'),
+      open('PUT', '', { choices: [{ event: 'obligatoire', channel: 'email', accepted: false }] }),
+    ),
+    [404, 404, 404, 422],
+  );
+
+  // Un email obligatoire n'a ni lien ni en-tête.
+  await mail('will', { event: 'obligatoire' });
+  const plain = await eventually(() => mailsTo('will@exemple.fr')[1]);
+  assert.equal(plain.headers, undefined);
+  // L'app peut mener à la même page, depuis ses réglages.
+  const { url } = (await app1('GET', '/preferences?userId=will')).body;
+  const mine = await request('GET', `/public/preferences/${url.split('/').at(-1)}`);
+  assert.deepEqual([mine.body.event, mine.body.preferences.length], [null, 1]);
 });

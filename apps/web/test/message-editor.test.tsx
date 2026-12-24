@@ -20,7 +20,12 @@ vi.mock('@/lib/app-actions', () => ({
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' });
-const props = { app: 'boutique', sender: 'Ma Boutique', hours: { from: '08:00', to: '18:00' } };
+const props = {
+  app: 'boutique',
+  sender: 'Ma Boutique',
+  hours: { from: '08:00', to: '18:00' },
+  canUnsubscribe: true,
+};
 
 /** L'API répond avec cet aperçu. */
 const shown = (preview: Partial<Preview>) =>
@@ -46,6 +51,7 @@ test("propose une valeur d'exemple par variable, et la donne à l'aperçu", asyn
       'boutique',
       {
         link: '/commandes/{{numero}}',
+        label: null,
         email: {
           title: 'Commande {{numero}}',
           body: 'Bonjour {{prenom}}',
@@ -78,6 +84,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
   expect(saveMessage).toHaveBeenCalledWith('boutique', 'order.refunded', {
     anytime: false,
     link: null,
+    label: null,
     email: { title: 'Merci', body: 'Merci !', format: 'text', button: null },
     push: null,
   });
@@ -104,6 +111,7 @@ test("n'enregistre que les canaux cochés, et seulement s'il y a un changement",
   expect(saveMessage).toHaveBeenCalledWith('boutique', 'order.shipped', {
     anytime: false,
     link: message.link,
+    label: null,
     email: message.email,
     push: null,
   });
@@ -159,6 +167,22 @@ test("l'aperçu n'exécute rien de ce que contient l'email", () => {
   expect(screen.getByText('Ouvre /colis/{{numero}}')).toBeTruthy();
 });
 
+test("un message facultatif a besoin d'un nom, celui que voient les personnes", async () => {
+  vi.mocked(saveMessage).mockResolvedValue({ ok: true, data: null });
+  const { rerender } = render(<MessageEditor {...props} message={message} />);
+  await userEvent.click(screen.getByLabelText('Les personnes peuvent refuser ce message'));
+  expect(screen.getByText(/se désinscrire s'ajoute au bas de l'email/)).toBeTruthy();
+  await userEvent.click(saveButton());
+  expect(saveMessage).not.toHaveBeenCalled(); // le nom est obligatoire
+  fill('Nom affiché aux personnes', ' Suivi de colis ');
+  await userEvent.click(saveButton());
+  expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({ label: 'Suivi de colis' });
+  rerender(<MessageEditor {...props} canUnsubscribe={false} message={message} />);
+  expect(screen.getByText(/l'email part sans lien pour se désinscrire/)).toBeTruthy();
+  await userEvent.click(screen.getByLabelText('Les personnes peuvent refuser ce message'));
+  expect(screen.queryByLabelText('Nom affiché aux personnes')).toBeNull();
+});
+
 test("une version passée se reprend dans l'éditeur, sans rien enregistrer", async () => {
   const version = { by: 'lea@exemple.fr', changes: ['push'] };
   const versions = [
@@ -169,7 +193,7 @@ test("une version passée se reprend dans l'éditeur, sans rien enregistrer", as
   const { title, ...email } = message.email!;
   vi.mocked(readVersion).mockResolvedValue({
     ok: true,
-    data: { push: null, link: '/avant', anytime: true, email: { ...email, title: 'Avant' } },
+    data: { push: null, link: '/avant', label: null, anytime: true, email: { ...email, title: 'Avant' } },
   });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   render(<MessageEditor {...props} message={message} versions={versions} />);

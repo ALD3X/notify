@@ -13,6 +13,7 @@ const STATES = [
   ['rejected', 'Rejetés'],
   ['failed', 'Échecs'],
   ['skipped', 'Non envoyés'],
+  ['refused', 'Refusés par la personne'],
   ['queued', 'En attente'],
   ['canceled', 'Annulés'],
 ];

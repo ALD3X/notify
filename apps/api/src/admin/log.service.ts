@@ -15,7 +15,6 @@ const CONDITIONS: Record<(typeof STATES)[number], string> = {
 };
 
 export interface LogFilter extends PeriodQuery {
-  app?: string;
   event?: string;
   channel?: string;
   state?: (typeof STATES)[number];
@@ -34,7 +33,8 @@ export interface LogFilter extends PeriodQuery {
 export class LogService {
   constructor(@Inject(STATS_DB) private readonly db: Pool) {}
 
-  async list({ limit = 50, ...filter }: LogFilter) {
+  /** apps : celles que la personne peut lire, ou null pour toutes. */
+  async list({ limit = 50, ...filter }: LogFilter, apps: string[] | null) {
     const period = await resolvePeriod(this.db, filter);
     const { rows } = await this.db.query<{ id: string }>(
       `SELECT n.id, n.app_id AS app, n.event, n.channel, n.user_id AS "userId", n.recipient,
@@ -45,7 +45,7 @@ export class LogService {
          n.rejected_at AS "rejectedAt"
        FROM notifications n
        WHERE n.created_at >= $1 AND n.created_at < $2
-         AND ($3::text IS NULL OR n.app_id = $3)
+         AND ($3::text[] IS NULL OR n.app_id = ANY($3))
          AND ($4::text IS NULL OR n.event = $4)
          AND ($5::text IS NULL OR n.channel = $5)
          AND ($6::text IS NULL OR n.user_id = $6 OR lower(n.recipient) = lower($6))
@@ -57,7 +57,7 @@ export class LogService {
       [
         period.from,
         period.to,
-        filter.app ?? null,
+        apps,
         filter.event ?? null,
         filter.channel ?? null,
         filter.search ?? null,

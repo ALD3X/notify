@@ -105,7 +105,7 @@ export function ProjectStep({ app, onNext }: StepProps) {
           <details className="more" key={firebase.keyId}>
             <summary>Changer de clé ou de projet</summary>
             {keyForm}
-            {firebase.addedAt && <RemoveKey pending={pending} onRemove={remove} />}
+            {firebase.addedAt && app.rights.delete && <RemoveKey pending={pending} onRemove={remove} />}
           </details>
         </>
       ) : (

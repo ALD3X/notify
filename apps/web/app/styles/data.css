@@ -578,12 +578,14 @@ summary:hover {
 
   /* Une ligne de tableau devient un bloc : l'essentiel d'abord, les détails dessous. */
   .causes thead,
-  .sends thead {
+  .sends thead,
+  .rows thead {
     display: none;
   }
 
   .causes tr,
-  .sends tr {
+  .sends tr,
+  .rows tr {
     display: flex;
     flex-wrap: wrap;
     gap: 0.1rem 0.9rem;
@@ -592,9 +594,21 @@ summary:hover {
   }
 
   .causes td,
-  .sends td {
+  .sends td,
+  .rows td {
     padding: 0;
     border: 0;
+  }
+
+  .rows [data-main] {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .rows td:not([data-main]) {
+    color: var(--blue-grey);
+    font-size: 0.875rem;
+    text-align: left;
   }
 
   .sends td:nth-last-child(2) {

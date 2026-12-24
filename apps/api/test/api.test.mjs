@@ -495,7 +495,12 @@ test('le dashboard demande une session valide', async () => {
   assert.equal(status, 200);
 
   const session = body.token;
-  assert.deepEqual((await request('GET', '/admin/session', { session })).body, { email });
+  assert.deepEqual((await request('GET', '/admin/session', { session })).body, {
+    email,
+    admin: true, // un accès créé en ligne de commande peut tout faire
+    createApps: true,
+    timezone: 'Europe/Paris',
+  });
   assert.equal((await request('GET', '/admin/stats', { session })).status, 200);
   assert.equal((await request('GET', '/admin/stats?period=12', { session })).status, 400);
   await request('POST', '/admin/logout', { session });
@@ -1199,4 +1204,349 @@ test("l'assistant explique ce qui bloque chez Google", async () => {
     assert.equal(Boolean(body.link?.endsWith('project=sans-api')), project === 'sans-api');
   }
   assert.deepEqual((await firebaseOf('bloquee')).apps, []);
+});
+
+// --- Personnes, rôles et droits -------------------------------------------------------
+
+const PASSWORD = 'un mot de passe assez long';
+const on = (app, ...rights) => ({
+  app,
+  read: rights.includes('read'),
+  write: rights.includes('write'),
+  delete: rights.includes('delete'),
+});
+/** Crée un rôle et renvoie son identifiant. */
+async function role(name, permissions, isAdmin = false) {
+  const { status, body } = await admin('POST', '/roles', { name, admin: isAdmin, permissions });
+  assert.equal(status, 201, JSON.stringify(body));
+  return body.id;
+}
+/** Invite une personne, choisit son mot de passe, et renvoie de quoi appeler l'API en son nom. */
+async function joinAs(email, ...roles) {
+  const { body: invitation } = await admin('POST', '/users', { email, roles });
+  const { status, body } = await request('POST', '/admin/invitation/accept', {
+    body: { token: invitation.token, password: PASSWORD },
+  });
+  assert.equal(status, 200, JSON.stringify(body));
+  return as(body.token);
+}
+const as = (token) => (method, path, body) =>
+  request(method, `/admin${path}`, { session: token, body });
+const statuses = async (...calls) => (await Promise.all(calls)).map((r) => r.status);
+
+test("aucune route de l'administration n'est ouverte à une personne sans rôle", async () => {
+  const nobody = await role('Rien', []);
+  const call = await joinAs('personne@exemple.fr', nobody);
+  // Ouvertes à toute personne connectée, qui n'y trouve que ce que ses droits montrent.
+  const open = [
+    'POST /admin/login',
+    'POST /admin/invitation',
+    'POST /admin/invitation/accept',
+    'POST /admin/logout',
+    'GET /admin/session',
+    'PUT /admin/account/password',
+    'GET /admin/stats',
+    'GET /admin/notifications',
+    'GET /admin/apps',
+  ];
+  const routes = app
+    .getHttpAdapter()
+    .getInstance()
+    .router.stack.filter((layer) => layer.route?.path.startsWith('/admin'))
+    .flatMap(({ route }) =>
+      Object.keys(route.methods).map((method) => `${method.toUpperCase()} ${route.path}`),
+    );
+  assert.ok(routes.length > 25, `${routes.length} routes trouvées`);
+  assert.deepEqual(open.filter((route) => !routes.includes(route)), []);
+
+  for (const route of routes.filter((r) => !open.includes(r))) {
+    const [method, path] = route.split(' ');
+    const url = path.replace(':id', 'app1').replace(/:\w+/g, randomUUID());
+    const body = method === 'GET' ? undefined : {};
+    assert.equal((await call(method, url.replace('/admin', ''), body)).status, 403, route);
+    assert.equal((await request(method, url, { body })).status, 401, route);
+  }
+
+  assert.deepEqual((await call('GET', '/apps')).body, []);
+  assert.deepEqual((await call('GET', '/stats')).body.apps, []);
+  assert.equal((await call('GET', '/stats')).body.totals, null);
+  assert.deepEqual((await call('GET', '/notifications')).body.rows, []);
+});
+
+test('un rôle limite ce que la personne voit et fait, app par app', async () => {
+  const reader = await joinAs('lecture@exemple.fr', await role('Lecture app1', [on('app1', 'read')]));
+  assert.deepEqual((await reader('GET', '/session')).body, {
+    email: 'lecture@exemple.fr',
+    admin: false,
+    createApps: false,
+    timezone: 'Europe/Paris',
+  });
+  const none = { write: false, delete: false };
+  assert.deepEqual((await reader('GET', '/apps')).body, [{ id: 'app1', rights: none }]);
+  const { body: stats } = await reader('GET', '/stats');
+  assert.deepEqual(stats.apps.map((a) => a.id), ['app1']);
+  for (const list of [stats.events, stats.causes, stats.users, stats.recent]) {
+    assert.ok(list.length > 0);
+    assert.ok(list.every((row) => row.app === 'app1'));
+  }
+  const only1 = (await admin('GET', '/stats?app=app1')).body;
+  assert.deepEqual([stats.totals, stats.devices], [only1.totals, only1.devices]);
+  const { body: log } = await reader('GET', '/notifications');
+  assert.ok(log.rows.length > 0 && log.rows.every((row) => row.app === 'app1'));
+
+  const { body: details } = await reader('GET', '/apps/app1');
+  assert.deepEqual(details.rights, none);
+  const message = { email: { title: 'x', body: 'y' } };
+  const sender = { senderName: '', senderEmail: 'a@b.fr' };
+  const refused = await reader('PUT', '/apps/app1/messages/x', message);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.message, 'Vos droits sur l\'app « app1 » ne permettent pas de la modifier.');
+  assert.deepEqual(
+    await statuses(
+      reader('GET', '/apps/app2'),
+      reader('GET', '/stats?app=app2'),
+      reader('GET', '/notifications?app=app2'),
+      reader('PATCH', '/apps/app1', sender),
+      reader('POST', '/apps/app1/keys', { name: 'x' }),
+      reader('DELETE', '/apps/app1/messages/order.shipped'),
+      reader('DELETE', '/apps/app1'),
+      reader('POST', '/apps', { id: 'pirate', ...sender }),
+    ),
+    Array(8).fill(403),
+  );
+
+  // Modifier donne aussi le droit de lire, mais pas celui de supprimer.
+  const writer = await joinAs('edition@exemple.fr', await role('Édition app1', [on('app1', 'write')]));
+  assert.deepEqual((await writer('GET', '/apps/app1')).body.rights, { write: true, delete: false });
+  assert.deepEqual(
+    await statuses(
+      writer('PUT', '/apps/app1/messages/essai.droits', message),
+      writer('DELETE', '/apps/app1/messages/essai.droits'),
+      writer('PUT', '/apps/app2/messages/essai.droits', message),
+      writer('POST', '/apps', { id: 'pirate', ...sender }),
+    ),
+    [204, 403, 403, 403],
+  );
+
+  // Les rôles s'ajoutent, et « toutes les apps » couvre aussi les prochaines.
+  const cleaner = await joinAs(
+    'menage@exemple.fr',
+    await role('Lecture partout', [on(null, 'read')]),
+    await role('Ménage app1', [on('app1', 'delete')]),
+  );
+  await admin('POST', '/apps', { id: 'app-suivante', ...sender });
+  assert.deepEqual(
+    await statuses(
+      cleaner('GET', '/apps/app-suivante'),
+      cleaner('DELETE', '/apps/app-suivante'),
+      cleaner('DELETE', '/apps/app1/messages/essai.droits'),
+      cleaner('PUT', '/apps/app1/messages/essai.droits', message),
+    ),
+    [200, 403, 204, 403],
+  );
+  await admin('DELETE', '/apps/app-suivante');
+
+  // Pour ajouter une app, il faut pouvoir modifier toutes les apps, sans être administrateur.
+  const chief = await joinAs('chef@exemple.fr', await role('Toutes les apps', [on(null, 'write')]));
+  assert.equal((await chief('GET', '/session')).body.createApps, true);
+  assert.deepEqual(
+    await statuses(chief('POST', '/apps', { id: 'app-du-chef', ...sender }), chief('GET', '/users')),
+    [201, 403],
+  );
+  await admin('DELETE', '/apps/app-du-chef');
+});
+
+test("reprendre le projet Firebase d'une app demande de pouvoir la modifier", async () => {
+  const key = JSON.stringify(serviceAccount('projet-prive'));
+  await admin('PUT', '/apps/app2/firebase', { json: key, replaceProject: true });
+  const permissions = [on('app1', 'write'), on('app2', 'read')];
+  const call = await joinAs('curieux@exemple.fr', await role('App1 et un œil sur app2', permissions));
+
+  const projects = (body) => body.otherProjects.map((p) => p.project);
+  assert.ok(projects((await admin('GET', '/apps/app1')).body).includes('projet-prive'));
+  assert.ok(!projects((await call('GET', '/apps/app1')).body).includes('projet-prive'));
+  const { status, body } = await call('PUT', '/apps/app1/firebase', { from: 'app2' });
+  assert.equal(status, 403);
+  assert.match(body.message, /app2/);
+  await admin('DELETE', '/apps/app2/firebase');
+});
+
+test("l'invitation sert une fois, et personne d'autre ne connaît le mot de passe", async () => {
+  const email = 'nouveau@exemple.fr';
+  const reader = await role('Pour les invités', [on('app1', 'read')]);
+  const noRole = await admin('POST', '/users', { email, roles: [] });
+  assert.deepEqual([noRole.status, noRole.body.message], [400, ['Choisissez au moins un rôle.']]);
+
+  const invited = await admin('POST', '/users', { email: ' Nouveau@Exemple.fr ', roles: [reader] });
+  assert.equal(invited.status, 201);
+  const { token } = invited.body;
+  const { rows } = await db.query('SELECT * FROM invitations WHERE email = $1', [email]);
+  assert.ok(!JSON.stringify(rows).includes(token), 'le lien ne doit pas être lisible en base');
+  assert.equal((await admin('POST', '/users', { email, roles: [reader] })).status, 409);
+  const listed = async () => (await admin('GET', '/users')).body.find((u) => u.email === email);
+  assert.partialDeepStrictEqual(await listed(), { active: false, roles: [reader], lastLoginAt: null });
+
+  const accept = (password, link = token) =>
+    request('POST', '/admin/invitation/accept', { body: { token: link, password } });
+  const whose = (link) => request('POST', '/admin/invitation', { body: { token: link } });
+  assert.deepEqual((await whose(token)).body, { email });
+  const short = await accept('trop court');
+  assert.deepEqual(
+    [short.status, short.body.message],
+    [400, ['Choisissez un mot de passe de 12 caractères au moins.']],
+  );
+  // Tant que le mot de passe n'est pas choisi, aucun ne marche.
+  const login = (password) => request('POST', '/admin/login', { body: { email, password } });
+  assert.equal((await login('')).status, 401);
+
+  // Deux clics au même instant : un seul des deux choisit le mot de passe.
+  const both = await Promise.all([accept(PASSWORD), accept('un autre mot de passe')]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 404]);
+  assert.equal((await whose(token)).status, 404);
+  assert.equal((await listed()).active, true);
+  assert.equal((await listed()).invitedUntil, null);
+  assert.ok((await listed()).lastLoginAt);
+
+  const late = await admin('POST', '/users', { email: 'retard@exemple.fr', roles: [reader] });
+  await db.query("UPDATE invitations SET expires_at = now() - interval '1 second'");
+  assert.deepEqual(
+    [(await whose(late.body.token)).status, (await accept(PASSWORD, late.body.token)).status],
+    [404, 404],
+  );
+});
+
+test("un nouveau lien coupe l'ancien mot de passe et les sessions ouvertes", async () => {
+  const email = 'oubli@exemple.fr';
+  const call = await joinAs(email, await role('Oubli', [on('app1', 'read')]));
+  assert.equal((await call('GET', '/apps')).status, 200);
+  const { body } = await admin('POST', `/users/${email}/reset`);
+  assert.equal((await call('GET', '/apps')).status, 401);
+  const login = (password) => request('POST', '/admin/login', { body: { email, password } });
+  assert.equal((await login(PASSWORD)).status, 401);
+
+  const password = 'encore un autre mot de passe';
+  await request('POST', '/admin/invitation/accept', { body: { token: body.token, password } });
+  assert.equal((await login(password)).status, 200);
+  assert.equal((await admin('POST', '/users/inconnu@exemple.fr/reset')).status, 404);
+  assert.equal((await admin('POST', '/users/moi@exemple.fr/reset')).status, 409);
+});
+
+test('changer son mot de passe déconnecte les autres appareils, pas celui-ci', async () => {
+  const email = 'mobile@exemple.fr';
+  const here = await joinAs(email, await role('Mobile', [on('app1', 'read')]));
+  const login = (password) => request('POST', '/admin/login', { body: { email, password } });
+  const there = as((await login(PASSWORD)).body.token);
+
+  const change = (current, password) => here('PUT', '/account/password', { current, password });
+  const wrong = await change('pas le bon', 'le nouveau mot de passe');
+  assert.deepEqual([wrong.status, wrong.body.message], [400, "Le mot de passe actuel n'est pas le bon."]);
+  assert.equal((await there('GET', '/session')).status, 200);
+  assert.equal((await change(PASSWORD, 'court')).status, 400);
+  assert.equal((await change(PASSWORD, 'le nouveau mot de passe')).status, 204);
+  assert.deepEqual(await statuses(here('GET', '/session'), there('GET', '/session')), [200, 401]);
+  assert.deepEqual(
+    await statuses(login(PASSWORD), login('le nouveau mot de passe')),
+    [401, 200],
+  );
+});
+
+test('un droit retiré cesse aussitôt, et les rôles se corrigent', async () => {
+  const id = await role('Temporaire', [on('app1', 'read')]);
+  const call = await joinAs('stagiaire@exemple.fr', id);
+  assert.equal((await call('GET', '/apps/app1')).status, 200);
+
+  const update = (name, permissions) =>
+    admin('PUT', `/roles/${id}`, { name, admin: false, permissions });
+  // Une app en double ou inconnue ne gêne pas : les droits se cumulent, l'inconnue est ignorée.
+  const messy = [on('app2', 'read'), on('app2', 'write'), on('disparue', 'read'), on('app1')];
+  assert.equal((await update(' Temporaire bis ', messy)).status, 204);
+  const { body: roles } = await admin('GET', '/roles');
+  assert.deepEqual(roles.find((r) => r.id === id), {
+    id,
+    name: 'Temporaire bis',
+    admin: false,
+    permissions: [on('app2', 'read', 'write')],
+    users: ['stagiaire@exemple.fr'],
+  });
+  assert.deepEqual(await statuses(call('GET', '/apps/app1'), call('GET', '/apps/app2')), [403, 200]);
+
+  const other = await role('Pris', [on('app1', 'read')]);
+  assert.equal((await update('PRIS', [])).status, 409);
+  assert.equal((await update(' ', [])).status, 400);
+  assert.equal((await admin('DELETE', `/roles/${id}`)).status, 204);
+  assert.deepEqual((await call('GET', '/apps')).body, []);
+  assert.equal((await admin('DELETE', `/roles/${id}`)).status, 404);
+
+  const give = (email, roles) => admin('PUT', `/users/${email}/roles`, { roles });
+  assert.equal((await give('stagiaire@exemple.fr', [other])).status, 204);
+  assert.deepEqual((await call('GET', '/apps')).body.map((a) => a.id), ['app1']);
+  assert.equal((await give('stagiaire@exemple.fr', [])).status, 204);
+  assert.deepEqual((await call('GET', '/apps')).body, []);
+  assert.equal((await give('inconnu@exemple.fr', [other])).status, 404);
+
+  await admin('DELETE', '/users/stagiaire@exemple.fr');
+  assert.equal((await call('GET', '/apps')).status, 401);
+});
+
+test('il reste toujours un administrateur', async () => {
+  const { body: roles } = await admin('GET', '/roles');
+  const administrator = roles.find((r) => r.admin);
+  const simple = await role('Simple', [on('app1', 'read')]);
+  const lose = (call, email) => [
+    call('PUT', `/users/${email}/roles`, { roles: [simple] }),
+    call('DELETE', `/users/${email}`),
+    call('DELETE', `/roles/${administrator.id}`),
+    call('PUT', `/roles/${administrator.id}`, { name: 'Déchu', admin: false, permissions: [] }),
+  ];
+  assert.deepEqual(await statuses(...lose(admin, 'moi@exemple.fr')), [409, 409, 409, 409]);
+  assert.equal((await admin('GET', '/users')).status, 200);
+
+  // Deux administrateurs se retirent l'un l'autre au même instant : l'un des deux reste.
+  const pair = ['duo1@exemple.fr', 'duo2@exemple.fr'];
+  const calls = [await joinAs(pair[0], administrator.id), await joinAs(pair[1], administrator.id)];
+  const results = await statuses(
+    calls[0]('DELETE', `/users/${pair[1]}`),
+    calls[1]('DELETE', `/users/${pair[0]}`),
+  );
+  assert.equal(results.filter((status) => status === 204).length, 1, results.join(' '));
+  const left = (await admin('GET', '/users')).body.filter((u) => pair.includes(u.email));
+  assert.equal(left.length, 1);
+});
+
+test("l'historique dit qui a fait quoi, même après la suppression", async () => {
+  const sender = { senderName: 'Éphémère', senderEmail: 'a@b.fr' };
+  const { body: created } = await admin('POST', '/apps', { id: 'ephemere', ...sender });
+  await admin('PATCH', '/apps/ephemere', sender);
+  const { body: app } = await admin('GET', '/apps/ephemere');
+  await admin('DELETE', `/apps/ephemere/keys/${app.keys[0].id}`);
+  await admin('DELETE', `/apps/ephemere/keys/${app.keys[0].id}`); // déjà fait : rien à noter
+  await admin('DELETE', '/apps/ephemere');
+
+  const { body } = await admin('GET', '/history?app=ephemere');
+  assert.deepEqual(
+    body.rows.map(({ email, action, app, target }) => ({ email, action, app, target })),
+    [
+      { action: 'app.delete', target: null },
+      { action: 'key.revoke', target: 'Première clé' },
+      { action: 'app.sender', target: 'Éphémère <a@b.fr>' },
+      { action: 'app.create', target: null },
+    ].map((entry) => ({ email: 'moi@exemple.fr', app: 'ephemere', ...entry })),
+  );
+  assert.ok(!JSON.stringify((await admin('GET', '/history')).body).includes(created.key));
+
+  const first = (await admin('GET', '/history')).body;
+  assert.equal(first.rows.length, 50);
+  const second = (await admin('GET', `/history?before=${first.next}`)).body;
+  assert.ok(BigInt(second.rows[0].id) < BigInt(first.rows.at(-1).id));
+  const mine = (await admin('GET', '/history?email=mobile@exemple.fr')).body.rows;
+  assert.deepEqual(mine.map((h) => h.action), ['account.password']);
+  const roles = (await admin('GET', '/history')).body.rows.filter((h) => h.action.startsWith('role'));
+  assert.ok(roles.some((h) => h.detail === 'app1 : lire'));
+});
+
+test('chaque action du dashboard laisse une trace', async () => {
+  const { ACTIONS } = await import('../dist/admin/history.service.js');
+  const { rows } = await db.query('SELECT DISTINCT action FROM history');
+  const seen = rows.map((r) => r.action);
+  assert.deepEqual(ACTIONS.filter((action) => !seen.includes(action)), []);
 });

@@ -3,11 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { appPath, mutate, type Result } from './api';
+import { text } from './form-data';
 import type { Content, TestReport } from './types';
 
 const messagePath = (id: string, event: string) =>
   `${appPath(id)}/messages/${encodeURIComponent(event)}`;
-const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 interface Sender {
   senderName: string;

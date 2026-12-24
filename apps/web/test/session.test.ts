@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { login, logout } from '@/lib/session-actions';
+import { acceptInvitation, login, logout, readInvitation } from '@/lib/session-actions';
 
 const jar = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }));
 const request = vi.hoisted(() => ({ headers: new Headers() }));
@@ -63,4 +63,34 @@ test("la déconnexion efface le cookie même si l'API ne répond pas", async () 
   fetchMock.mockRejectedValue(new TypeError('fetch failed'));
   await expect(logout()).rejects.toThrow('redirection /login');
   expect(jar.delete).toHaveBeenCalledWith('notify_session');
+});
+
+test("choisir son mot de passe connecte la personne invitée", async () => {
+  fetchMock.mockResolvedValue(Response.json({ email: 'lea@exemple.fr' }));
+  expect(await readInvitation('jeton-du-lien')).toEqual({ email: 'lea@exemple.fr' });
+  // Le jeton part dans le corps de la requête, pas dans son adresse.
+  expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3100/admin/invitation');
+  expect(fetchMock.mock.calls[0][1]?.body).toBe('{"token":"jeton-du-lien"}');
+
+  const form = new FormData();
+  form.set('password', 'un mot de passe assez long');
+  fetchMock.mockResolvedValue(Response.json({ token: 'session', maxAge: 600 }));
+  await expect(acceptInvitation('jeton-du-lien', {}, form)).rejects.toThrow('redirection /');
+  expect(jar.set.mock.lastCall?.slice(0, 2)).toEqual(['notify_session', 'session']);
+});
+
+test("un lien qui ne marche plus s'explique, sans rien ouvrir", async () => {
+  const refuse = (status: number, message: string | string[]) =>
+    fetchMock.mockResolvedValue(Response.json({ message }, { status }));
+  refuse(404, 'Ce lien a déjà servi.');
+  expect(await readInvitation('x')).toEqual({ error: 'Ce lien a déjà servi.' });
+  refuse(400, ['Choisissez 12 caractères au moins.']);
+  expect(await acceptInvitation('x', {}, new FormData())).toEqual({
+    error: 'Choisissez 12 caractères au moins.',
+  });
+  fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+  expect(await readInvitation('x')).toEqual({
+    error: 'Le service de notifications ne répond pas.',
+  });
+  expect(jar.set).not.toHaveBeenCalled();
 });

@@ -1,13 +1,18 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Inject, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import { Pool, type PoolConfig } from 'pg';
+import { AccountsController } from './admin/accounts.controller.js';
+import { AccountsService } from './admin/accounts.service.js';
 import { AdminController } from './admin/admin.controller.js';
 import { AppsController } from './admin/apps.controller.js';
 import { AppsService } from './admin/apps.service.js';
-import { AuthService, SessionGuard } from './admin/auth.service.js';
+import { AuthService } from './admin/auth.service.js';
 import { FirebaseController } from './admin/firebase.controller.js';
+import { HistoryService } from './admin/history.service.js';
 import { LogService } from './admin/log.service.js';
+import { LoginController } from './admin/login.controller.js';
 import { MessagesService } from './admin/messages.service.js';
+import { SessionGuard } from './admin/session.js';
 import { StatsService } from './admin/stats.service.js';
 import { ApiKeyGuard } from './api-key.guard.js';
 import { EmailProcessor } from './email.processor.js';
@@ -47,7 +52,9 @@ function createPool(config?: PoolConfig) {
   ],
   controllers: [
     NotifyController,
+    LoginController,
     AdminController,
+    AccountsController,
     AppsController,
     FirebaseController,
     SendGridWebhookController,
@@ -62,6 +69,8 @@ function createPool(config?: PoolConfig) {
     ApiKeyGuard,
     AuthService,
     SessionGuard,
+    AccountsService,
+    HistoryService,
     StatsService,
     LogService,
     TrackingService,

@@ -1,7 +1,7 @@
 # notify
 
 Un seul service pour les emails et les push de toutes tes apps, avec un dashboard pour
-suivre les envois en temps réel, donner les accès et écrire les messages.
+suivre les envois en temps réel, écrire les messages et choisir qui a accès à quoi.
 
 ![Les apps signalent un événement, le service envoie les emails par SendGrid et les push par Firebase, et le dashboard suit le tout](docs/principe.svg)
 
@@ -164,8 +164,28 @@ export async function enablePush() {
   appareils. Sans clé valide, l'API répond 401. Seule l'empreinte de la clé est enregistrée.
 - **Changer une clé sans coupure** : crée la nouvelle, déploie l'app avec, puis révoque
   l'ancienne. Le dernier appel de chaque clé est affiché, pour vérifier qu'elle ne sert plus.
-- **Une personne** se connecte au dashboard avec un compte créé par `add-user`, retiré par
-  `remove-user`. Tous les comptes ont les mêmes droits, sur toutes les apps.
+- **Une personne** voit et change dans le dashboard ce que ses rôles permettent, et rien
+  d'autre. Un rôle donne des droits sur une app, sur plusieurs, ou sur toutes, y compris les
+  prochaines. Avec plusieurs rôles, les droits s'additionnent.
+
+| Droit | Ce qu'il ouvre |
+|---|---|
+| Lire | Les statistiques, le journal, les messages et les réglages, sans aucun secret |
+| Modifier | Les messages, l'expéditeur, les clés d'accès et les push, avec des envois d'essai. Sur toutes les apps, il permet aussi d'en ajouter |
+| Supprimer | Un message, une clé, ou l'app entière |
+| Administration | Tout, plus la page « Personnes et rôles », que personne d'autre ne voit |
+
+**Donner un accès** : « Personnes et rôles », « Inviter une personne ». Tu reçois un lien à lui
+transmettre, qui sert une fois et expire après 7 jours. Elle choisit elle-même son mot de
+passe : toi non plus, tu ne le connais pas. Mot de passe oublié : crée un nouveau lien depuis
+sa page.
+
+**Retirer un droit ou un accès** agit tout de suite, même sur une session ouverte. Un
+administrateur ne peut pas se retirer lui-même ses droits, il en reste donc toujours un.
+L'historique garde qui a changé quoi, et quand.
+
+**Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
+administrateur, ou change le mot de passe d'un accès existant.
 
 ## Certificats et clés
 
@@ -323,7 +343,8 @@ runner auto-hébergé.
 
 Si une version ne démarre pas, le job échoue et l'ancienne continue de répondre.
 
-Crée enfin ton accès au dashboard :
+Crée enfin ton accès au dashboard, celui du premier administrateur. Les autres personnes
+s'invitent depuis le dashboard :
 
 ```bash
 kubectl -n notify-accp exec deploy/notify-api -- node dist/cli.js add-user moi@exemple.fr

@@ -57,6 +57,13 @@ envoient et enregistrent le résultat.
 **Accès** : les apps ont une clé (`/notify`, `/devices`), le dashboard une session (`/admin`,
 jamais exposé par le chart Helm), SendGrid signe son webhook.
 
+- **Chaque route de `/admin` annonce le droit qu'elle exige** avec `@Needs` : `read`, `write` ou
+  `delete` sur l'app de l'adresse, `admin`, ou `session`. Sans lui, `SessionGuard` la ferme à
+  tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
+- Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
+- Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
+- Tout changement s'inscrit dans l'historique (`HistoryService.record`), jamais avec un secret.
+
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
 écritures dans les Server Actions `lib/*-actions.ts`. Seul le push d'essai appelle Google depuis
 le navigateur (`lib/browser-push.ts`).
@@ -65,6 +72,7 @@ le navigateur (`lib/browser-push.ts`).
 
 - `apps/web/lib/types.ts` recopie à la main les réponses de l'API ;
 - `apps/web/lib/variables.ts` et `apps/api/src/render.ts` partagent la syntaxe `{{variable}}` ;
+- `apps/web/lib/history.ts` a une phrase pour chaque action de `history.service.ts` ;
 - `client/notify.ts` est recopié dans d'autres dépôts : l'API doit rester compatible avec les
   anciennes copies.
 

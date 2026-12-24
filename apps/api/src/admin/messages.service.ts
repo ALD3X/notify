@@ -52,11 +52,13 @@ export class MessagesService {
     if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
   }
 
-  async remove(appId: string, event: string) {
-    await this.db.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [
-      appId,
-      event,
-    ]);
+  /** Renvoie faux si le message n'existait plus. */
+  async remove(appId: string, event: string): Promise<boolean> {
+    const { rowCount } = await this.db.query(
+      'DELETE FROM templates WHERE app_id = $1 AND event = $2',
+      [appId, event],
+    );
+    return Boolean(rowCount);
   }
 
   /**

@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/page';
-import { NOTIFY_URL } from '@/lib/api';
+import { getSession, NOTIFY_URL } from '@/lib/api';
 import { NewAppForm } from './new-app-form';
 
 export const metadata: Metadata = { title: 'Ajouter une app' };
 
-export default function NewAppPage() {
+export default async function NewAppPage() {
+  if (!(await getSession()).createApps) notFound();
   return (
     <>
       <PageHeader

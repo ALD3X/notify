@@ -9,7 +9,7 @@ import { PushAssistant } from './push-assistant';
 
 /** Où en sont les push de l'app, et l'assistant pour les configurer. */
 export function PushPanel({ app }: { app: AppDetails }) {
-  const { firebase } = app;
+  const { firebase, rights } = app;
   const web = findApp(firebase, 'web');
   const android = findApp(firebase, 'android');
   const ios = findApp(firebase, 'ios');
@@ -20,7 +20,9 @@ export function PushPanel({ app }: { app: AppDetails }) {
       description={
         firebase
           ? undefined
-          : `L'assistant relie ${app.id} à Firebase, étape par étape. Tant que ce n'est pas fait, aucun push ne part.`
+          : rights.write
+            ? `L'assistant relie ${app.id} à Firebase, étape par étape. Tant que ce n'est pas fait, aucun push ne part.`
+            : `${app.id} n'est pas reliée à Firebase : aucun push ne part.`
       }
     >
       {firebase && (
@@ -51,7 +53,7 @@ export function PushPanel({ app }: { app: AppDetails }) {
           <Fact name="Appareils enregistrés">{formatCount(app.devices)}</Fact>
         </dl>
       )}
-      <PushAssistant app={app} />
+      {rights.write && <PushAssistant app={app} />}
     </Panel>
   );
 }

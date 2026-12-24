@@ -1,8 +1,18 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
 import { type Period, withQuery } from './period';
-import type { AppDetails, Send, Stats } from './types';
+import type {
+  App,
+  AppDetails,
+  HistoryEntry,
+  Role,
+  Send,
+  Session,
+  Stats,
+  User,
+} from './types';
 
 export const API_URL = process.env.API_URL ?? 'http://localhost:3100';
 /** Adresse à donner aux apps : elles n'appellent pas forcément la même que le dashboard. */
@@ -32,13 +42,15 @@ async function call(method: string, path: string, body?: unknown, timeout = 15_0
 
 async function get<T>(path: string): Promise<T> {
   const res = await call('GET', path);
-  if (res?.status === 404) notFound();
+  // Une page interdite se présente comme une page qui n'existe pas.
+  if (res?.status === 404 || res?.status === 403) notFound();
   if (!res?.ok) throw new Error(`L'API a répondu ${res?.status ?? 'trop tard'}`);
   return res.json();
 }
 
-export const getSession = () => get<{ email: string }>('/session');
-export const getApps = () => get<{ id: string }[]>('/apps');
+// La navigation et la page les demandent toutes les deux : un seul appel suffit.
+export const getSession = cache(() => get<Session>('/session'));
+export const getApps = cache(() => get<App[]>('/apps'));
 export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
 export const getApp = (id: string) => get<AppDetails>(appPath(id));
 
@@ -53,6 +65,7 @@ const readError = (body: { message: string | string[] }) =>
 /** Comme get, mais une période refusée donne un message à afficher. */
 async function getForPeriod<T>(path: string): Promise<Result<T>> {
   const res = await call('GET', path);
+  if (res?.status === 403) notFound();
   if (res?.status === 400) return { ok: false, error: readError(await res.json()) };
   if (!res?.ok) throw new Error(`L'API a répondu ${res?.status ?? 'trop tard'}`);
   return { ok: true, data: await res.json() };
@@ -79,6 +92,11 @@ export const getLog = (period: Period, filters: LogFilters) =>
   }>(
     withQuery('/notifications', { ...period, ...filters }),
   );
+
+export const getUsers = () => get<User[]>('/users');
+export const getRoles = () => get<Role[]>('/roles');
+export const getHistory = (filters: { app?: string; email?: string; before?: string }) =>
+  get<{ rows: HistoryEntry[]; next: string | null }>(withQuery('/history', filters));
 
 /** Une modification. Le message d'erreur est prêt à afficher. */
 export async function mutate<T = null>(

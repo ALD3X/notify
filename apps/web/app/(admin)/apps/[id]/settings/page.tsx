@@ -8,6 +8,7 @@ import { SenderForm } from './sender-form';
 
 export default async function SettingsPage({ params }: PageProps<'/apps/[id]/settings'>) {
   const app = await getApp((await params).id);
+  const { rights } = app;
   const date = (iso: string) => formatDateTime(iso, app.timezone);
 
   return (
@@ -18,6 +19,7 @@ export default async function SettingsPage({ params }: PageProps<'/apps/[id]/set
       >
         <KeyManager
           app={app.id}
+          rights={rights}
           notifyUrl={NOTIFY_URL}
           keys={app.keys.map((key) => ({
             id: key.id,
@@ -30,17 +32,25 @@ export default async function SettingsPage({ params }: PageProps<'/apps/[id]/set
       </Panel>
 
       <Panel title="Expéditeur des emails">
-        <SenderForm app={app.id} name={app.senderName} email={app.senderEmail} />
+        {rights.write ? (
+          <SenderForm app={app.id} name={app.senderName} email={app.senderEmail} />
+        ) : (
+          <p>
+            {app.senderName} <code>{app.senderEmail}</code>
+          </p>
+        )}
       </Panel>
 
       <PushPanel app={app} />
 
-      <Panel
-        title="Supprimer l'app"
-        description="Ses clés, ses messages, ses appareils et ses statistiques sont effacés. C'est définitif."
-      >
-        <DeleteApp app={app.id} />
-      </Panel>
+      {rights.delete && (
+        <Panel
+          title="Supprimer l'app"
+          description="Ses clés, ses messages, ses appareils et ses statistiques sont effacés. C'est définitif."
+        >
+          <DeleteApp app={app.id} />
+        </Panel>
+      )}
     </>
   );
 }

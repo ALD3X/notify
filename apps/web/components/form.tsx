@@ -18,6 +18,50 @@ export function Field({ label, hint, ...input }: FieldProps) {
   );
 }
 
+/** Un mot de passe à choisir. L'API contrôle aussi sa longueur. */
+export function NewPassword({ label, autoFocus }: { label: string; autoFocus?: boolean }) {
+  return (
+    <Field
+      id="password"
+      label={label}
+      hint="12 caractères au moins. Une phrase est plus facile à retenir."
+      type="password"
+      autoComplete="new-password"
+      minLength={12}
+      maxLength={200}
+      required
+      autoFocus={autoFocus}
+    />
+  );
+}
+
+interface SelectProps {
+  id: string;
+  label: string;
+  /** Valeur puis nom affiché. */
+  options: string[][];
+  value?: string;
+  /** Le choix vide. */
+  any?: string;
+}
+
+/** Un filtre : le choix vide ne filtre rien. */
+export function Select({ id, label, options, value = '', any = 'Tous' }: SelectProps) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} name={id} defaultValue={value}>
+        <option value="">{any}</option>
+        {options.map(([key, name]) => (
+          <option key={key} value={key}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /** Toujours présent dans la page : un lecteur d'écran annonce ainsi l'erreur. */
 export function FormError({ children }: { children?: ReactNode }) {
   return (

@@ -6,6 +6,7 @@ import { FcmService } from '../fcm.service.js';
 import { FirebaseSetupService } from '../firebase-setup.service.js';
 import type { Channel } from '../notify.service.js';
 import { formatSender, parseSender } from '../sender.js';
+import type { Access } from './access.js';
 
 export type Content = { title: string; body: string };
 
@@ -26,11 +27,13 @@ export class AppsService {
     private readonly firebase: FirebaseSetupService,
   ) {}
 
-  async list() {
+  /** Les apps que la personne peut lire, et ce qu'elle peut y faire. */
+  async list(access: Access) {
     const { rows } = await this.db.query<{ id: string }>(
-      'SELECT id FROM apps ORDER BY id',
+      'SELECT id FROM apps WHERE $1::text[] IS NULL OR id = ANY($1) ORDER BY id',
+      [access.apps('read')],
     );
-    return rows;
+    return rows.map(({ id }) => ({ id, rights: access.on(id) }));
   }
 
   /** Crée l'app et sa première clé. La clé n'est lisible qu'ici : seul son hash est gardé. */
@@ -49,7 +52,7 @@ export class AppsService {
     return { key };
   }
 
-  async get(id: string) {
+  async get(id: string, access: Access) {
     const [apps, keys, templates, link, otherProjects] = await Promise.all([
       this.db.query<{ email_from: string; devices: number }>(
         `SELECT email_from,
@@ -67,7 +70,7 @@ export class AppsService {
         [id],
       ),
       this.fcm.link(id),
-      this.fcm.otherProjects(id),
+      this.fcm.otherProjects(id, access.apps('write')),
     ]);
     const app = apps.rows[0];
     if (!app) throw notFound(id);
@@ -95,6 +98,7 @@ export class AppsService {
       keys: keys.rows,
       messages,
       timezone: timezone(),
+      rights: access.on(id),
     };
   }
 
@@ -123,11 +127,15 @@ export class AppsService {
     return { key };
   }
 
-  /** L'effet est immédiat : le prochain appel avec cette clé reçoit une erreur 401. */
-  async revokeKey(id: string, keyId: string) {
-    await this.db.query('DELETE FROM api_keys WHERE app_id = $1 AND id = $2', [
-      id,
-      keyId,
-    ]);
+  /**
+   * L'effet est immédiat : le prochain appel avec cette clé reçoit une erreur 401.
+   * Renvoie son nom, si elle existait encore.
+   */
+  async revokeKey(id: string, keyId: string): Promise<string | undefined> {
+    const { rows } = await this.db.query<{ name: string }>(
+      'DELETE FROM api_keys WHERE app_id = $1 AND id = $2 RETURNING name',
+      [id, keyId],
+    );
+    return rows[0]?.name;
   }
 }

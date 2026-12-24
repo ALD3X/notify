@@ -1,0 +1,23 @@
+/** Ce qu'a fait une personne, d'après le nom que l'API donne à l'action. */
+export const actionName: Record<string, string> = {
+  'app.create': 'App ajoutée',
+  'app.delete': 'App supprimée',
+  'app.sender': 'Expéditeur modifié',
+  'key.create': "Clé d'accès créée",
+  'key.revoke': "Clé d'accès révoquée",
+  'message.save': 'Message enregistré',
+  'message.delete': 'Message supprimé',
+  'message.test': 'Message envoyé en test',
+  'firebase.save': 'Projet Firebase relié',
+  'firebase.remove': 'Clé Firebase retirée',
+  'firebase.apps': 'Appareils enregistrés dans Firebase',
+  'firebase.web-push': 'Clé Web Push enregistrée',
+  'user.invite': 'Personne invitée',
+  'user.roles': 'Rôles modifiés',
+  'user.reset': 'Mot de passe réinitialisé',
+  'user.remove': 'Accès retiré',
+  'role.create': 'Rôle créé',
+  'role.update': 'Rôle modifié',
+  'role.delete': 'Rôle supprimé',
+  'account.password': 'Mot de passe changé',
+};

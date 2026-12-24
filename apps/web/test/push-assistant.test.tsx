@@ -35,6 +35,7 @@ const app: AppDetails = {
   keys: [],
   messages: [],
   timezone: 'Europe/Paris',
+  rights: { write: true, delete: true },
 };
 
 /** L'app avec un projet Firebase, et ce qui y est déjà prêt. */

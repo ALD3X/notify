@@ -6,7 +6,6 @@ import {
   Param,
   Post,
   Put,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -21,7 +20,8 @@ import {
 import { FcmService } from '../fcm.service.js';
 import { FirebaseSetupService } from '../firebase-setup.service.js';
 import { parseServiceAccount } from '../service-account.js';
-import { type AdminRequest, SessionGuard } from './auth.service.js';
+import { HistoryService } from './history.service.js';
+import { Me, Needs, refusal, type Session, SessionGuard } from './session.js';
 
 export class FirebaseKeyDto {
   /** Le contenu du fichier .json, tel quel. */
@@ -70,44 +70,60 @@ export class TestPushDto {
 /** L'assistant qui prépare les push d'une app. */
 @Controller('admin/apps/:id/firebase')
 @UseGuards(SessionGuard)
+@Needs('write')
 export class FirebaseController {
   constructor(
     private readonly fcm: FcmService,
     private readonly setup: FirebaseSetupService,
+    private readonly history: HistoryService,
   ) {}
 
   @Put()
-  async saveKey(
-    @Param('id') id: string,
-    @Body() dto: FirebaseKeyDto,
-    @Req() req: AdminRequest,
-  ) {
+  async saveKey(@Me() me: Session, @Param('id') app: string, @Body() dto: FirebaseKeyDto) {
+    // Reprendre une clé, c'est pouvoir envoyer des push par le projet de cette autre app.
+    if (dto.from && !me.access.can('write', dto.from)) throw refusal('write', dto.from);
     const account = dto.from
       ? await this.setup.account(dto.from)
       : parseServiceAccount(dto.json);
-    return this.fcm.save(id, account, req.session.email, dto.replaceProject ?? false);
+    const result = await this.fcm.save(app, account, me.email, dto.replaceProject ?? false);
+    await this.history.record(me.email, 'firebase.save', { app, target: account.projectId });
+    return result;
   }
 
   @Delete()
+  @Needs('delete')
   @HttpCode(204)
-  removeKey(@Param('id') id: string) {
-    return this.fcm.remove(id);
+  async removeKey(@Me() me: Session, @Param('id') app: string) {
+    const target = await this.fcm.remove(app);
+    if (target) await this.history.record(me.email, 'firebase.remove', { app, target });
   }
 
   @Put('apps')
   @HttpCode(204)
-  register(@Param('id') id: string, @Body() { web, android, ios }: FirebaseAppsDto) {
-    return this.setup.register(id, {
-      ...(web && { web: id }),
+  async register(
+    @Me() me: Session,
+    @Param('id') app: string,
+    @Body() { web, android, ios }: FirebaseAppsDto,
+  ) {
+    const wanted = {
+      ...(web && { web: app }),
       ...(android && { android }),
       ...(ios && { ios }),
-    });
+    };
+    await this.setup.register(app, wanted);
+    const target = Object.keys(wanted).join(', ');
+    await this.history.record(me.email, 'firebase.apps', { app, target });
   }
 
   @Put('web-push-key')
   @HttpCode(204)
-  saveWebPushKey(@Param('id') id: string, @Body() dto: WebPushKeyDto) {
-    return this.setup.saveWebPushKey(id, dto.key);
+  async saveWebPushKey(
+    @Me() me: Session,
+    @Param('id') app: string,
+    @Body() dto: WebPushKeyDto,
+  ) {
+    await this.setup.saveWebPushKey(app, dto.key);
+    await this.history.record(me.email, 'firebase.web-push', { app });
   }
 
   @Post('test')

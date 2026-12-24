@@ -1,5 +1,63 @@
 export type Channel = 'email' | 'push';
 
+export type Right = 'read' | 'write' | 'delete';
+
+/** Ce que la personne connectée peut faire d'une app, en plus de la lire. */
+export interface Rights {
+  write: boolean;
+  delete: boolean;
+}
+
+export interface App {
+  id: string;
+  rights: Rights;
+}
+
+export interface Session {
+  email: string;
+  /** Peut gérer les personnes et les rôles. */
+  admin: boolean;
+  createApps: boolean;
+  timezone: string;
+}
+
+export interface Permission extends Record<Right, boolean> {
+  /** null = toutes les apps, y compris les prochaines. */
+  app: string | null;
+}
+
+export interface RoleInput {
+  name: string;
+  /** Donne tous les droits, et la gestion des personnes et des rôles. */
+  admin: boolean;
+  permissions: Permission[];
+}
+
+export interface Role extends RoleInput {
+  id: string;
+  users: string[];
+}
+
+export interface User {
+  email: string;
+  /** Les identifiants de ses rôles. */
+  roles: string[];
+  /** Faux tant que la personne n'a pas choisi son mot de passe. */
+  active: boolean;
+  invitedUntil: string | null;
+  lastLoginAt: string | null;
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: string;
+  email: string;
+  action: string;
+  app: string | null;
+  target: string | null;
+  detail: string | null;
+}
+
 /** Une valeur du graphique. at = heure locale, AAAA-MM-JJTHH:MM. */
 export interface Point {
   at: string;
@@ -171,6 +229,7 @@ export interface AppDetails {
   keys: ApiKey[];
   messages: Message[];
   timezone: string;
+  rights: Rights;
 }
 
 export interface TestReport {

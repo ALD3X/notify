@@ -1,6 +1,6 @@
 import Form from 'next/form';
 import { Link } from '@/components/link';
-import { Field } from '@/components/form';
+import { Field, Select } from '@/components/form';
 import { Panel } from '@/components/page';
 import { SendTable } from '@/components/send-table';
 import { Toolbar } from '@/components/toolbar';
@@ -18,29 +18,6 @@ const CHANNELS = [
   ['email', 'Email'],
   ['push', 'Push'],
 ];
-
-interface SelectProps {
-  id: string;
-  label: string;
-  options: string[][];
-  value?: string;
-}
-
-function Select({ id, label, options, value = '' }: SelectProps) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} name={id} defaultValue={value}>
-        <option value="">Tous</option>
-        {options.map(([key, name]) => (
-          <option key={key} value={key}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 interface Props {
   path: string;
@@ -106,6 +83,7 @@ export async function LogView({ path, params, app, apps }: Props) {
               label="App"
               options={apps.map((id) => [id, id])}
               value={filters.app}
+              any="Toutes"
             />
           )}
           <Field

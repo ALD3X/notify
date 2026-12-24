@@ -101,12 +101,17 @@ export class FcmService {
     return new Map(await Promise.all(projects));
   }
 
-  /** Les projets des autres apps, à partager plutôt que d'en créer un de plus. */
-  async otherProjects(appId: string) {
+  /**
+   * Les projets des autres apps, à partager plutôt que d'en créer un de plus.
+   * among : celles que la personne peut modifier, ou null pour toutes.
+   */
+  async otherProjects(appId: string, among: string[] | null) {
     const { rows } = await this.db.query<{ project: string; apps: string[] }>(
       `SELECT project_id AS project, array_agg(app_id ORDER BY app_id) AS apps
-       FROM firebase_keys WHERE app_id <> $1 GROUP BY project_id ORDER BY project_id`,
-      [appId],
+       FROM firebase_keys
+       WHERE app_id <> $1 AND ($2::text[] IS NULL OR app_id = ANY($2))
+       GROUP BY project_id ORDER BY project_id`,
+      [appId, among],
     );
     return rows;
   }
@@ -147,8 +152,13 @@ export class FcmService {
     return { verified };
   }
 
-  async remove(appId: string) {
-    await this.db.query('DELETE FROM firebase_keys WHERE app_id = $1', [appId]);
+  /** Renvoie le projet dont la clé vient d'être retirée, s'il y en avait une. */
+  async remove(appId: string): Promise<string | undefined> {
+    const { rows } = await this.db.query<{ project: string }>(
+      'DELETE FROM firebase_keys WHERE app_id = $1 RETURNING project_id AS project',
+      [appId],
+    );
+    return rows[0]?.project;
   }
 
   /** Un appareil n'est joignable que par le projet Firebase où il s'est inscrit. */

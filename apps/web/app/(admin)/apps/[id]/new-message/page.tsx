@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import { MessageEditor } from '@/components/message-editor';
 import { getApp } from '@/lib/api';
 
@@ -5,6 +6,7 @@ export default async function NewMessagePage({
   params,
 }: PageProps<'/apps/[id]/new-message'>) {
   const app = await getApp((await params).id);
+  if (!app.rights.write) notFound();
   return (
     <MessageEditor
       app={app.id}

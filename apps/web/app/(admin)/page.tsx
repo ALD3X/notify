@@ -4,7 +4,7 @@ import { PageHeader, Panel } from '@/components/page';
 import { StatsView } from '@/components/stats-view';
 import { TimeChart } from '@/components/time-chart';
 import { Toolbar } from '@/components/toolbar';
-import { getStats } from '@/lib/api';
+import { getSession, getStats } from '@/lib/api';
 import { bucketName, formatCount, formatDuration, formatShare } from '@/lib/format';
 import { comparedTo, readPeriod, withQuery } from '@/lib/period';
 
@@ -27,6 +27,17 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
 
   const stats = result.data;
   if (!stats.apps.length) {
+    const { createApps } = await getSession();
+    if (!createApps) {
+      return (
+        <>
+          {header}
+          <Panel title="Vous n'avez accès à aucune app">
+            <p>Vos rôles ne montrent rien pour l&apos;instant. Demandez à un administrateur.</p>
+          </Panel>
+        </>
+      );
+    }
     return (
       <>
         {header}

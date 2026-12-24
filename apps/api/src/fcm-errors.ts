@@ -1,3 +1,6 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { BadRequestException } from '@nestjs/common';
+
 // L'app a été désinstallée, ou l'identifiant a été renouvelé.
 const GONE = new Set([
   'messaging/installation-id-not-registered',
@@ -28,12 +31,13 @@ const KEY_REFUSED: [RegExp, string][] = [
 
 const KEY_PROBLEMS: Record<string, string> = {
   'messaging/third-party-auth-error':
-    'clé APNs absente ou révoquée dans la console Firebase',
+    'clé APNs (iPhone) ou clé Web Push (navigateur) absente ou révoquée dans Firebase',
   'messaging/mismatched-credential':
     "le compte de service n'est pas celui du projet Firebase de cette app",
 };
 
 export interface FcmError {
+  /** messaging/… ou app/… pour Firebase, ENOTFOUND et consorts pour le réseau. */
   code: string;
   message?: string;
 }
@@ -48,5 +52,26 @@ export function diagnose(error?: FcmError) {
   if (refused) return { gone: false, retry: false, reason: refused[1] };
 
   const reason = `${KEY_PROBLEMS[code] ?? message.slice(0, 300)} (${code})`;
-  return { gone: false, retry: RETRYABLE.has(code), reason };
+  return { gone: false, retry: RETRYABLE.has(code) || /^E[A-Z]/.test(code), reason };
+}
+
+export const NO_ANSWER = 'Google ne répond pas. Réessayez dans un instant.';
+
+/** L'erreur en une phrase, pour l'afficher telle quelle dans le dashboard. */
+export function explain(error: unknown, what: string) {
+  const { gone, retry, reason } = diagnose(error as FcmError);
+  if (gone) {
+    return new BadRequestException(
+      'Google ne reconnaît pas encore cet appareil. Réessayez dans un instant.',
+    );
+  }
+  return new BadRequestException(retry ? NO_ANSWER : `Google refuse ${what} : ${reason}.`);
+}
+
+/** Quand Google est injoignable, le SDK peut attendre plusieurs minutes. Ici, 8 s. */
+export function orTimeout<T>(call: Promise<T>): Promise<T> {
+  const timeout = sleep(8_000, undefined, { ref: false }).then(() => {
+    throw { code: 'app/network-timeout' } satisfies FcmError;
+  });
+  return Promise.race([call, timeout]);
 }

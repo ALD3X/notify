@@ -133,13 +133,27 @@ export interface Message {
   push: Content | null;
 }
 
-/** La clé Firebase d'une app. Sa partie secrète ne sort jamais de l'API. */
+export type Platform = 'web' | 'android' | 'ios';
+
+/** L'app telle que l'assistant l'a enregistrée dans Firebase, par type d'appareil. */
+export interface FirebaseApp {
+  platform: Platform;
+  /** Le package Android ou le bundle ID. */
+  identifier: string;
+  /** Le fichier à mettre dans l'app, ou les réglages du SDK web en JSON. */
+  config: string;
+}
+
+/** Le projet Firebase d'une app. La partie secrète de sa clé ne sort jamais de l'API. */
 export interface FirebaseLink {
   project: string;
   keyId: string | null;
   /** null si la clé vient d'un fichier du serveur. */
   addedBy: string | null;
   addedAt: string | null;
+  apps: FirebaseApp[];
+  /** Clé publique, valable pour tout le projet. */
+  webPushKey: string | null;
 }
 
 export interface AppDetails {
@@ -147,8 +161,12 @@ export interface AppDetails {
   senderName: string;
   senderEmail: string;
   firebase: FirebaseLink | null;
+  /** Les projets Firebase déjà reliés à d'autres apps. */
+  otherProjects: { project: string; apps: string[] }[];
   /** Faux si l'API n'a pas de ENCRYPTION_KEY. */
   canSaveFirebaseKey: boolean;
+  /** Le service tourne en mode simulation. */
+  dryRun: boolean;
   devices: number;
   keys: ApiKey[];
   messages: Message[];

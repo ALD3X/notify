@@ -1,7 +1,7 @@
 // À copier dans chaque app, côté serveur uniquement (Nest, ou route handler Next).
 // Ne mets jamais NOTIFY_API_KEY dans une variable NEXT_PUBLIC_ ni dans l'app mobile.
 
-async function call(method: string, path: string, body: unknown): Promise<Response> {
+async function call(method: string, path: string, body?: unknown): Promise<Response> {
   const { NOTIFY_URL, NOTIFY_API_KEY } = process.env;
   if (!NOTIFY_URL || !NOTIFY_API_KEY) {
     throw new Error('NOTIFY_URL et NOTIFY_API_KEY doivent être définies');
@@ -59,4 +59,15 @@ export async function registerDevice(userId: string, device: Device): Promise<vo
 /** À appeler à la déconnexion. */
 export async function unregisterDevice(device: Device): Promise<void> {
   await call('DELETE', '/devices', device);
+}
+
+/** Les réglages du SDK Firebase et la clé Web Push. Rien de secret. */
+export interface WebPushConfig {
+  firebase: Record<string, string>;
+  vapidKey: string;
+}
+
+/** À transmettre au navigateur, pour qu'il s'inscrive aux push. */
+export async function webPushConfig(): Promise<WebPushConfig> {
+  return (await call('GET', '/devices/config')).json();
 }

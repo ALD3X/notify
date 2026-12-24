@@ -123,6 +123,10 @@ legend {
   max-width: 22rem;
 }
 
+p + .form-inline {
+  margin-top: 1.25rem;
+}
+
 /* Filtres et pages du journal */
 
 .filters {

@@ -3,6 +3,7 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/data.css';
 import './styles/forms.css';
+import './styles/assistant.css';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 

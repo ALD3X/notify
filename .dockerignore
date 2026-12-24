@@ -5,6 +5,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !apps
+!client
 
 **/node_modules
 **/dist
@@ -12,6 +13,5 @@
 **/.turbo
 **/.env*
 **/*.tsbuildinfo
-apps/demo-app
 apps/*/test
 apps/web/vitest.config.mts

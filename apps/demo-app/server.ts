@@ -8,6 +8,7 @@ import {
   notify,
   registerDevice,
   unregisterDevice,
+  webPushConfig,
 } from '../../client/notify.ts';
 
 const PORT = 3102;
@@ -76,6 +77,8 @@ const actions: Record<string, (form: Form) => Call> = {
     code: `unregisterDevice(${JSON.stringify(phone)})`,
     run: () => unregisterDevice(phone),
   }),
+  /** Ce qu'il faut au navigateur pour s'inscrire chez Firebase. */
+  config: () => ({ code: 'webPushConfig()', run: webPushConfig }),
   /** Le navigateur a reçu son identifiant de Firebase : il remplace le faux téléphone. */
   browser: ({ fid }) => {
     if (!fid) throw new Error("Firebase n'a pas donné d'identifiant à ce navigateur.");

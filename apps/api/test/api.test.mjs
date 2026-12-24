@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { cert } from 'firebase-admin/app';
 import { Messaging } from 'firebase-admin/messaging';
 import { Redis } from 'ioredis';
 import pg from 'pg';
@@ -20,6 +21,7 @@ const secrets = mkdtempSync(join(tmpdir(), 'notify-'));
 const mails = []; // requêtes reçues par le faux SendGrid
 const pushes = []; // appels à Firebase
 const checks = []; // envois à blanc, qui vérifient une clé déposée
+const registered = []; // apps enregistrées dans les projets Firebase
 let app, base, db, services;
 // SendGrid garde la clé privée, le service reçoit la clé publique.
 const webhookKeys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -90,6 +92,58 @@ function serviceAccount(project, name = 'test') {
     private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
   };
 }
+
+/** Fausse API de gestion de Firebase. Le nom du projet décide de la réponse. */
+async function management(url, { method, headers, body }) {
+  const { pathname, searchParams } = new URL(url);
+  const path = pathname.replace('/v1beta1/', '');
+  const project = path.match(/^projects\/([\w-]+)/)?.[1];
+  const reply = (status, json) => new Response(JSON.stringify(json), { status });
+  const refuse = (message) => reply(403, { error: { code: 403, message } });
+
+  if (project === 'sans-droit') return refuse('The caller does not have permission');
+  if (project === 'sans-api') {
+    return refuse('Firebase Management API has not been used in project 1 before or it is disabled.');
+  }
+  if (project === 'en-panne') throw new TypeError('fetch failed');
+  if (project !== '-' && project) assert.equal(headers.Authorization, `Bearer jeton-${project}`);
+
+  if (path.endsWith(':searchApps')) {
+    // Une app par page, pour vérifier que toutes les pages sont lues.
+    const page = Number(searchParams.get('pageToken'));
+    const apps = registered.filter((a) => a.project === project);
+    return reply(200, {
+      apps: apps.slice(page, page + 1),
+      ...(page + 1 < apps.length && { nextPageToken: String(page + 1) }),
+    });
+  }
+  if (method === 'POST') {
+    const { displayName, packageName, bundleId } = JSON.parse(body);
+    const platform = path.match(/(web|android|ios)Apps$/)[1].toUpperCase();
+    const appId = `1:${registered.length}:${platform.toLowerCase()}`;
+    registered.push({ project, platform, appId, displayName, namespace: packageName ?? bundleId });
+    return reply(200, { name: `operations/${registered.length - 1}` });
+  }
+  if (path.startsWith('operations/')) {
+    const app = registered[path.split('/')[1]];
+    app.polls = (app.polls ?? 0) + 1;
+    return reply(200, app.polls < 2 ? { name: path } : { name: path, done: true, response: app });
+  }
+  const [, resource, appId] = path.match(/^projects\/-\/(\w+)\/(.+)\/config$/);
+  const app = registered.find((a) => a.appId === appId);
+  if (resource === 'webApps') {
+    return reply(200, {
+      apiKey: 'AIza-public',
+      projectId: app.project,
+      messagingSenderId: '1',
+      appId,
+      storageBucket: 'inutile',
+    });
+  }
+  const file = `fichier de ${app.namespace}`;
+  return reply(200, { configFileContents: Buffer.from(file).toString('base64') });
+}
+
 const saveKeyFile = (appId, project) =>
   writeFileSync(join(secrets, `${appId}.json`), JSON.stringify(serviceAccount(project)));
 
@@ -166,8 +220,14 @@ before(async () => {
   // Le nom du projet décide de la réponse de Google à la vérification d'une clé.
   Messaging.prototype.send = async function (message, dryRun) {
     const { projectId } = this.app.options.credential;
-    checks.push({ project: projectId, dryRun });
     const fail = (code, text) => Object.assign(new Error(text), { code });
+    if (message.fid) {
+      pushes.push({ ids: [message.fid], messages: [message], project: projectId, dryRun });
+      if (message.fid.startsWith('apns')) throw fail('messaging/third-party-auth-error', 'détail');
+      if (message.fid.startsWith('mort')) throw fail('messaging/installation-id-not-registered');
+      return 'projects/x/messages/1';
+    }
+    checks.push({ project: projectId, dryRun });
     if (projectId.startsWith('revoque')) {
       throw fail('messaging/unknown-error', 'failed to fetch a valid token: "invalid_grant"');
     }
@@ -180,6 +240,18 @@ before(async () => {
     if (projectId.startsWith('coupure')) throw fail('app/network-error', 'ECONNREFUSED');
     return 'projects/x/messages/1';
   };
+
+  Object.getPrototypeOf(cert(serviceAccount('x'))).getAccessToken = async function () {
+    const fail = (code, text) => Object.assign(new Error(text), { code });
+    if (this.projectId === 'cle-morte') throw fail(400, 'invalid_grant: Invalid JWT Signature.');
+    if (this.projectId === 'sans-reseau') throw fail('ENOTFOUND', 'getaddrinfo ENOTFOUND');
+    return { access_token: `jeton-${this.projectId}`, expires_in: 3600 };
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (url, init) =>
+    String(url).startsWith('https://firebase.googleapis.com/')
+      ? management(url, init)
+      : realFetch(url, init);
 
   const { createApp } = await import('../dist/create-app.js');
   const { MaintenanceService } = await import('../dist/maintenance.service.js');
@@ -338,7 +410,7 @@ test("un push qui n'a servi aucun appareil n'est pas compté comme envoyé", asy
   assert.equal((await settled('u5')).push.status, 'skipped');
   const { push } = await settled('u6');
   assert.equal(push.status, 'failed');
-  assert.match(push.error, /clé APNs absente ou révoquée/);
+  assert.match(push.error, /clé APNs .* absente ou révoquée/);
 });
 
 test('une clé Firebase révoquée est signalée tout de suite, sans attendre les essais', async () => {
@@ -875,6 +947,8 @@ test("une clé Firebase déposée dans le dashboard sert dès l'envoi suivant, s
     project: 'cles-prod',
     keyId: next.private_key_id,
     addedBy: 'moi@exemple.fr',
+    apps: [],
+    webPushKey: null,
   });
   assert.ok(Date.now() - Date.parse(addedAt) < 60_000);
   const { body: stats } = await admin('GET', '/stats?period=today');
@@ -910,7 +984,7 @@ test("la partie secrète d'une clé Firebase ne ressort jamais et reste chiffré
     const closed = new FcmService(db);
     assert.equal(closed.canSave, false);
     await assert.rejects(closed.messaging('cles'), illisible);
-    await assert.rejects(closed.save('cles', JSON.stringify(file), 'moi', false), /ENCRYPTION_KEY/);
+    await assert.rejects(closed.save('cles', {}, 'moi', false), /ENCRYPTION_KEY/);
     process.env.ENCRYPTION_KEY = 'trop-courte';
     assert.throws(() => new FcmService(db), /32 octets/);
   } finally {
@@ -975,4 +1049,154 @@ test('une clé déposée passe avant le fichier du serveur, qui reprend quand el
   await send('app1', { userId: 'f2' });
   await settled('f2');
   assert.equal(lastPush('f2').project, 'app1-prod');
+});
+
+const setUp = (app, step, body) =>
+  admin(step === 'test' ? 'POST' : 'PUT', `/apps/${app}/firebase/${step}`, body);
+const webPushConfig = (app) => request('GET', '/devices/config', { key: keys[app] });
+const webPushKey = Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString('base64url');
+
+test("l'assistant enregistre l'app dans Firebase, et reprend ce qui y est déjà", async () => {
+  const project = 'assistant-prod';
+  registered.push(
+    { project, platform: 'WEB', appId: 'web-0', displayName: 'autre site' },
+    { project, platform: 'ANDROID', appId: 'android-0', namespace: 'fr.exemple.deja' },
+    { project, platform: 'IOS', appId: 'ios-0', namespace: 'fr.exemple.deja' },
+  );
+  const added = () => registered.slice(before).map((a) => [a.platform, a.displayName, a.namespace]);
+  const before = registered.length;
+
+  await pushApp('assistant');
+  assert.match((await setUp('assistant', 'apps', { web: true })).body.message, /Aucune clé Firebase/);
+  await saveKey('assistant', serviceAccount(project));
+  const wanted = { web: true, android: 'fr.exemple.deja', ios: 'fr.exemple.app' };
+  assert.equal((await setUp('assistant', 'apps', wanted)).status, 204);
+  assert.deepEqual(added(), [
+    ['WEB', 'assistant', undefined],
+    ['IOS', 'assistant', 'fr.exemple.app'],
+  ]);
+  const { apps } = await firebaseOf('assistant');
+  const web = apps.find((a) => a.platform === 'web');
+  assert.deepEqual(JSON.parse(web.config), {
+    apiKey: 'AIza-public',
+    projectId: project,
+    messagingSenderId: '1',
+    appId: registered[before].appId,
+  });
+  assert.deepEqual(
+    apps.filter((a) => a !== web).sort((a, b) => (a.platform < b.platform ? -1 : 1)),
+    [
+      { platform: 'android', identifier: 'fr.exemple.deja', config: 'fichier de fr.exemple.deja' },
+      { platform: 'ios', identifier: 'fr.exemple.app', config: 'fichier de fr.exemple.app' },
+    ],
+  );
+
+  // Relancé avec moins d'appareils : rien n'est créé en double, les autres sont oubliés.
+  await setUp('assistant', 'apps', { web: true });
+  assert.equal(added().length, 2);
+  assert.deepEqual((await firebaseOf('assistant')).apps, [web]);
+
+  for (const [body, expected] of [
+    [{ web: false, android: 'boutique' }, /package Android ressemble/],
+    [{ web: false, ios: 'fr exemple' }, /bundle ID/],
+  ]) {
+    const { status, body: answer } = await setUp('assistant', 'apps', body);
+    assert.equal(status, 400);
+    assert.match([answer.message].flat().join(), expected);
+  }
+});
+
+test('le navigateur reçoit ses réglages, une fois la clé Web Push donnée', async () => {
+  const missing = await webPushConfig('assistant');
+  assert.deepEqual([missing.status, /assistant du dashboard/.test(missing.body.message)], [404, true]);
+
+  for (const [key, expected] of [
+    [randomBytes(32).toString('base64url'), /clé privée/],
+    [webPushKey.slice(0, 60), /incomplète/],
+    [randomBytes(65).fill(1).toString('base64url'), /incomplète/],
+    [`${webPushKey.slice(0, 40)} ${webPushKey.slice(40)}`, /incomplète/],
+  ]) {
+    const { status, body } = await setUp('assistant', 'web-push-key', { key });
+    assert.equal(status, 400);
+    assert.match(body.message, expected);
+  }
+  assert.equal((await setUp('assistant', 'web-push-key', { key: ` ${webPushKey}\n` })).status, 204);
+
+  const { body } = await webPushConfig('assistant');
+  assert.deepEqual([body.vapidKey, body.firebase.projectId], [webPushKey, 'assistant-prod']);
+  assert.equal((await request('GET', '/devices/config')).status, 401);
+});
+
+test("une autre app reprend un projet déjà relié, sans refaire les étapes", async () => {
+  await pushApp('jumelle');
+  const { otherProjects } = (await admin('GET', '/apps/jumelle')).body;
+  assert.deepEqual(
+    otherProjects.find((p) => p.project === 'assistant-prod'),
+    { project: 'assistant-prod', apps: ['assistant'] },
+  );
+  const shared = await admin('PUT', '/apps/jumelle/firebase', { from: 'assistant' });
+  assert.deepEqual([shared.status, shared.body], [200, { verified: true }]);
+  await setUp('jumelle', 'apps', { web: true });
+
+  // La même clé Web Push, mais son propre enregistrement.
+  const [first, second] = [await webPushConfig('assistant'), await webPushConfig('jumelle')];
+  assert.equal(second.body.vapidKey, webPushKey);
+  assert.notEqual(second.body.firebase.appId, first.body.firebase.appId);
+
+  await addDevice('jumelle', 'j1', 'ok-j1');
+  await send('jumelle', { userId: 'j1' });
+  assert.equal((await settled('j1')).push.status, 'sent');
+  assert.equal(lastPush('j1').project, 'assistant-prod');
+
+  // Au changement de projet, ce qui valait pour l'ancien ne sert plus.
+  await saveKey('jumelle', serviceAccount('jumelle-prod'), { replaceProject: true });
+  assert.deepEqual((await firebaseOf('jumelle')).apps, []);
+  assert.equal((await webPushConfig('jumelle')).status, 404);
+  assert.equal((await webPushConfig('assistant')).status, 200);
+
+  const unknown = await admin('PUT', '/apps/jumelle/firebase', { from: '../secrets/app1' });
+  assert.equal(unknown.status, 400);
+  assert.equal((await admin('PUT', '/apps/jumelle/firebase', {})).status, 400);
+});
+
+test("le push d'essai part vraiment, même en simulation, et ses erreurs sont expliquées", async () => {
+  process.env.DRY_RUN = 'true';
+  try {
+    assert.equal((await setUp('assistant', 'test', { fid: 'ok-essai' })).status, 204);
+    assert.equal((await admin('GET', '/apps/assistant')).body.dryRun, true);
+  } finally {
+    process.env.DRY_RUN = 'false';
+  }
+  const { messages, project, dryRun } = lastPush('essai');
+  assert.deepEqual([project, dryRun], ['assistant-prod', undefined]);
+  assert.match(messages[0].notification.body, /assistant/);
+
+  for (const [fid, expected] of [
+    ['apns-essai', /Google refuse ce push : .*clé Web Push/],
+    ['mort-essai', /ne reconnaît pas encore/],
+  ]) {
+    const { status, body } = await setUp('assistant', 'test', { fid });
+    assert.equal(status, 400);
+    assert.match(body.message, expected);
+  }
+  assert.equal((await setUp('assistant', 'test', {})).status, 400);
+  assert.equal((await request('POST', '/admin/apps/assistant/firebase/test')).status, 401);
+});
+
+test("l'assistant explique ce qui bloque chez Google", async () => {
+  await pushApp('bloquee');
+  for (const [project, expected] of [
+    ['sans-droit', /pas le droit d'enregistrer/],
+    ['sans-api', /Firebase Management est désactivée/],
+    ['en-panne', /Google ne répond pas/],
+    ['sans-reseau', /Google ne répond pas/],
+    ['cle-morte', /Google refuse cette clé : compte .* révoqué/],
+  ]) {
+    await saveKey('bloquee', serviceAccount(project), { replaceProject: true });
+    const { status, body } = await setUp('bloquee', 'apps', { web: true });
+    assert.equal(status, 400, project);
+    assert.match(body.message, expected);
+    assert.equal(Boolean(body.link?.endsWith('project=sans-api')), project === 'sans-api');
+  }
+  assert.deepEqual((await firebaseOf('bloquee')).apps, []);
 });

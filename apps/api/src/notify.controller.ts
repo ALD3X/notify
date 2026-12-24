@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Post,
   Req,
@@ -16,6 +17,7 @@ import {
   IsString,
 } from 'class-validator';
 import { ApiKeyGuard } from './api-key.guard.js';
+import { FirebaseSetupService } from './firebase-setup.service.js';
 import { type Device, NotifyService } from './notify.service.js';
 
 export class NotifyDto {
@@ -51,7 +53,10 @@ type AppRequest = { appId: string };
 @Controller()
 @UseGuards(ApiKeyGuard)
 export class NotifyController {
-  constructor(private readonly service: NotifyService) {}
+  constructor(
+    private readonly service: NotifyService,
+    private readonly firebase: FirebaseSetupService,
+  ) {}
 
   @Post('notify')
   @HttpCode(202)
@@ -63,6 +68,12 @@ export class NotifyController {
   @HttpCode(204)
   addDevice(@Req() req: AppRequest, @Body() dto: AddDeviceDto) {
     return this.service.addDevice(req.appId, dto.userId, parseDevice(dto));
+  }
+
+  /** Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive aux push. */
+  @Get('devices/config')
+  webPushConfig(@Req() req: AppRequest) {
+    return this.firebase.webPushConfig(req.appId);
   }
 
   /** À appeler à la déconnexion. */

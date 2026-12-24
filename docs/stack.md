@@ -38,7 +38,7 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
 | `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 
-SendGrid est appelé directement par `fetch`, sans SDK.
+SendGrid et l'API de gestion de Firebase sont appelés directement par `fetch`, sans SDK.
 
 ## Dashboard : `apps/web`
 
@@ -47,6 +47,7 @@ SendGrid est appelé directement par `fetch`, sans SDK.
 | Next.js | 16.5 | App Router, Server Components et Server Actions, build Turbopack |
 | React | 19.3 | Interface |
 | lucide-react | 1.96 | Icônes |
+| firebase | 13.5 | Inscrit le navigateur aux push, pour l'essai de l'assistant |
 | Inter, par Fontsource | 5.3 | Police des textes. Les titres sont en Borna, sous licence, à ajouter à la main |
 
 Le style est en CSS simple, dans `app/styles/`, et les graphiques sont des composants

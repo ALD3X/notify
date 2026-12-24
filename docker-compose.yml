@@ -66,15 +66,20 @@ services:
 
   # Une petite app avec des boutons pour simuler des envois. Pour les tests uniquement.
   demo-app:
-    image: node:24-alpine
-    working_dir: /app/apps/demo-app
-    command: node server.ts
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM node:24-alpine
+        WORKDIR /app/apps/demo-app
+        COPY client /app/client
+        COPY apps/demo-app .
+        USER node
+        CMD ["node", "server.ts"]
     init: true
     environment:
       NOTIFY_URL: http://api:3100
       NOTIFY_API_KEY: *demo-key
       DASHBOARD_URL: http://localhost:3101
-    volumes: ["./apps/demo-app:/app/apps/demo-app:ro", "./client:/app/client:ro"]
     ports: ["127.0.0.1:3102:3102"]
     depends_on:
       api: { condition: service_healthy }

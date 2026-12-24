@@ -5,12 +5,14 @@ import { AdminController } from './admin/admin.controller.js';
 import { AppsController } from './admin/apps.controller.js';
 import { AppsService } from './admin/apps.service.js';
 import { AuthService, SessionGuard } from './admin/auth.service.js';
+import { FirebaseController } from './admin/firebase.controller.js';
 import { LogService } from './admin/log.service.js';
 import { MessagesService } from './admin/messages.service.js';
 import { StatsService } from './admin/stats.service.js';
 import { ApiKeyGuard } from './api-key.guard.js';
 import { EmailProcessor } from './email.processor.js';
 import { FcmService } from './fcm.service.js';
+import { FirebaseSetupService } from './firebase-setup.service.js';
 import { HealthController } from './health.controller.js';
 import { MaintenanceService } from './maintenance.service.js';
 import { NotifyController } from './notify.controller.js';
@@ -47,6 +49,7 @@ function createPool(config?: PoolConfig) {
     NotifyController,
     AdminController,
     AppsController,
+    FirebaseController,
     SendGridWebhookController,
     HealthController,
   ],
@@ -65,6 +68,7 @@ function createPool(config?: PoolConfig) {
     AppsService,
     MessagesService,
     FcmService,
+    FirebaseSetupService,
     NotifyService,
     MaintenanceService,
     EmailProcessor,

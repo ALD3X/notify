@@ -67,21 +67,14 @@ racine : Turbo recompile l'API avant de la tester.
 
 ## Tester un vrai push
 
-Pas besoin d'app mobile : la boutique de démo peut recevoir les push dans ton navigateur.
+Pas besoin d'app mobile : tu reçois les push dans ton navigateur.
 
-1. Sur [console.firebase.google.com](https://console.firebase.google.com), crée un projet.
-   Google Analytics est facultatif.
-2. Sur la page du projet, clique sur l'icône Web, donne un nom et enregistre l'application.
-   Copie le bloc `firebaseConfig`.
-3. Paramètres, Général, onglet Cloud Messaging, section Configuration Web, Certificats Web
-   Push : « Générer une paire de clés ». Copie la clé publique.
-4. Paramètres, onglet Comptes de service : « Générer une clé privée ». Un fichier `.json`
-   se télécharge.
-5. Dans le dashboard, app `boutique`, « Accès et réglages » : dépose ce fichier.
-6. Dans `.env`, mets `DRY_RUN=false`, puis lance `docker compose up -d`.
-7. Dans la [boutique de démo](http://localhost:3102), ouvre « Recevoir de vrais push dans ce
-   navigateur », colle le bloc et la clé publique, puis inscris le navigateur.
-8. Clique sur « Panier oublié » : la notification s'affiche.
+1. Dans le dashboard, app `boutique`, « Accès et réglages » : clique sur « Configurer les
+   push » et suis l'assistant, en cochant « Navigateur ». Il finit par un vrai push d'essai.
+2. Pour que les messages des apps partent aussi, mets `DRY_RUN=false` dans `.env`, puis
+   lance `docker compose up -d`.
+3. Dans la [boutique de démo](http://localhost:3102), clique sur « Recevoir de vrais push
+   dans ce navigateur », puis sur « Panier oublié » : la notification s'affiche.
 
 Si rien n'apparaît, regarde le journal du dashboard. S'il indique « Envoyé », c'est l'ordinateur
 qui la masque : vérifie ses réglages de notifications et le mode Ne pas déranger. Les boutons
@@ -124,10 +117,46 @@ notify({
 }).catch((e) => logger.error(e)); // une notif ratée ne doit pas bloquer la commande
 ```
 
-4. Pour le push, l'app mobile envoie son *Firebase Installation ID* à ton backend,
-   qui appelle `registerDevice(user.id, { fid })`. Il arrive par `onRegistered` après
-   un appel à `register()`. Une app qui a encore un ancien token peut passer
-   `{ token }`, que [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+4. **Pour le push**, configure d'abord Firebase avec l'assistant, dans « Accès et réglages ».
+   Chaque appareil se fait ensuite connaître de ton backend, qui appelle
+   `registerDevice(user.id, { fid })`, et `unregisterDevice({ fid })` à la déconnexion. Le
+   `fid` (*Firebase Installation ID*) arrive par `onRegistered`, après un appel à
+   `register()`. Une app qui a encore un ancien token peut passer `{ token }`, que
+   [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+
+**Les push d'un site web**, avec Next. Installe `firebase` et copie
+`apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
+notifications.
+
+```ts
+// app/api/push/route.ts, côté serveur
+import { registerDevice, webPushConfig } from '@/lib/notify';
+
+export async function GET() {
+  return Response.json(await webPushConfig()); // les réglages donnés à l'assistant
+}
+
+export async function POST(req: Request) {
+  const { fid } = await req.json();
+  await registerDevice(await currentUserId(), { fid }); // l'utilisateur de ta session
+  return new Response(null, { status: 204 });
+}
+```
+
+```ts
+// Dans la page, au clic sur un bouton « Activer les notifications »
+import { initializeApp } from 'firebase/app';
+import { getMessaging, onRegistered, register } from 'firebase/messaging';
+
+export async function enablePush() {
+  const { firebase, vapidKey } = await fetch('/api/push').then((res) => res.json());
+  const messaging = getMessaging(initializeApp(firebase));
+  onRegistered(messaging, (fid) => {
+    fetch('/api/push', { method: 'POST', body: JSON.stringify({ fid }) });
+  });
+  await register(messaging, { vapidKey }); // demande l'autorisation
+}
+```
 
 ## Qui a accès à quoi
 
@@ -145,9 +174,10 @@ notify({
 | Clé d'accès au service | une ou plusieurs par app | Dashboard, « Accès et réglages » | Non, elle se révoque |
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
-| Clé Firebase (`.json`) | une par app | Dashboard, « Accès et réglages » | Non |
+| Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
+| Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
 | Clé de chiffrement des clés Firebase | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
-| Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase de chaque app, pas ici | Non |
+| Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase, sous chaque app iPhone, pas ici | Non |
 | Certificat HTTPS | un par adresse web | Créé par cert-manager | Renouvelé tout seul |
 
 **Emails.** Dans SendGrid, crée une clé limitée à « Mail Send », puis authentifie le domaine
@@ -175,17 +205,33 @@ il faut pour cela le consentement du destinataire. Sans ce consentement, vérifi
 SendGrid (Settings, Tracking) que « Open Tracking » est désactivé, car il peut l'être ou non
 selon le compte. La ligne « Ouverts » du dashboard disparaît alors.
 
-**Ajouter le push à une app**
+**Ajouter le push à une app.** Dans « Accès et réglages », « Configurer les push » ouvre un
+assistant. À partir de la clé Firebase, il :
 
-1. Console Firebase, Paramètres, onglet Comptes de service : « Générer une clé privée ».
-2. Dashboard, « Accès et réglages » : dépose le fichier `.json`. Le service le vérifie auprès
-   de Google, le chiffre, et s'en sert dès le push suivant, sans redémarrage.
-3. iPhone : dans la console Firebase, onglet Cloud Messaging, importe la clé `.p8` créée sur
-   le compte Apple Developer. Choisis une clé qui couvre la production.
+- vérifie cette clé auprès de Google, la chiffre, et s'en sert dès le push suivant, sans
+  redémarrage ;
+- enregistre l'app dans Firebase pour le navigateur, Android et l'iPhone, et te donne
+  `google-services.json` et `GoogleService-Info.plist` à mettre dans le code ;
+- ouvre la bonne page pour les deux réglages que Google et Apple réservent à leur site : la
+  clé Web Push, et la clé `.p8` à importer sous chaque app iPhone. Prends une `.p8` qui
+  couvre la production ;
+- envoie un push d'essai à ton navigateur, et suit son trajet jusqu'à la réception.
 
-**Remplacer une clé Firebase** : dépose la nouvelle au même endroit. Supprime ensuite
-l'ancienne dans Google Cloud (IAM, Comptes de service, Clés). Le dashboard affiche le début
-de l'identifiant de celle en place.
+Tu peux le rouvrir à tout moment : il reprend où tu en étais, et ne crée rien en double.
+
+**Un projet Firebase par app, ou un seul ?** L'assistant sait reprendre celui d'une autre app.
+Google [conseille un projet par app](https://firebase.google.com/docs/projects/dev-workflows/general-best-practices),
+surtout si tu te sers aussi de ses statistiques, de ses comptes ou de sa base. Pour les push
+seuls, partager un projet évite de refaire les réglages.
+
+**Remplacer une clé Firebase** : rouvre l'assistant, « Changer de clé ou de projet », et dépose
+la nouvelle. Supprime ensuite l'ancienne dans Google Cloud (IAM, Comptes de service, Clés). Le
+dashboard affiche le début de l'identifiant de celle en place.
+
+**Limiter une clé Firebase.** Celle de la console donne accès à tout le projet Firebase. Une
+fois l'assistant terminé, tu peux la remplacer par celle d'un compte de service qui a pour
+seul rôle `roles/firebasecloudmessaging.admin`. Elle envoie les push, mais n'ajoute plus de
+types d'appareils.
 
 **`ENCRYPTION_KEY`** chiffre ces clés en base. Crée-la avec `openssl rand -base64 32` et
 garde-la dans ton gestionnaire de mots de passe : si elle change, les clés Firebase sont à
@@ -196,8 +242,8 @@ Tu peux aussi garder tes clés en fichiers : `secrets/<app>.json` en local,
 dashboard passe avant.
 
 **Savoir si une clé pose problème** : le dashboard affiche le projet Firebase relié à
-chaque app et la cause des échecs, par exemple « clé APNs absente ou révoquée » ou le
-message renvoyé par SendGrid.
+chaque app et la cause des échecs, par exemple « compte de service Firebase révoqué ou
+supprimé » ou le message renvoyé par SendGrid.
 
 Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déjà ignorés.
 
@@ -316,6 +362,7 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 | `POST /notify` | `{ userId, event, idempotencyKey, email?, data? }` : un envoi par canal activé dans le message |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
+| `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
 | `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |
 
 L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` servent au dashboard et ne sont

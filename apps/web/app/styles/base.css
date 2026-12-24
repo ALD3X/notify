@@ -150,13 +150,15 @@ button:hover,
   color: var(--white);
 }
 
-button.secondary {
+button.secondary,
+.button.secondary {
   border-color: var(--grey-border);
   background: var(--white);
   color: var(--blue-grey);
 }
 
-button.secondary:hover {
+button.secondary:hover,
+.button.secondary:hover {
   background: var(--blue-light);
 }
 

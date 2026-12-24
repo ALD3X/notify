@@ -13,7 +13,7 @@ export const SESSION_COOKIE = 'notify_session';
  * Les appels à l'API partent du serveur Next : le navigateur ne la voit jamais.
  * Renvoie null si l'API ne répond pas.
  */
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, timeout = 15_000) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) redirect('/login');
   const res = await fetch(`${API_URL}/admin${path}`, {
@@ -24,7 +24,7 @@ async function call(method: string, path: string, body?: unknown) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeout),
   }).catch(() => null);
   if (res?.status === 401) redirect('/login');
   return res;
@@ -39,12 +39,13 @@ async function get<T>(path: string): Promise<T> {
 
 export const getSession = () => get<{ email: string }>('/session');
 export const getApps = () => get<{ id: string }[]>('/apps');
-export const getApp = (id: string) =>
-  get<AppDetails>(`/apps/${encodeURIComponent(id)}`);
+export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
+export const getApp = (id: string) => get<AppDetails>(appPath(id));
 
 export type Result<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string; status?: number };
+  /** link : la page où corriger le problème, quand il y en a une. */
+  | { ok: false; error: string; status?: number; link?: string };
 
 const readError = (body: { message: string | string[] }) =>
   [body.message].flat().join(' ');
@@ -84,8 +85,9 @@ export async function mutate<T = null>(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
+  timeout?: number,
 ): Promise<Result<T>> {
-  const res = await call(method, path, body);
+  const res = await call(method, path, body, timeout);
   if (!res) {
     return { ok: false, error: 'Le service de notifications ne répond pas.' };
   }
@@ -97,5 +99,6 @@ export async function mutate<T = null>(
       error: `Le service de notifications a renvoyé une erreur (${res.status}).`,
     };
   }
-  return { ok: false, error: readError(JSON.parse(text)), status: res.status };
+  const answer = JSON.parse(text);
+  return { ok: false, error: readError(answer), status: res.status, link: answer.link };
 }

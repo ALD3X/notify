@@ -48,6 +48,9 @@ envoient et enregistrent le résultat.
 - **Clés Firebase** : celle du dashboard, chiffrée en base (`SecretBox`, liée à son app), passe
   avant le fichier `<FCM_DIR>/<app>.json`. Elle est relue à chaque envoi, donc remplaçable sans
   redémarrage.
+- **Assistant des push** (`FirebaseSetupService`) : avec cette clé, il enregistre l'app dans
+  Firebase pour chaque type d'appareil, et garde les fichiers de configuration en base. Chaque
+  étape peut être relancée : `FirebaseProject` reprend ce qui existe déjà chez Google.
 - **Deux pools Postgres** : les KPI et le journal passent par `STATS_DB`, pour ne jamais prendre
   les connexions des envois.
 
@@ -55,7 +58,8 @@ envoient et enregistrent le résultat.
 jamais exposé par le chart Helm), SendGrid signe son webhook.
 
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
-écritures dans les Server Actions `lib/*-actions.ts`.
+écritures dans les Server Actions `lib/*-actions.ts`. Seul le push d'essai appelle Google depuis
+le navigateur (`lib/browser-push.ts`).
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
 
@@ -68,6 +72,8 @@ jamais exposé par le chart Helm), SendGrid signe son webhook.
 
 - **`DRY_RUN=false` envoie de vrais emails et push.** Vérifie `.env` avant de lancer le service
   ou de déclencher un envoi. Sans cette variable, Docker Compose simule, mais `pnpm dev` envoie.
+  Le push d'essai de l'assistant part même en simulation : il ne va qu'au navigateur de la
+  personne qui le demande.
 - **`env/accp`, `env/prod`, `secrets/` et `.env` contiennent de vrais secrets.** N'affiche pas
   leurs valeurs. `env/api.env.example` liste les variables.
 - **Migrations** (`apps/api/migrations`) : appliquées au démarrage, pendant que l'ancienne version

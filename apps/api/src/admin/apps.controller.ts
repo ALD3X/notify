@@ -9,12 +9,10 @@ import {
   Patch,
   Post,
   Put,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  IsBoolean,
   IsEmail,
   IsObject,
   IsOptional,
@@ -23,9 +21,8 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { FcmService } from '../fcm.service.js';
 import { AppsService } from './apps.service.js';
-import { type AdminRequest, SessionGuard } from './auth.service.js';
+import { SessionGuard } from './auth.service.js';
 import { MessagesService } from './messages.service.js';
 
 // Ces messages d'erreur s'affichent tels quels dans le dashboard.
@@ -51,17 +48,6 @@ export class CreateKeyDto {
   @MaxLength(60, { message: 'Le nom de la clé fait 60 caractères au plus.' })
   @Matches(FILLED, { message: 'Donnez un nom à la clé.' })
   name: string;
-}
-
-export class FirebaseKeyDto {
-  /** Le contenu du fichier .json, tel quel. */
-  @IsString()
-  @MaxLength(20_000, { message: 'Ce fichier est trop gros pour être une clé Firebase.' })
-  json: string;
-
-  /** La personne a confirmé le changement de projet Firebase. */
-  @IsOptional() @IsBoolean()
-  replaceProject?: boolean;
 }
 
 export class EmailContentDto {
@@ -122,7 +108,6 @@ export class AppsController {
   constructor(
     private readonly apps: AppsService,
     private readonly messages: MessagesService,
-    private readonly fcm: FcmService,
   ) {}
 
   @Get()
@@ -164,21 +149,6 @@ export class AppsController {
     @Param('keyId', ParseUUIDPipe) keyId: string,
   ) {
     return this.apps.revokeKey(id, keyId);
-  }
-
-  @Put(':id/firebase')
-  saveFirebaseKey(
-    @Param('id') id: string,
-    @Body() dto: FirebaseKeyDto,
-    @Req() req: AdminRequest,
-  ) {
-    return this.fcm.save(id, dto.json, req.session.email, dto.replaceProject ?? false);
-  }
-
-  @Delete(':id/firebase')
-  @HttpCode(204)
-  removeFirebaseKey(@Param('id') id: string) {
-    return this.fcm.remove(id);
   }
 
   @Put(':id/messages/:event')

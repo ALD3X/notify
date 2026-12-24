@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { generateKey } from '../api-key.js';
 import { timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
+import { FirebaseSetupService } from '../firebase-setup.service.js';
 import type { Channel } from '../notify.service.js';
 import { formatSender, parseSender } from '../sender.js';
 
@@ -22,6 +23,7 @@ export class AppsService {
   constructor(
     private readonly db: Pool,
     private readonly fcm: FcmService,
+    private readonly firebase: FirebaseSetupService,
   ) {}
 
   async list() {
@@ -48,7 +50,7 @@ export class AppsService {
   }
 
   async get(id: string) {
-    const [apps, keys, templates, firebase] = await Promise.all([
+    const [apps, keys, templates, link, otherProjects] = await Promise.all([
       this.db.query<{ email_from: string; devices: number }>(
         `SELECT email_from,
            (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices
@@ -65,6 +67,7 @@ export class AppsService {
         [id],
       ),
       this.fcm.link(id),
+      this.fcm.otherProjects(id),
     ]);
     const app = apps.rows[0];
     if (!app) throw notFound(id);
@@ -84,8 +87,10 @@ export class AppsService {
       id,
       senderName: sender.name ?? '',
       senderEmail: sender.email,
-      firebase,
+      firebase: link && { ...link, ...(await this.firebase.status(id, link.project)) },
+      otherProjects,
       canSaveFirebaseKey: this.fcm.canSave,
+      dryRun: process.env.DRY_RUN === 'true',
       devices: app.devices,
       keys: keys.rows,
       messages,

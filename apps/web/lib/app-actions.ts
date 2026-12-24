@@ -2,10 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { mutate, type Result } from './api';
+import { appPath, mutate, type Result } from './api';
 import type { Content, TestReport } from './types';
 
-const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
 const messagePath = (id: string, event: string) =>
   `${appPath(id)}/messages/${encodeURIComponent(event)}`;
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
@@ -76,35 +75,6 @@ export async function revokeKey(id: string, keyId: string): Promise<FormState> {
   if (!res.ok) return { error: res.error };
   revalidatePath(appPath(id), 'layout');
   return { saved: true };
-}
-
-/** confirm : la clé vient d'un autre projet Firebase, il faut confirmer le changement. */
-export type FirebaseKeyState = FormState & { confirm?: string; message?: string };
-
-export async function saveFirebaseKey(
-  id: string,
-  json: string,
-  replaceProject: boolean,
-): Promise<FirebaseKeyState> {
-  const res = await mutate<{ verified: boolean }>('PUT', `${appPath(id)}/firebase`, {
-    json,
-    replaceProject,
-  });
-  if (!res.ok) return res.status === 409 ? { confirm: res.error } : { error: res.error };
-  revalidatePath('/', 'layout'); // la vue d'ensemble affiche aussi le projet
-  return {
-    saved: true,
-    message: res.data.verified
-      ? 'Clé vérifiée et enregistrée. Elle sert dès le prochain push.'
-      : "Clé enregistrée, mais Google n'a pas pu être joint pour la vérifier.",
-  };
-}
-
-export async function removeFirebaseKey(id: string): Promise<FirebaseKeyState> {
-  const res = await mutate('DELETE', `${appPath(id)}/firebase`);
-  if (!res.ok) return { error: res.error };
-  revalidatePath('/', 'layout');
-  return { saved: true, message: 'Clé retirée.' };
 }
 
 export async function saveMessage(

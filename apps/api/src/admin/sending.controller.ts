@@ -1,5 +1,25 @@
-import { Body, Controller, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min, ValidateIf } from 'class-validator';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import { HistoryService } from './history.service.js';
 import type { LogFilter } from './log.service.js';
 import { PeriodQuery } from './period.js';
@@ -13,6 +33,20 @@ export class LimitDto {
   @ValidateIf((dto: LimitDto) => dto.limit !== null)
   @IsInt(LIMIT) @Min(1, LIMIT) @Max(1_000_000, LIMIT)
   limit: number | null;
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const HOURS = { message: "Indiquez l'heure de début et l'heure de fin." };
+
+/** Les deux à null : l'app envoie à toute heure. */
+export class HoursDto {
+  @ValidateIf(({ from, to }: HoursDto) => from !== null || to !== null)
+  @Matches(TIME, HOURS)
+  from: string | null;
+
+  @ValidateIf(({ from, to }: HoursDto) => from !== null || to !== null)
+  @Matches(TIME, HOURS)
+  to: string | null;
 }
 
 /** Un message précis, ou les mêmes filtres que le journal. */
@@ -60,6 +94,31 @@ export class SendingController {
     await this.sending.setLimit(app, limit);
     const target = limit === null ? 'aucune' : `${limit} par heure`;
     await this.history.record(me.email, 'app.limit', { app, target });
+  }
+
+  @Put('hours')
+  @HttpCode(204)
+  async setHours(@Me() me: Session, @Param('id') app: string, @Body() { from, to }: HoursDto) {
+    // Minuit, en heure de fin, est la fin de la journée.
+    const hours = from && to ? { from, to: to === '00:00' ? '24:00' : to } : null;
+    if (hours && hours.from >= hours.to) {
+      throw new BadRequestException("L'heure de fin doit suivre l'heure de début.");
+    }
+    await this.sending.setHours(app, hours);
+    const target = hours ? `de ${from} à ${to}` : 'à toute heure';
+    await this.history.record(me.email, 'app.hours', { app, target });
+  }
+
+  @Post('sends/:sendId/now')
+  @HttpCode(204)
+  async sendNow(
+    @Me() me: Session,
+    @Param('id') app: string,
+    @Param('sendId', ParseUUIDPipe) sendId: string,
+  ) {
+    if (await this.sending.sendNow(app, sendId)) {
+      await this.history.record(me.email, 'app.send-now', { app });
+    }
   }
 
   @Post('resend')

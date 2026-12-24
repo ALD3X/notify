@@ -22,7 +22,7 @@ export class PushProcessor extends WorkerHost {
   }
 
   async process(job: Job<PushJob>) {
-    const n = await this.service.loadPending(job.data.id);
+    const n = await this.service.loadPending(job);
     if (!n) return;
     const attempt = job.attemptsMade + 1;
 

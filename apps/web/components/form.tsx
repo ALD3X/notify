@@ -25,6 +25,20 @@ export function Field({ label, hint, ...input }: FieldProps) {
   );
 }
 
+/** Une case à cocher, son libellé et son aide. */
+export function Check({ label, hint, ...input }: FieldProps) {
+  const hintId = hint ? `${input.id}-hint` : undefined;
+  return (
+    <div className="field">
+      <label className="check">
+        <input type="checkbox" name={input.id} aria-describedby={hintId} {...input} />
+        {label}
+      </label>
+      {hint && <p id={hintId}>{hint}</p>}
+    </div>
+  );
+}
+
 /** Un mot de passe à choisir. L'API contrôle aussi sa longueur. */
 export function NewPassword({ label, autoFocus }: { label: string; autoFocus?: boolean }) {
   return (

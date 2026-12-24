@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { json } from 'node:stream/consumers';
 import {
   type AlertInput,
+  cancelNotification,
   type NotifyInput,
   notify,
   raiseAlert,
@@ -21,6 +22,7 @@ let phone = { fid: 'telephone-demo' }; // un faux téléphone, ou le navigateur 
 
 let order = Date.now() % 1_000_000; // un numéro neuf à chaque lancement
 let last: NotifyInput | undefined;
+let reminder: string | undefined; // l'idempotencyKey du dernier rappel programmé
 
 /** Le code qu'une vraie app écrirait, et l'appel qu'il déclenche. */
 interface Call {
@@ -90,6 +92,24 @@ const actions: Record<string, (form: Form) => Call> = {
       idempotencyKey: `cart${++order}:reminder`,
       data: { articles: 3 },
     }),
+  remind: () => {
+    reminder = `cart${++order}:reminder`;
+    return call({
+      userId,
+      event: 'cart.reminder',
+      idempotencyKey: reminder,
+      data: { articles: 3 },
+      sendAt: new Date(Date.now() + 60_000),
+    });
+  },
+  forget: () => {
+    if (!reminder) throw new Error("Aucun rappel programmé pour l'instant.");
+    const key = reminder;
+    return {
+      code: `cancelNotification('${key}')`,
+      run: async () => ((await cancelNotification(key)) ? 'Rappel annulé' : 'Trop tard, il est parti'),
+    };
+  },
   rush: ({ email }) => ({
     code: 'for (const commande of commandes) {\n  notify({ event: \'order.paid\', … })\n}',
     run: () => rush(email),

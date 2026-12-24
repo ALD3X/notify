@@ -10,6 +10,8 @@ export const ACTIONS = [
   'app.resume',
   'app.discard',
   'app.limit',
+  'app.hours',
+  'app.send-now',
   'app.resend',
   'key.create',
   'key.revoke',

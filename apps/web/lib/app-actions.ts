@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { appPath, mutate, type Result } from './api';
 import { text } from './form-data';
-import type { Content, TestReport } from './types';
+import type { Hours, MessageInput, TestReport } from './types';
 
 const messagePath = (id: string, event: string) =>
   `${appPath(id)}/messages/${encodeURIComponent(event)}`;
@@ -87,6 +87,28 @@ export async function saveLimit(
   return { saved: true };
 }
 
+export type HoursState = FormState & { input?: Hours | null };
+
+export async function saveHours(
+  id: string,
+  _previous: HoursState,
+  form: FormData,
+): Promise<HoursState> {
+  const input = form.has('always') ? null : { from: text(form, 'from'), to: text(form, 'to') };
+  const res = await mutate('PUT', `${appPath(id)}/hours`, input ?? { from: null, to: null });
+  if (!res.ok) return { error: res.error, input };
+  revalidatePath(appPath(id), 'layout');
+  return { saved: true };
+}
+
+/** Envoie tout de suite un message prévu plus tard. */
+export async function sendNow(id: string, sendId: string): Promise<{ error?: string }> {
+  const res = await mutate('POST', `${appPath(id)}/sends/${sendId}/now`);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return {};
+}
+
 export interface ResendFilter {
   id?: string;
   period?: string;
@@ -131,9 +153,9 @@ export async function revokeKey(id: string, keyId: string): Promise<FormState> {
 export async function saveMessage(
   id: string,
   event: string,
-  contents: { email: Content | null; push: Content | null },
+  message: MessageInput,
 ): Promise<Result<null>> {
-  const res = await mutate('PUT', messagePath(id, event), contents);
+  const res = await mutate('PUT', messagePath(id, event), message);
   if (res.ok) revalidatePath(appPath(id), 'layout');
   return res;
 }

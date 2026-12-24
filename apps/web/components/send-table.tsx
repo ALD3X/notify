@@ -1,17 +1,22 @@
-import { channelName, formatDuration, formatExact } from '@/lib/format';
+import { channelName, formatMoment, formatDuration, formatExact } from '@/lib/format';
 import { rejectReason } from '@/lib/reasons';
 import type { Send } from '@/lib/types';
-import { ResendOne } from './resend';
+import { ResendOne, SendNow } from './resend';
 import { Table } from './table';
 
 const seconds = (from: string, to: string) =>
   (new Date(to).getTime() - new Date(from).getTime()) / 1_000;
 
 /** Où en est un envoi : l'étape la plus avancée, et de quoi la comprendre. */
-function describe(s: Send): { label: string; badge: string; detail: string | null } {
+function describe(s: Send, timezone: string): { label: string; badge: string; detail: string | null } {
   if (s.status === 'failed') return { label: 'Échec', badge: 'badge error', detail: s.error };
   if (s.status === 'skipped') return { label: 'Non envoyé', badge: 'badge', detail: s.error };
   if (s.status === 'canceled') return { label: 'Annulé', badge: 'badge', detail: s.error };
+  if (s.planned) {
+    const why = s.sendAt ? "à la demande de l'app" : "à l'ouverture des envois";
+    const detail = `Part le ${formatMoment(s.dueAt!, timezone)}, ${why}`;
+    return { label: 'Prévu', badge: 'badge info', detail };
+  }
   if (s.status === 'queued') {
     return s.error
       ? { label: 'Nouvel essai prévu', badge: 'badge warning', detail: s.error }
@@ -29,9 +34,11 @@ function describe(s: Send): { label: string; badge: string; detail: string | nul
         : s.deliveredAt
           ? 'Livré'
           : 'Envoyé';
+  // Un message prévu, ou renvoyé après un échec, n'attendait que depuis cette date.
+  const ready = [s.createdAt, s.dueAt, s.queuedAt].flatMap((at) => at ?? []).sort().at(-1)!;
   const steps = [
     s.sentAt &&
-      `${s.queuedAt ? 'Renvoyé, parti' : 'Parti'} en ${formatDuration(seconds(s.queuedAt ?? s.createdAt, s.sentAt))}`,
+      `${s.queuedAt ? 'Renvoyé, parti' : 'Parti'} en ${formatDuration(seconds(ready, s.sentAt))}`,
     s.attempts > 1 && `au ${s.attempts}e essai`,
     s.openedAt && `ouvert ${formatDuration(seconds(s.createdAt, s.openedAt))} après`,
   ];
@@ -67,7 +74,7 @@ export function SendTable({ sends, timezone, label, withApp, writable = [] }: Pr
       </thead>
       <tbody>
         {sends.map((s) => {
-          const { label: state, badge, detail } = describe(s);
+          const { label: state, badge, detail } = describe(s, timezone);
           return (
             <tr key={s.id}>
               <td className="nowrap">{formatExact(s.createdAt, timezone)}</td>
@@ -84,6 +91,7 @@ export function SendTable({ sends, timezone, label, withApp, writable = [] }: Pr
               <td className="reason">
                 {detail}
                 {s.resendable && writable.includes(s.app) && <ResendOne app={s.app} id={s.id} />}
+                {s.planned && writable.includes(s.app) && <SendNow app={s.app} id={s.id} />}
               </td>
             </tr>
           );

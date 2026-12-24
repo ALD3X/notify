@@ -37,9 +37,11 @@ export interface NotifyInput {
   data?: Record<string, unknown>;
   /**
    * Durée d'intérêt, en secondes. Un rappel « dans 15 minutes » retardé par une panne ne part
-   * plus une fois ce délai passé.
+   * plus une fois ce délai passé. Avec sendAt, il court à partir de cette date.
    */
   ttl?: number;
+  /** Date d'envoi souhaitée, dans l'année qui vient. Sans elle, dès que possible. */
+  sendAt?: Date;
 }
 
 /**
@@ -50,10 +52,21 @@ export interface NotifyResult {
   channel: 'email' | 'push';
   id?: string;
   status: 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+  /** Quand il partira, s'il attend sendAt ou l'ouverture des envois. */
+  dueAt?: string;
 }
 
 export async function notify(input: NotifyInput): Promise<NotifyResult[]> {
   return (await call('POST', '/notify', input)).json();
+}
+
+/**
+ * Renonce à un message qui n'est pas encore parti, comme le rappel d'un rendez-vous annulé.
+ * Renvoie faux s'il est trop tard, ou s'il n'existe pas.
+ */
+export async function cancelNotification(idempotencyKey: string): Promise<boolean> {
+  const { canceled } = await (await call('DELETE', '/notify', { idempotencyKey })).json();
+  return canceled > 0;
 }
 
 /** fid : Firebase Installation ID. token : ancien identifiant, déprécié par Firebase. */

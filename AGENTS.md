@@ -27,8 +27,9 @@ pnpm --filter web exec vitest run test/period.test.ts -t "30 jours"
 ```
 
 - Les tests de l'API portent sur `dist/` : sans recompiler, ils testent l'ancien code.
-- Dans `apps/api/test/api.test.mjs`, les tests se suivent et partagent leurs données. Lance le
-  fichier entier.
+- Dans `apps/api/test/*.test.mjs`, les tests d'un fichier se suivent et partagent leurs données :
+  lance le fichier entier. Chaque fichier a sa base Postgres et sa base Redis, d'un numéro
+  différent (`start(n)`, dans `service.mjs`).
 - Il n'y a ni linter ni formateur.
 
 ## Architecture
@@ -47,6 +48,9 @@ envoient et enregistrent le résultat.
   BullMQ refuserait de reprendre le même identifiant après une suspension ou un renvoi.
 - **L'ordre de passage** dépend de ce que l'app a déjà en attente (`priority` dans
   `notify.service.ts`) : un envoi en masse ne retarde pas les autres apps.
+- **Date de départ** : `send_at` est la date que demande l'app, `due_at` celle où le message peut
+  partir, horaires compris. BullMQ le garde jusque-là (`delay`), et `loadPending` vérifie encore
+  l'heure au dernier moment. Les calculs d'horaires sont dans `schedule.ts`, en SQL.
 - **App suspendue** (`apps.paused_at`) : `/notify` accepte et enregistre, sans mettre en file.
   `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
@@ -92,7 +96,6 @@ le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeur
 
 - `apps/web/lib/types.ts` recopie à la main les réponses de l'API ;
 - `apps/web/lib/variables.ts` et `apps/api/src/render.ts` partagent la syntaxe `{{variable}}` ;
-- `apps/web/lib/history.ts` a une phrase pour chaque action de `history.service.ts` ;
 - `LEVELS` (`alerts/level.ts`), le type Postgres `alert_level`, `apps/web/lib/alerts.ts` et
   `client/notify.ts` : les mêmes niveaux, dans le même ordre ;
 - `Status` (`notify.service.ts`), la contrainte Postgres `notifications_status_check`, `CONDITIONS`

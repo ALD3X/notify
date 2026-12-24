@@ -25,6 +25,12 @@ export default async function MessagePage({
     );
   }
   return (
-    <MessageEditor app={id} sender={sender} message={message} canDelete={rights.delete} />
+    <MessageEditor
+      app={id}
+      sender={sender}
+      hours={app.hours}
+      message={message}
+      canDelete={rights.delete}
+    />
   );
 }

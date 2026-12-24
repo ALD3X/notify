@@ -152,6 +152,12 @@ export interface Send {
   createdAt: string;
   /** Quand une personne l'a renvoyé, après un échec. */
   queuedAt: string | null;
+  /** Date d'envoi demandée par l'app. */
+  sendAt: string | null;
+  /** Quand il peut partir, d'après cette date et les horaires de l'app. */
+  dueAt: string | null;
+  /** Attend encore cette date. */
+  planned: boolean;
   sentAt: string | null;
   deliveredAt: string | null;
   openedAt: string | null;
@@ -176,7 +182,14 @@ export interface Stats {
   delays: number[];
   causes: Cause[];
   users: TopUser[];
-  queue: { waiting: number; retrying: number; oldest: string | null };
+  queue: {
+    waiting: number;
+    retrying: number;
+    oldest: string | null;
+    /** Ceux qui attendent une date ou l'ouverture des envois, et le premier à partir. */
+    planned: number;
+    next: string | null;
+  };
   devices: { total: number; users: number };
   recent: Send[];
 }
@@ -196,10 +209,21 @@ export interface Content {
   body: string;
 }
 
-export interface Message {
-  event: string;
+export interface MessageInput {
+  /** Part à toute heure, même en dehors des horaires de l'app. */
+  anytime: boolean;
   email: Content | null;
   push: Content | null;
+}
+
+export interface Message extends MessageInput {
+  event: string;
+}
+
+/** Les heures où une app envoie, chaque jour. */
+export interface Hours {
+  from: string;
+  to: string;
 }
 
 export type Platform = 'web' | 'android' | 'ios';
@@ -244,6 +268,8 @@ export interface AppDetails {
   pausedBy: string | null;
   /** Messages par heure. null : sans limite. */
   hourlyLimit: number | null;
+  /** null : à toute heure. */
+  hours: Hours | null;
   keys: ApiKey[];
   messages: Message[];
   timezone: string;

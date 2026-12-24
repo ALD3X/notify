@@ -2,17 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
+  BadRequestException,
   HttpException,
   Injectable,
   Logger,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Job, Queue } from 'bullmq';
+import { DelayedError, Job, Queue } from 'bullmq';
 import { Pool } from 'pg';
 import { AlertsService } from './alerts/alerts.service.js';
 import { transaction } from './db.js';
 import type { NotifyDto } from './notify.controller.js';
 import { blanks, render } from './render.js';
+import { NEXT_DUE, opening } from './schedule.js';
 
 export type Channel = 'email' | 'push';
 /** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
@@ -35,9 +37,30 @@ export interface NotificationRow {
 }
 
 /** Un message à mettre en file, et le nombre de messages que son app y a déjà. */
-interface Waiting {
+export interface Waiting {
   id: string;
   rank: number;
+  /** Pas avant cette date. */
+  dueAt?: Date | null;
+}
+
+interface Template {
+  channel: Channel;
+  title: string;
+  body: string;
+  paused: boolean;
+  limit: number | null;
+  anytime: boolean;
+  dueAt: Date;
+}
+
+/** Ce que l'app reçoit pour chaque canal du message. */
+interface Accepted {
+  channel: Channel;
+  id?: string;
+  status: Status;
+  /** Quand il partira, s'il attend une date ou l'ouverture des envois. */
+  dueAt?: Date;
 }
 
 const COUNTED = 2_000; // au-delà, une app est de toute façon en queue de file
@@ -48,6 +71,17 @@ const MAX_WAITING = 100_000; // d'une app suspendue. Ensuite, l'API refuse
  * masse ne retarde pas les autres apps. BullMQ traite d'abord les plus petits nombres.
  */
 const priority = (rank: number) => 1 + Math.floor(Math.min(rank, 1_000_000) / 20);
+
+const YEAR = 366 * 86_400_000;
+
+function readDate(iso: string): Date {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) throw new BadRequestException("sendAt n'est pas une date");
+  if (date.getTime() > Date.now() + YEAR) {
+    throw new BadRequestException("sendAt est dans plus d'un an");
+  }
+  return date;
+}
 
 @Injectable()
 export class NotifyService {
@@ -60,19 +94,20 @@ export class NotifyService {
     private readonly alerts: AlertsService,
   ) {}
 
-  async notify(appId: string, dto: NotifyDto) {
-    const { rows: templates } = await this.db.query<{
-      channel: Channel;
-      title: string;
-      body: string;
-      paused: boolean;
-      limit: number | null;
-    }>(
+  /** urgent : un essai depuis le dashboard, qui n'attend pas l'ouverture des envois. */
+  async notify(appId: string, dto: NotifyDto, urgent = false): Promise<Accepted[]> {
+    const sendAt = dto.sendAt ? readDate(dto.sendAt) : null;
+    const { rows: templates } = await this.db.query<Template>(
       `SELECT t.channel, t.title, t.body, a.paused_at IS NOT NULL AS paused,
-         a.hourly_limit AS "limit"
+         a.hourly_limit AS "limit", o.anytime,
+         CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
        FROM templates t JOIN apps a ON a.id = t.app_id
+       LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
+       CROSS JOIN LATERAL (
+         SELECT GREATEST(now(), $3::timestamptz) AS at, $4 OR COALESCE(m.anytime, false) AS anytime
+       ) AS o
        WHERE t.app_id = $1 AND t.event = $2`,
-      [appId, dto.event],
+      [appId, dto.event, sendAt, urgent],
     );
     if (!templates.length) {
       throw new UnprocessableEntityException(
@@ -84,7 +119,7 @@ export class NotifyService {
 
     const data = dto.data ?? {};
     const absent = new Set<string>();
-    const result: { channel: Channel; id?: string; status: Status }[] = [];
+    const result: Accepted[] = [];
 
     for (const t of templates) {
       if (t.channel === 'email' && !dto.email) {
@@ -94,17 +129,27 @@ export class NotifyService {
       blanks(`${t.title} ${t.body}`, data).forEach((name) => absent.add(name));
 
       // En cas de doublon, on récupère la ligne existante au lieu d'en créer une.
-      const { rows } = await this.db.query<{ id: string; status: Status; waiting: number }>(
+      const { rows } = await this.db.query<{
+        id: string;
+        status: Status;
+        dueAt: Date;
+        planned: boolean;
+        waiting: number;
+      }>(
         `INSERT INTO notifications
            (app_id, user_id, event, channel, idempotency_key, recipient, title, body, data,
-            expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10))
+            anytime, send_at, due_at, expires_at, status, error)
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, e.at,
+           CASE WHEN $12 > e.at THEN 'canceled' ELSE 'queued' END,
+           CASE WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
+         FROM (SELECT GREATEST(now(), $11) + make_interval(secs => $13) AS at) AS e
          ON CONFLICT (app_id, idempotency_key, channel)
            DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
-         RETURNING id, status, (
+         RETURNING id, status, due_at AS "dueAt", due_at > now() AS planned, (
            SELECT count(*)::int FROM (
              SELECT FROM notifications q
-             WHERE q.app_id = $1 AND q.channel = $4 AND q.status = 'queued' LIMIT ${COUNTED}
+             WHERE q.app_id = $1 AND q.channel = $4 AND q.status = 'queued'
+               AND (q.due_at IS NULL OR q.due_at <= $12) LIMIT ${COUNTED}
            ) AS w
          ) AS waiting`,
         [
@@ -117,14 +162,22 @@ export class NotifyService {
           render(t.title, data),
           render(t.body, data, t.channel === 'email'),
           JSON.stringify(data),
+          t.anytime,
+          sendAt,
+          t.dueAt,
           dto.ttl ?? null,
         ],
       );
-      const { id, status, waiting } = rows[0];
+      const { id, status, dueAt, planned, waiting } = rows[0];
       if (status === 'queued' && !paused) {
-        await this.enqueue(t.channel, [{ id, rank: waiting }]);
+        await this.enqueue(t.channel, [{ id, rank: waiting, dueAt }]);
       }
-      result.push({ channel: t.channel, id, status });
+      result.push({
+        channel: t.channel,
+        id,
+        status,
+        ...(status === 'queued' && planned && { dueAt }),
+      });
     }
     if (absent.size) {
       const names = [...absent].map((name) => `« ${name} »`).join(', ');
@@ -184,6 +237,17 @@ export class NotifyService {
     }
   }
 
+  /** Renonce à un message qui n'est pas encore parti. Renvoie le nombre de canaux concernés. */
+  async cancel(appId: string, idempotencyKey: string): Promise<number> {
+    const { rows } = await this.db.query<{ id: string; channel: Channel }>(
+      `UPDATE notifications SET status = 'canceled', error = 'Annulé par l''app'
+       WHERE app_id = $1 AND idempotency_key = $2 AND status = 'queued' RETURNING id, channel`,
+      [appId, idempotencyKey],
+    );
+    for (const { id, channel } of rows) await this.dropJobs(channel, [id]);
+    return rows.length;
+  }
+
   private queue(channel: Channel) {
     return channel === 'email' ? this.emailQueue : this.pushQueue;
   }
@@ -196,10 +260,14 @@ export class NotifyService {
   async enqueue(channel: Channel, messages: Waiting[]) {
     const added = this.queue(channel)
       .addBulk(
-        messages.map(({ id, rank }) => ({
+        messages.map(({ id, rank, dueAt }) => ({
           name: channel,
           data: { id },
-          opts: { jobId: id, priority: priority(rank) },
+          opts: {
+            jobId: id,
+            priority: priority(rank),
+            delay: Math.max(0, (dueAt?.getTime() ?? 0) - Date.now()),
+          },
         })),
       )
       .catch((e) => this.log.warn(`Mise en file différée : ${e.message}`));
@@ -214,8 +282,14 @@ export class NotifyService {
     const ranks = new Map<string, number>(); // par app et par canal
     for (let after: { at: string; id: string } | undefined; ; ) {
       // La date reste en texte : en JavaScript, elle perdrait ses microsecondes.
-      const { rows } = await this.db.query<{ id: string; app: string; channel: Channel; at: string }>(
-        `SELECT n.id, n.app_id AS app, n.channel, n.created_at::text AS at
+      const { rows } = await this.db.query<{
+        id: string;
+        app: string;
+        channel: Channel;
+        at: string;
+        dueAt: Date | null;
+      }>(
+        `SELECT n.id, n.app_id AS app, n.channel, n.created_at::text AS at, n.due_at AS "dueAt"
          FROM notifications n JOIN apps a ON a.id = n.app_id
          WHERE n.status = 'queued' AND a.paused_at IS NULL
            AND ($1::text IS NULL AND COALESCE(n.queued_at, n.created_at) < now() - interval '2 minutes'
@@ -227,10 +301,10 @@ export class NotifyService {
       for (const channel of ['email', 'push'] as const) {
         const messages = rows
           .filter((row) => row.channel === channel)
-          .map(({ id, app }) => {
+          .map(({ id, app, dueAt }) => {
             const rank = ranks.get(app + channel) ?? 0;
             ranks.set(app + channel, rank + 1);
-            return { id, rank };
+            return { id, rank, dueAt };
           });
         if (messages.length) await this.enqueue(channel, messages);
       }
@@ -239,8 +313,22 @@ export class NotifyService {
     }
   }
 
+  /** Remet en file des messages que Redis connaît peut-être déjà, à une autre date. */
+  async relaunch(messages: { id: string; channel: Channel; dueAt: Date | null }[]) {
+    for (const channel of ['email', 'push'] as const) {
+      const ranked = messages
+        .filter((message) => message.channel === channel)
+        .map(({ id, dueAt }, rank) => ({ id, rank, dueAt }));
+      for (let i = 0; i < ranked.length; i += 1_000) {
+        const page = ranked.slice(i, i + 1_000);
+        await this.dropJobs(channel, page.map(({ id }) => id));
+        await this.enqueue(channel, page);
+      }
+    }
+  }
+
   /** Oublie un essai précédent : BullMQ refuserait sinon un message qu'il connaît déjà. */
-  async dropJobs(channel: Channel, ids: string[]) {
+  private async dropJobs(channel: Channel, ids: string[]) {
     for (let i = 0; i < ids.length; i += 100) {
       const batch = ids.slice(i, i + 100).map((id) => this.queue(channel).remove(id));
       await Promise.race([
@@ -286,21 +374,32 @@ export class NotifyService {
     return rows;
   }
 
-  /** Renvoie null s'il n'y a rien à envoyer : déjà traitée, périmée, ou app suspendue. */
-  async loadPending(id: string): Promise<NotificationRow | null> {
-    const { rows } = await this.db.query<NotificationRow>(
-      `SELECT n.*, a.email_from FROM notifications n
-       JOIN apps a ON a.id = n.app_id
+  /**
+   * Le message d'un job. null s'il n'y a rien à envoyer : déjà traité, périmé, ou app
+   * suspendue. Si les envois sont fermés à cette heure-ci, le job retourne attendre.
+   */
+  async loadPending(job: Job<{ id: string }>): Promise<NotificationRow | null> {
+    const { id } = job.data;
+    const { rows } = await this.db.query<NotificationRow & { next_due: Date; closed: boolean }>(
+      `SELECT n.*, a.email_from, next.due AS next_due,
+         -- Une seconde de marge : les horloges du service et de Postgres diffèrent un peu.
+         next.due > now() + interval '1 second' AS closed
+       FROM notifications n JOIN apps a ON a.id = n.app_id
+       CROSS JOIN LATERAL (SELECT ${NEXT_DUE()} AS due) AS next
        WHERE n.id = $1 AND n.status = 'queued' AND a.paused_at IS NULL`,
       [id],
     );
     const pending = rows[0];
     if (!pending) return null;
-    if (pending.expires_at && pending.expires_at < new Date()) {
+    const leaves = pending.closed ? pending.next_due : new Date();
+    if (pending.expires_at && pending.expires_at < leaves) {
       await this.mark(id, 'canceled', 0, 'Périmé avant de pouvoir partir');
       return null;
     }
-    return pending;
+    if (!pending.closed) return pending;
+    await this.db.query('UPDATE notifications SET due_at = $2 WHERE id = $1', [id, leaves]);
+    await job.moveToDelayed(leaves.getTime(), job.token);
+    throw new DelayedError(); // ni un échec, ni un essai de perdu
   }
 
   /**

@@ -4,7 +4,7 @@ import { Table } from '@/components/table';
 import { getApp } from '@/lib/api';
 
 export default async function MessagesPage({ params }: PageProps<'/apps/[id]/messages'>) {
-  const { id, messages, rights } = await getApp((await params).id);
+  const { id, messages, hours, rights } = await getApp((await params).id);
 
   return (
     <Panel
@@ -30,12 +30,13 @@ export default async function MessagesPage({ params }: PageProps<'/apps/[id]/mes
             </tr>
           </thead>
           <tbody>
-            {messages.map(({ event, email, push }) => (
+            {messages.map(({ event, anytime, email, push }) => (
               <tr key={event}>
                 <td>
                   <Link href={`/apps/${id}/messages/${encodeURIComponent(event)}`}>
                     {event}
                   </Link>
+                  {hours && anytime && <span className="badge">À toute heure</span>}
                 </td>
                 <td>{email?.title ?? 'Non envoyé'}</td>
                 <td>{push?.title ?? 'Non envoyé'}</td>

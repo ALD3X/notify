@@ -4,17 +4,9 @@ import { generateKey } from '../api-key.js';
 import { timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
 import { FirebaseSetupService } from '../firebase-setup.service.js';
-import type { Channel } from '../notify.service.js';
 import { formatSender, parseSender } from '../sender.js';
 import type { Access } from './access.js';
-
-export type Content = { title: string; body: string };
-
-export interface Message {
-  event: string;
-  email: Content | null;
-  push: Content | null;
-}
+import { MessagesService } from './messages.service.js';
 
 const notFound = (id: string) =>
   new NotFoundException(`L'app « ${id} » n'existe pas.`);
@@ -25,6 +17,7 @@ export class AppsService {
     private readonly db: Pool,
     private readonly fcm: FcmService,
     private readonly firebase: FirebaseSetupService,
+    private readonly messages: MessagesService,
   ) {}
 
   /** Les apps que la personne peut lire, et ce qu'elle peut y faire. */
@@ -54,7 +47,7 @@ export class AppsService {
   }
 
   async get(id: string, access: Access) {
-    const [apps, keys, templates, link, otherProjects] = await Promise.all([
+    const [apps, keys, messages, link, otherProjects] = await Promise.all([
       this.db.query<{
         email_from: string;
         devices: number;
@@ -62,9 +55,13 @@ export class AppsService {
         pausedAt: Date | null;
         pausedBy: string | null;
         hourlyLimit: number | null;
+        hours: { from: string; to: string } | null;
       }>(
         `SELECT email_from, paused_at AS "pausedAt", paused_by AS "pausedBy",
            hourly_limit AS "hourlyLimit",
+           CASE WHEN opens_at IS NOT NULL THEN json_build_object(
+             'from', to_char(opens_at, 'HH24:MI'), 'to', to_char(closes_at, 'HH24:MI')
+           ) END AS hours,
            (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices,
            (SELECT count(*)::int FROM notifications
             WHERE app_id = $1 AND status = 'queued') AS waiting
@@ -76,25 +73,12 @@ export class AppsService {
          FROM api_keys WHERE app_id = $1 ORDER BY created_at`,
         [id],
       ),
-      this.db.query<Content & { event: string; channel: Channel }>(
-        'SELECT event, channel, title, body FROM templates WHERE app_id = $1 ORDER BY event',
-        [id],
-      ),
+      this.messages.list(id),
       this.fcm.link(id),
       this.fcm.otherProjects(id, access.apps('write')),
     ]);
     const app = apps.rows[0];
     if (!app) throw notFound(id);
-
-    const messages: Message[] = [];
-    for (const { event, channel, title, body } of templates.rows) {
-      let message = messages.find((m) => m.event === event);
-      if (!message) {
-        message = { event, email: null, push: null };
-        messages.push(message);
-      }
-      message[channel] = { title, body };
-    }
 
     const sender = parseSender(app.email_from);
     return {
@@ -110,6 +94,7 @@ export class AppsService {
       pausedAt: app.pausedAt,
       pausedBy: app.pausedBy,
       hourlyLimit: app.hourlyLimit,
+      hours: app.hours,
       keys: keys.rows,
       messages,
       timezone: timezone(),

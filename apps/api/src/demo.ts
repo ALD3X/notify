@@ -47,6 +47,8 @@ export async function demo(db: Pool) {
     SELECT id, initcap(id) || ' <no-reply@' || id || '.exemple.fr>'
     FROM unnest(ARRAY['boutique', 'agenda', 'colocation']) AS id
     ON CONFLICT (id) DO NOTHING`);
+  // La boutique de démo doit répondre même le soir. Les autres gardent les horaires habituels.
+  await db.query("UPDATE apps SET opens_at = NULL, closes_at = NULL WHERE id = 'boutique'");
   for (const template of templates) {
     await db.query(
       `INSERT INTO templates (app_id, event, channel, title, body)

@@ -129,9 +129,13 @@ notify({
    adresses et le contenu de ses messages sont effacés. Les envois restent comptés dans les
    statistiques, sous un nom qui ne mène plus à personne.
 
+**Un message pour plus tard**, comme le rappel d'un rendez-vous : ajoute `sendAt`, une date, à
+l'appel de `notify`. S'il n'a plus lieu d'être, `cancelNotification(idempotencyKey)` l'annule tant
+qu'il n'est pas parti.
+
 **Un message qui n'a d'intérêt qu'un moment**, comme un rappel « dans 15 minutes » : ajoute
-`ttl: 900`, en secondes, à l'appel de `notify`. Si une panne le retarde au-delà, il ne part plus,
-et un téléphone éteint ne le reçoit pas en se rallumant.
+`ttl: 900`, en secondes. Si une panne le retarde au-delà, il ne part plus, et un téléphone éteint
+ne le reçoit pas en se rallumant.
 
 **Les push d'un site web**, avec Next. Installe `firebase` et copie
 `apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
@@ -197,6 +201,17 @@ L'historique garde qui a changé quoi, et quand.
 administrateur, ou change le mot de passe d'un accès existant.
 
 ## Garder la main sur les envois
+
+**Les horaires.** Une app envoie ses emails et ses push entre 8 h et 18 h, tous les jours, dans le
+fuseau de `TIMEZONE`. Un message demandé plus tard attend l'ouverture du lendemain, et la réponse
+de `notify` dit quand il partira. Les horaires de chaque app se changent dans « Accès et
+réglages ». Deux exceptions :
+
+- **un message urgent**, comme un code de connexion ou un mot de passe oublié : coche « Envoyer à
+  toute heure » sur sa page, sinon il n'arrive que le lendemain matin ;
+- **un message précis** : « Envoyer maintenant », dans le journal.
+
+Les alertes destinées à ton équipe partent toujours tout de suite.
 
 **Une app ne retarde pas les autres.** Plus elle a de messages en attente, plus les suivants
 passent tard : pendant un envoi de 50 000 emails, le code de connexion d'une autre app part
@@ -399,8 +414,8 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
   appareil n'est pas un échec, il est compté à part.
 - **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Les
   ouvertures déclenchées par Apple Mail, sans lecture réelle, sont ignorées.
-- **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un échec renvoyé, il se
-  compte depuis le renvoi.
+- **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un message programmé,
+  retenu par les horaires ou renvoyé après un échec, il se compte depuis cette date.
 - **Journal** : chaque envoi, avec son état et son erreur, à retrouver par utilisateur ou
   par adresse email. L'adresse est effacée après `CONTENT_RETENTION_DAYS`. Le contenu n'est
   jamais affiché, il peut contenir un code ou un lien personnel.
@@ -501,7 +516,8 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 | Route | Rôle |
 |---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl? }` : un envoi par canal activé dans le message |
+| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt? }` : un envoi par canal activé dans le message |
+| `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
 | `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |

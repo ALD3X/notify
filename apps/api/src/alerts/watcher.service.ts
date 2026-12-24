@@ -11,6 +11,7 @@ import type { Queue } from 'bullmq';
 import { Pool } from 'pg';
 import { alone, LOCKS } from '../db.js';
 import type { Channel } from '../notify.service.js';
+import { READY_SINCE } from '../schedule.js';
 import { STATS_DB } from '../stats-db.js';
 import { AlertsService, type Problem } from './alerts.service.js';
 
@@ -147,11 +148,12 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     const { rows } = await this.statsDb.query<{ count: number; age: number; moving: boolean }>(
       `SELECT count(*)::int AS count,
          -- Après une suspension, l'attente se compte depuis la reprise.
-         extract(epoch FROM now() - min(GREATEST(n.created_at, n.queued_at, a.resumed_at)))::float8 AS age,
+         extract(epoch FROM now() - min(GREATEST(${READY_SINCE}, a.resumed_at)))::float8 AS age,
          EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
            AND s.created_at > now() - interval '1 day') AS moving
        FROM notifications n JOIN apps a ON a.id = n.app_id
-       WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL`,
+       WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL
+         AND (n.due_at IS NULL OR n.due_at <= now())`,
     );
     const [{ count, age, moving }] = rows;
     if (!count || age < 5 * 60) return [];

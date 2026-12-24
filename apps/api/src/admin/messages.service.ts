@@ -2,14 +2,31 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
+import { transaction } from '../db.js';
 import { type Channel, NotifyService, type Status } from '../notify.service.js';
-import type { Content } from './apps.service.js';
+
+/** title = objet de l'email ou titre du push. */
+export type Content = { title: string; body: string };
+
+/** Ce qu'une app envoie pour un événement. Un canal à null n'est pas envoyé. */
+export interface MessageInput {
+  /** Part à toute heure, même en dehors des horaires de l'app. */
+  anytime: boolean;
+  email: Content | null;
+  push: Content | null;
+}
+
+export interface Message extends MessageInput {
+  event: string;
+}
 
 export interface TestInput {
   email?: string;
   userId?: string;
   data?: Record<string, unknown>;
 }
+
+const CHANNELS = ['email', 'push'] as const;
 
 type TestResult = { channel: Channel; status: Status; error: string | null };
 
@@ -20,42 +37,57 @@ export class MessagesService {
     private readonly notify: NotifyService,
   ) {}
 
-  /** Remplace le message d'un événement. Un canal absent n'est plus envoyé. */
-  async save(
-    appId: string,
-    event: string,
-    contents: Partial<Record<Channel, Content | null>>,
-  ) {
-    const channels = (['email', 'push'] as const).filter((c) => contents[c]);
-    if (!channels.length) {
+  async list(appId: string): Promise<Message[]> {
+    const { rows } = await this.db.query<{
+      event: string;
+      anytime: boolean;
+      contents: Partial<Record<Channel, Content>>;
+    }>(
+      `SELECT t.event, COALESCE(m.anytime, false) AS anytime,
+         json_object_agg(t.channel, json_build_object('title', t.title, 'body', t.body)) AS contents
+       FROM templates t LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
+       WHERE t.app_id = $1
+       GROUP BY t.event, m.app_id, m.event ORDER BY t.event`,
+      [appId],
+    );
+    return rows.map(({ contents: { email = null, push = null }, ...message }) => ({
+      ...message,
+      email,
+      push,
+    }));
+  }
+
+  /** Remplace le message d'un événement. */
+  async save(appId: string, event: string, message: MessageInput) {
+    const contents = CHANNELS.flatMap((channel) => {
+      const content = message[channel];
+      return content ? [{ channel, ...content }] : [];
+    });
+    if (!contents.length) {
       throw new BadRequestException('Activez au moins un canal : email ou push.');
     }
-    const { rowCount } = await this.db.query(
-      `WITH removed AS (
-         DELETE FROM templates
-         WHERE app_id = $1 AND event = $2 AND channel <> ALL($3::text[])
-       )
-       INSERT INTO templates (app_id, event, channel, title, body)
-       SELECT a.id, $2, t.* FROM apps a
-       CROSS JOIN unnest($3::text[], $4::text[], $5::text[]) AS t
-       WHERE a.id = $1
-       ON CONFLICT (app_id, event, channel)
-         DO UPDATE SET title = EXCLUDED.title, body = EXCLUDED.body`,
-      [
-        appId,
-        event,
-        channels,
-        channels.map((c) => contents[c]?.title),
-        channels.map((c) => contents[c]?.body),
-      ],
-    );
-    if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
+    await transaction(this.db, async (tx) => {
+      const { rowCount } = await tx.query(
+        `INSERT INTO messages (app_id, event, anytime) SELECT id, $2, $3 FROM apps WHERE id = $1
+         ON CONFLICT (app_id, event) DO UPDATE SET anytime = EXCLUDED.anytime`,
+        [appId, event, message.anytime],
+      );
+      if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
+      await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);
+      await tx.query(
+        `INSERT INTO templates (app_id, event, channel, title, body)
+         SELECT $1, $2, t.channel, t.title, t.body
+         FROM json_to_recordset($3) AS t (channel text, title text, body text)`,
+        [appId, event, JSON.stringify(contents)],
+      );
+    });
   }
 
   /** Renvoie faux si le message n'existait plus. */
   async remove(appId: string, event: string): Promise<boolean> {
     const { rowCount } = await this.db.query(
-      'DELETE FROM templates WHERE app_id = $1 AND event = $2',
+      `WITH settings AS (DELETE FROM messages WHERE app_id = $1 AND event = $2)
+       DELETE FROM templates WHERE app_id = $1 AND event = $2`,
       [appId, event],
     );
     return Boolean(rowCount);
@@ -66,13 +98,17 @@ export class MessagesService {
    * essai pour pouvoir afficher l'erreur éventuelle.
    */
   async test(appId: string, event: string, { email, userId, data }: TestInput) {
-    const sent = await this.notify.notify(appId, {
-      userId: userId || 'test',
-      event,
-      idempotencyKey: `test:${randomUUID()}`,
-      email: email || undefined,
-      data,
-    });
+    const sent = await this.notify.notify(
+      appId,
+      {
+        userId: userId || 'test',
+        event,
+        idempotencyKey: `test:${randomUUID()}`,
+        email: email || undefined,
+        data,
+      },
+      true,
+    );
     const ids = sent.flatMap((s) => s.id ?? []);
     let results: TestResult[] = [];
     for (const deadline = Date.now() + 8_000; ; ) {

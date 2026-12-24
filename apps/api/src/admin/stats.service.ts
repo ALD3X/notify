@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
+import { PLANNED, READY_SINCE } from '../schedule.js';
 import { STATS_DB } from '../stats-db.js';
 import { TrackingService } from '../tracking.service.js';
 import { LogService } from './log.service.js';
@@ -9,9 +10,8 @@ import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
 type Point = { at: string; email: number; push: number; failed: number };
 
-/** Un message renvoyé après un échec n'attend que depuis cette nouvelle demande. */
-const SECONDS =
-  'extract(epoch FROM n.sent_at - COALESCE(n.queued_at, n.created_at))::float8';
+/** Un message prévu, ou renvoyé après un échec, n'attend que depuis cette date. */
+const SECONDS = `extract(epoch FROM n.sent_at - ${READY_SINCE})::float8`;
 /** Bornes en secondes : moins de 1 s, 5 s, 30 s, 5 min, et au-delà. */
 const DELAY_STEPS = 'ARRAY[1, 5, 30, 300]::float8[]';
 
@@ -237,9 +237,16 @@ export class StatsService {
   /** L'attente en ce moment, quelle que soit la période affichée. */
   private async queue(apps: string[] | null) {
     const { rows } = await this.db.query(
-      `SELECT count(*)::int AS waiting, count(error)::int AS retrying,
-         min(COALESCE(queued_at, created_at)) AS oldest
-       FROM notifications WHERE status = 'queued' AND ($1::text[] IS NULL OR app_id = ANY($1))`,
+      `SELECT count(*) FILTER (WHERE NOT planned)::int AS waiting,
+         count(error) FILTER (WHERE NOT planned)::int AS retrying,
+         min(since) FILTER (WHERE NOT planned) AS oldest,
+         count(*) FILTER (WHERE planned)::int AS planned,
+         min(due_at) FILTER (WHERE planned) AS next
+       FROM (
+         SELECT n.error, n.due_at, ${READY_SINCE} AS since, COALESCE(${PLANNED}, false) AS planned
+         FROM notifications n
+         WHERE n.status = 'queued' AND ($1::text[] IS NULL OR n.app_id = ANY($1))
+       ) AS q`,
       [apps],
     );
     return rows[0];

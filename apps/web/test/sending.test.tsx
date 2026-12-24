@@ -4,40 +4,28 @@ import { expect, test, vi } from 'vitest';
 import { PausedActions } from '@/components/paused-actions';
 import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
-import { discardWaiting, resend, setPaused } from '@/lib/app-actions';
+import { discardWaiting, resend, sendNow, setPaused } from '@/lib/app-actions';
 import type { Send } from '@/lib/types';
+import { send } from './fixtures';
 
 vi.mock('@/lib/app-actions', () => ({
   discardWaiting: vi.fn(),
   resend: vi.fn(),
+  sendNow: vi.fn(),
   setPaused: vi.fn(),
 }));
 
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
 const failed: Send = {
-  id: 'n1',
-  app: 'boutique',
-  event: 'order.paid',
-  channel: 'email',
-  userId: 'u1',
-  recipient: 'lea@exemple.fr',
+  ...send,
   status: 'failed',
   error: 'SendGrid 403 : Unverified sender',
-  attempts: 1,
-  createdAt: '2026-12-24T10:00:00Z',
-  queuedAt: null,
   sentAt: null,
-  deliveredAt: null,
-  openedAt: null,
-  clickedAt: null,
-  complainedAt: null,
-  rejectedAt: null,
-  rejectReason: null,
   resendable: true,
 };
-const table = (send: Partial<Send>, writable?: string[]) => (
+const table = (more: Partial<Send>, writable?: string[]) => (
   <SendTable
-    sends={[{ ...failed, ...send }]}
+    sends={[{ ...failed, ...more }]}
     timezone="Europe/Paris"
     label="Journal"
     writable={writable}
@@ -70,6 +58,38 @@ test("un message renvoyé ne compte que l'attente depuis son renvoi", () => {
     }),
   );
   expect(screen.getByText(/^Renvoyé, parti en 2/)).toBeTruthy();
+});
+
+test("un message prévu dit quand il part, et pourquoi, et peut partir tout de suite", async () => {
+  vi.mocked(sendNow).mockResolvedValue({});
+  const planned: Partial<Send> = {
+    status: 'queued',
+    error: null,
+    resendable: false,
+    planned: true,
+    dueAt: '2026-12-25T07:00:00Z',
+  };
+  const { rerender } = render(table(planned));
+  expect(screen.getByText(/^Part le 25 déc\. à 08:00, à l'ouverture des envois/)).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  rerender(table({ ...planned, sendAt: '2026-12-25T07:00:00Z' }, ['boutique']));
+  expect(screen.getByText(/à la demande de l'app/)).toBeTruthy();
+  await click('Envoyer maintenant');
+  expect(sendNow).toHaveBeenCalledWith('boutique', 'n1');
+});
+
+test("l'attente voulue ne compte pas dans le délai d'envoi", () => {
+  render(
+    table({
+      status: 'sent',
+      error: null,
+      createdAt: '2026-12-24T20:00:00Z',
+      dueAt: '2026-12-25T07:00:00Z',
+      sentAt: '2026-12-25T07:00:01Z',
+      resendable: false,
+    }),
+  );
+  expect(screen.getByText(/^Parti en 1/)).toBeTruthy();
 });
 
 test('renvoyer tous les échecs se confirme, et dit combien repartent', async () => {

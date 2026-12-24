@@ -102,6 +102,12 @@ legend {
   accent-color: var(--blue-dark);
 }
 
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 9rem));
+  gap: 1rem;
+}
+
 .submit,
 .form-inline {
   display: flex;

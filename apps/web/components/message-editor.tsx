@@ -4,19 +4,21 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { CopyBlock } from '@/components/copy-block';
 import { DeleteMessage } from '@/components/delete-message';
-import { Field, FormError, keepValues } from '@/components/form';
+import { Check, Field, FormError, keepValues } from '@/components/form';
 import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
 import { Panel } from '@/components/page';
 import { saveMessage } from '@/lib/app-actions';
 import { notifySnippet } from '@/lib/snippet';
-import type { Content, Message } from '@/lib/types';
+import type { Content, Hours, Message } from '@/lib/types';
 import { findVariables } from '@/lib/variables';
 
 interface Props {
   app: string;
   /** Nom affiché comme expéditeur dans l'aperçu. */
   sender: string;
+  /** Les horaires de l'app. null : à toute heure. */
+  hours: Hours | null;
   /** Absent quand on crée un message. */
   message?: Message;
   /** Événements qui ont déjà un message. */
@@ -26,13 +28,14 @@ interface Props {
 
 const EMPTY: Content = { title: '', body: '' };
 
-export function MessageEditor({ app, sender, message, taken = [], canDelete }: Props) {
+export function MessageEditor({ app, sender, hours, message, taken = [], canDelete }: Props) {
   const router = useRouter();
   const [event, setEvent] = useState(message?.event ?? '');
   const [email, setEmail] = useState(message?.email ?? EMPTY);
   const [push, setPush] = useState(message?.push ?? EMPTY);
   const [emailOn, setEmailOn] = useState(!message || message.email !== null);
   const [pushOn, setPushOn] = useState(Boolean(message?.push));
+  const [anytime, setAnytime] = useState(message?.anytime ?? false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -42,10 +45,11 @@ export function MessageEditor({ app, sender, message, taken = [], canDelete }: P
   const variables = findVariables(
     ...Object.values(contents).flatMap((c) => (c ? [c.title, c.body] : [])),
   );
+  const draft = { anytime, ...contents };
   const dirty =
     !message ||
-    JSON.stringify(contents) !==
-      JSON.stringify({ email: message.email, push: message.push });
+    JSON.stringify(draft) !==
+      JSON.stringify({ anytime: message.anytime, email: message.email, push: message.push });
 
   function save() {
     if (!message && taken.includes(event)) {
@@ -53,7 +57,7 @@ export function MessageEditor({ app, sender, message, taken = [], canDelete }: P
       return;
     }
     startTransition(async () => {
-      const result = await saveMessage(app, event, contents);
+      const result = await saveMessage(app, event, draft);
       setError(result.ok ? undefined : result.error);
       setSaved(result.ok);
       if (result.ok && !message) {
@@ -153,6 +157,15 @@ export function MessageEditor({ app, sender, message, taken = [], canDelete }: P
                 </>
               )}
             </fieldset>
+            {hours && (
+              <Check
+                id="anytime"
+                label="Envoyer à toute heure"
+                hint={`À cocher pour un message urgent, comme un code de connexion. Sinon, il part entre ${hours.from} et ${hours.to}.`}
+                checked={anytime}
+                onChange={(e) => setAnytime(e.target.checked)}
+              />
+            )}
             <FormError>{error}</FormError>
             <div className="submit">
               <button type="submit" disabled={pending || !dirty}>

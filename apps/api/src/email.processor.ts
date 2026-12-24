@@ -25,7 +25,7 @@ export class EmailProcessor extends WorkerHost {
   }
 
   async process(job: Job<EmailJob>) {
-    const n = await this.service.loadPending(job.data.id);
+    const n = await this.service.loadPending(job);
     if (!n) return;
 
     if (process.env.DRY_RUN === 'true') {

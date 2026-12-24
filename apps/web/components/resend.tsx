@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { type ResendFilter, resend } from '@/lib/app-actions';
+import { type ResendFilter, resend, sendNow } from '@/lib/app-actions';
 import { plural } from '@/lib/format';
 
 /** Dit ce qui est reparti, ou pourquoi rien ne l'est. */
@@ -29,6 +29,25 @@ export function ResendOne({ app, id }: { app: string; id: string }) {
         Renvoyer
       </button>
       <span aria-live="polite">{!pending && text}</span>
+    </span>
+  );
+}
+
+/** Sur la ligne d'un message prévu plus tard. */
+export function SendNow({ app, id }: { app: string; id: string }) {
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  return (
+    <span className="resend">
+      <button
+        type="button"
+        className="quiet"
+        disabled={pending}
+        onClick={() => startTransition(async () => setError((await sendNow(app, id)).error))}
+      >
+        Envoyer maintenant
+      </button>
+      <span aria-live="polite">{error}</span>
     </span>
   );
 }

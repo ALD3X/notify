@@ -3,6 +3,7 @@ import {
   formatCount,
   formatDecimal,
   formatDuration,
+  formatMoment,
   formatShare,
   plural,
 } from '@/lib/format';
@@ -65,7 +66,7 @@ function Tile({ label, value, delta, children }: TileProps) {
   );
 }
 
-export function Kpis({ totals, previous, queue, tracking }: Stats) {
+export function Kpis({ totals, previous, queue, tracking, timezone }: Stats) {
   const sent = sentOf(totals);
   const failed = totals?.failed ?? 0;
   const pushes = (totals?.push ?? 0) + (totals?.skipped ?? 0);
@@ -148,6 +149,8 @@ export function Kpis({ totals, previous, queue, tracking }: Stats) {
           ? 'Tout est parti'
           : `Le plus ancien attend depuis ${formatDuration(waitingFor)}`}
         {queue.retrying > 0 && `, ${formatCount(queue.retrying)} en nouvel essai`}
+        {queue.next &&
+          `. ${plural(queue.planned, 'message prévu', 'messages prévus')}, à partir du ${formatMoment(queue.next, timezone)}`}
       </Tile>
     </dl>
   );

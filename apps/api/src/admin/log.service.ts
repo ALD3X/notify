@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { timezone } from '../config.js';
+import { PLANNED } from '../schedule.js';
 import { STATS_DB } from '../stats-db.js';
 import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
@@ -61,6 +62,7 @@ export class LogService {
       `SELECT n.id, n.app_id AS app, n.event, n.channel, n.user_id AS "userId", n.recipient,
          n.status, n.error, n.attempts, n.reject_reason AS "rejectReason",
          n.created_at AS "createdAt", n.queued_at AS "queuedAt", n.sent_at AS "sentAt",
+         n.send_at AS "sendAt", n.due_at AS "dueAt", ${PLANNED} AS planned,
          n.delivered_at AS "deliveredAt", n.opened_at AS "openedAt",
          n.clicked_at AS "clickedAt", n.complained_at AS "complainedAt",
          n.rejected_at AS "rejectedAt", ${RESENDABLE} AS resendable

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { FormError } from '@/components/form';
+import { FormError, keepValues } from '@/components/form';
 import { saveRoles } from '@/lib/account-actions';
 import type { Role } from '@/lib/types';
 import { RolePicker } from '../role-picker';
@@ -29,7 +29,7 @@ export function RolesForm({ email, roles, current }: Props) {
   }
 
   return (
-    <form action={save} className="form wide">
+    <form action={save} onReset={keepValues} className="form wide">
       <RolePicker roles={roles} value={chosen} onChange={setChosen} />
       <FormError>{error}</FormError>
       <div className="submit">

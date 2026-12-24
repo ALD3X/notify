@@ -29,11 +29,15 @@ const KEY_REFUSED: [RegExp, string][] = [
   [/Permission .* denied/, "ce compte de service n'a pas le droit d'envoyer des push"],
 ];
 
-const KEY_PROBLEMS: Record<string, string> = {
-  'messaging/third-party-auth-error':
-    'clé APNs (iPhone) ou clé Web Push (navigateur) absente ou révoquée dans Firebase',
-  'messaging/mismatched-credential':
-    "le compte de service n'est pas celui du projet Firebase de cette app",
+const KEY_PROBLEMS: Record<string, { reason: string; setting: 'project' | 'apns' }> = {
+  'messaging/third-party-auth-error': {
+    reason: 'clé APNs (iPhone) ou clé Web Push (navigateur) absente ou révoquée dans Firebase',
+    setting: 'apns',
+  },
+  'messaging/mismatched-credential': {
+    reason: "le compte de service n'est pas celui du projet Firebase de cette app",
+    setting: 'project',
+  },
 };
 
 export interface FcmError {
@@ -43,16 +47,32 @@ export interface FcmError {
 }
 
 /** Que faire après une erreur Firebase, et quoi afficher dans le dashboard. */
-export function diagnose(error?: FcmError) {
+export interface Diagnosis {
+  gone: boolean;
+  retry: boolean;
+  reason: string;
+  /**
+   * Un réglage est en cause, les prochains push échoueront aussi : ceux de tout le projet,
+   * ou seulement ceux qui passent par Apple ou par le navigateur.
+   */
+  setting?: 'project' | 'apns';
+}
+
+export function diagnose(error?: FcmError): Diagnosis {
   const code = error?.code ?? 'messaging/unknown-error';
   const message = error?.message ?? '';
   if (GONE.has(code)) return { gone: true, retry: false, reason: code };
 
   const refused = KEY_REFUSED.find(([pattern]) => pattern.test(message));
-  if (refused) return { gone: false, retry: false, reason: refused[1] };
+  if (refused) return { gone: false, retry: false, reason: refused[1], setting: 'project' };
 
-  const reason = `${KEY_PROBLEMS[code] ?? message.slice(0, 300)} (${code})`;
-  return { gone: false, retry: RETRYABLE.has(code) || /^E[A-Z]/.test(code), reason };
+  const problem = KEY_PROBLEMS[code];
+  return {
+    gone: false,
+    retry: RETRYABLE.has(code) || /^E[A-Z]/.test(code),
+    reason: `${problem?.reason ?? message.slice(0, 300)} (${code})`,
+    ...(problem && { setting: problem.setting }),
+  };
 }
 
 export const NO_ANSWER = 'Google ne répond pas. Réessayez dans un instant.';

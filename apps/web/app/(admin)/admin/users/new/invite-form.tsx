@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { Field, FormError } from '@/components/form';
+import { Field, FormError, keepValues } from '@/components/form';
 import { Link } from '@/components/link';
 import { invite } from '@/lib/account-actions';
 import type { Role } from '@/lib/types';
@@ -26,13 +26,12 @@ export function InviteForm({ roles, timezone }: { roles: Role[]; timezone: strin
   }
 
   return (
-    <form action={action} className="form wide">
+    <form action={action} onReset={keepValues} className="form wide">
       <Field
         id="email"
         label="Email"
         type="email"
         placeholder="prenom.nom@dvgroup.fr"
-        defaultValue={state.email}
         autoComplete="off"
         required
         autoFocus

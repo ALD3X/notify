@@ -2,7 +2,15 @@
 // Seuls SendGrid et Firebase sont simulés. La base est créée puis supprimée.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import {
+  createDecipheriv,
+  createECDH,
+  generateKeyPairSync,
+  hkdfSync,
+  randomBytes,
+  randomUUID,
+  sign,
+} from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -44,6 +52,26 @@ const sendgrid = createServer(async (req, res) => {
   res.writeHead(202).end();
 });
 const mailsTo = (to) => mails.filter((m) => m.to === to);
+
+/** Faux Teams, faux Slack et autres outils. L'adresse décide de la réponse. */
+const outside = []; // appels reçus : { path, body }
+const world = createServer(async (req, res) => {
+  const body = await text(req);
+  outside.push({ path: req.url, body: body && JSON.parse(body) });
+  res.writeHead(req.url.startsWith('/panne') ? 500 : 202).end('réponse du salon');
+});
+const worldUrl = (path) => `http://127.0.0.1:${world.address().port}${path}`;
+const callsTo = (path) => outside.filter((call) => call.path === path).map((call) => call.body);
+
+/** Attend qu'une condition soit vraie : les alertes partent un instant après leur cause. */
+async function eventually(check, what = 'la condition attendue') {
+  for (let i = 0; i < 80; i++) {
+    const result = await check();
+    if (result) return result;
+    await sleep(100);
+  }
+  throw new Error(`Toujours pas : ${what}`);
+}
 
 /** Lance une commande de la CLI et renvoie la dernière ligne affichée. */
 const cli = (...args) =>
@@ -172,6 +200,7 @@ before(async () => {
   const redisUrl = new URL(process.env.REDIS_URL);
   redisUrl.pathname = '/15';
   await new Promise((resolve) => sendgrid.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => world.listen(0, '127.0.0.1', resolve));
   Object.assign(process.env, {
     DATABASE_URL: dbUrl.href,
     REDIS_URL: redisUrl.href,
@@ -248,18 +277,28 @@ before(async () => {
     return { access_token: `jeton-${this.projectId}`, expires_in: 3600 };
   };
   const realFetch = globalThis.fetch;
-  globalThis.fetch = (url, init) =>
-    String(url).startsWith('https://firebase.googleapis.com/')
-      ? management(url, init)
-      : realFetch(url, init);
+  globalThis.fetch = (url, init) => {
+    if (String(url).startsWith('https://firebase.googleapis.com/')) return management(url, init);
+    if (String(url).startsWith('https://fcm.googleapis.com/')) return pushService(url, init);
+    return realFetch(url, init);
+  };
 
   const { createApp } = await import('../dist/create-app.js');
   const { MaintenanceService } = await import('../dist/maintenance.service.js');
   const { NotifyService } = await import('../dist/notify.service.js');
+  const { AlertDispatcher } = await import('../dist/alerts/dispatcher.service.js');
+  const { AlertWatcher } = await import('../dist/alerts/watcher.service.js');
   app = await createApp();
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
-  services = { maintenance: app.get(MaintenanceService), notify: app.get(NotifyService) };
+  services = {
+    maintenance: app.get(MaintenanceService),
+    notify: app.get(NotifyService),
+    dispatcher: app.get(AlertDispatcher),
+    watcher: app.get(AlertWatcher),
+  };
+  services.dispatcher.gap = 0; // sinon, une minute entre deux messages à la même personne
+  services.watcher.onModuleDestroy(); // les tests choisissent quand il passe
   db = new pg.Pool({ connectionString: dbUrl.href });
 
   await signIn();
@@ -281,6 +320,7 @@ before(async () => {
 after(async () => {
   await app?.close();
   sendgrid.close();
+  world.close();
   await db?.end();
   // Les connexions mettent un instant à se fermer. Les couper de force ferait échouer
   // les tests une fois terminés.
@@ -495,7 +535,7 @@ test('le dashboard demande une session valide', async () => {
   assert.equal(status, 200);
 
   const session = body.token;
-  assert.deepEqual((await request('GET', '/admin/session', { session })).body, {
+  assert.partialDeepStrictEqual((await request('GET', '/admin/session', { session })).body, {
     email,
     admin: true, // un accès créé en ligne de commande peut tout faire
     createApps: true,
@@ -1248,6 +1288,13 @@ test("aucune route de l'administration n'est ouverte à une personne sans rôle"
     'GET /admin/stats',
     'GET /admin/notifications',
     'GET /admin/apps',
+    'GET /admin/alerts',
+    'GET /admin/alerts/:alertId',
+    'POST /admin/alerts/:alertId/acknowledge',
+    'POST /admin/alerts/:alertId/resolve',
+    'GET /admin/account/devices',
+    'POST /admin/account/devices',
+    'DELETE /admin/account/devices/:deviceId',
   ];
   const routes = app
     .getHttpAdapter()
@@ -1275,11 +1322,10 @@ test("aucune route de l'administration n'est ouverte à une personne sans rôle"
 
 test('un rôle limite ce que la personne voit et fait, app par app', async () => {
   const reader = await joinAs('lecture@exemple.fr', await role('Lecture app1', [on('app1', 'read')]));
-  assert.deepEqual((await reader('GET', '/session')).body, {
+  assert.partialDeepStrictEqual((await reader('GET', '/session')).body, {
     email: 'lecture@exemple.fr',
     admin: false,
     createApps: false,
-    timezone: 'Europe/Paris',
   });
   const none = { write: false, delete: false };
   assert.deepEqual((await reader('GET', '/apps')).body, [{ id: 'app1', rights: none }]);
@@ -1542,6 +1588,586 @@ test("l'historique dit qui a fait quoi, même après la suppression", async () =
   assert.deepEqual(mine.map((h) => h.action), ['account.password']);
   const roles = (await admin('GET', '/history')).body.rows.filter((h) => h.action.startsWith('role'));
   assert.ok(roles.some((h) => h.detail === 'app1 : lire'));
+});
+
+// --- Alertes ----------------------------------------------------------------------------
+
+/** Un navigateur abonné aux push : ses clés, et de quoi lire ce qu'il reçoit. */
+const browsers = new Map();
+function browser(path) {
+  const ecdh = createECDH('prime256v1');
+  const p256dh = ecdh.generateKeys();
+  const auth = randomBytes(16);
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${path}`;
+  browsers.set(endpoint, { ecdh, p256dh, auth, received: [] });
+  return {
+    subscription: { endpoint, p256dh: p256dh.toString('base64url'), auth: auth.toString('base64url') },
+    received: browsers.get(endpoint).received,
+  };
+}
+
+/** Le service de push du navigateur. Déchiffre comme lui, d'après la RFC 8291. */
+async function pushService(url, { headers, body }) {
+  const path = String(url).split('/').at(-1);
+  if (path.startsWith('parti')) return new Response('', { status: 410 });
+  if (path.startsWith('panne')) return new Response('indisponible', { status: 503 });
+  assert.match(headers.Authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/);
+  const { ecdh, p256dh, auth, received } = browsers.get(String(url));
+  const bytes = Buffer.from(body);
+  const salt = bytes.subarray(0, 16);
+  const sender = bytes.subarray(21, 21 + bytes[20]);
+  const sealed = bytes.subarray(21 + bytes[20]);
+  const derive = (key, salt, info, length) =>
+    Buffer.from(hkdfSync('sha256', key, salt, Buffer.concat(info), length));
+  const secret = derive(ecdh.computeSecret(sender), auth, [Buffer.from('WebPush: info\0'), p256dh, sender], 32);
+  const key = derive(secret, salt, [Buffer.from('Content-Encoding: aes128gcm\0')], 16);
+  const nonce = derive(secret, salt, [Buffer.from('Content-Encoding: nonce\0')], 12);
+  const decipher = createDecipheriv('aes-128-gcm', key, nonce).setAuthTag(sealed.subarray(-16));
+  const clear = Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]);
+  received.push(JSON.parse(clear.subarray(0, clear.lastIndexOf(2)).toString()));
+  return new Response('', { status: 201 });
+}
+
+const report = (appId, body) => request('POST', '/alerts', { key: keys[appId], body });
+const openAlerts = async (call = admin) => (await call('GET', '/alerts')).body.rows;
+const clearAlerts = () => db.query('DELETE FROM alerts');
+const alertMails = (to) =>
+  mailsTo(to).filter((m) => m.categories[0] === 'alertes').map((m) => m.subject);
+/** Laisse passer deux tours complets, pour vérifier que rien ne part. */
+const settle = async () => {
+  for (let i = 0; i < 2; i++) {
+    await sleep(100);
+    await services.dispatcher.run();
+  }
+};
+const rule = (more) => ({
+  name: 'Règle',
+  active: true,
+  level: 'warn',
+  everywhere: true,
+  service: false,
+  apps: [],
+  afterMinutes: 0,
+  repeatMinutes: null,
+  roles: [],
+  users: [],
+  byEmail: false,
+  byPush: false,
+  channels: [],
+  ...more,
+});
+async function addRule(more) {
+  const { status, body } = await admin('POST', '/alerting/rules', rule(more));
+  assert.equal(status, 201, JSON.stringify(body));
+  return body.id;
+}
+const removeRules = async () => {
+  for (const { id } of (await admin('GET', '/alerting')).body.rules) {
+    assert.equal((await admin('DELETE', `/alerting/rules/${id}`)).status, 204);
+  }
+};
+
+test("une app signale un problème, et ses répétitions n'en font qu'une alerte", async () => {
+  await clearAlerts();
+  const problem = { level: 'warn', key: 'paiement', title: 'Paiement lent', detail: '4 s' };
+  assert.equal((await report('app1', problem)).status, 202);
+  await report('app1', { ...problem, level: 'error', title: 'Paiement en panne' });
+  await report('app1', { ...problem, title: 'Paiement encore lent' });
+  await report('app2', problem); // la même clé, mais une autre app
+
+  const alerts = await openAlerts();
+  assert.deepEqual(
+    alerts.map(({ app, level, title, count }) => [app, level, title, count]),
+    [
+      ['app1', 'error', 'Paiement encore lent', 3], // le plus haut niveau atteint
+      ['app2', 'warn', 'Paiement lent', 1],
+    ],
+  );
+  const settle = (appId, key) => request('POST', '/alerts/resolve', { key: keys[appId], body: { key } });
+  assert.equal((await settle('app2', 'paiement')).status, 204);
+  assert.equal((await settle('app2', 'inconnue')).status, 204);
+  assert.deepEqual((await openAlerts()).map((a) => a.app), ['app1']);
+  await report('app2', problem);
+  const ids = (await admin('GET', '/alerts?state=resolved')).body.rows.map((a) => a.id);
+  assert.ok(!(await openAlerts()).some((a) => ids.includes(a.id)), 'un nouveau problème, une nouvelle alerte');
+
+  for (const [body, message] of [
+    [{ title: 'x' }, 'level vaut log, warn, error, critical'],
+    [{ level: 'error', title: ' ' }, 'title est vide'],
+    [{ level: 'fatal', title: 'x' }, 'level vaut log, warn, error, critical'],
+  ]) {
+    const refused = await report('app1', body);
+    assert.deepEqual([refused.status, refused.body.message], [400, [message]]);
+  }
+  assert.equal((await request('POST', '/alerts', { key: 'faux', body: problem })).status, 401);
+});
+
+test("une app qui signale tout et n'importe quoi ne noie pas les autres alertes", async () => {
+  await clearAlerts();
+  for (let i = 0; i < 105; i++) await report('app1', { level: 'warn', title: `Commande ${i} ratée` });
+  await report('app1', { level: 'error', title: 'Commande 3 ratée' }); // déjà ouverte
+  const alerts = await openAlerts();
+  assert.equal(alerts.length, 101);
+  const rest = alerts.find((a) => a.key === 'trop-d-alertes');
+  assert.equal(rest.count, 5);
+  assert.match(rest.detail, /La dernière : Commande 104 ratée/);
+  assert.equal(alerts[0].title, 'Commande 3 ratée');
+});
+
+test("chacun voit les alertes des apps qu'il peut lire, et les traite s'il peut les modifier", async () => {
+  await clearAlerts();
+  await report('app1', { level: 'error', title: 'Dans app1' });
+  await report('app2', { level: 'log', title: 'Dans app2' });
+  await db.query(`INSERT INTO alerts (key, reported, level, title, detail)
+    VALUES ('redis', false, 'critical', 'Redis ne répond pas', '')`);
+
+  const reader = await joinAs('veilleur@exemple.fr', await role('Veille app1', [on('app1', 'read')]));
+  const writer = await joinAs('agent@exemple.fr', await role('Agent app1', [on('app1', 'write')]));
+  const everywhere = await joinAs('tout@exemple.fr', await role('Tout voir', [on(null, 'read')]));
+  const titles = async (call) => (await openAlerts(call)).map((a) => a.title);
+  assert.deepEqual(await titles(reader), ['Dans app1']);
+  assert.deepEqual(await titles(everywhere), ['Redis ne répond pas', 'Dans app1', 'Dans app2']);
+  const waiting = async (call) => (await call('GET', '/session')).body.waitingAlerts;
+  assert.equal(await waiting(everywhere), 2); // une simple info n'attend personne
+  assert.equal(await waiting(reader), 1);
+
+  const [redis, mine, other] = await openAlerts();
+  assert.deepEqual((await openAlerts(reader)).map((a) => a.canChange), [false]);
+  assert.deepEqual((await openAlerts(writer)).map((a) => a.canChange), [true]);
+  const act = (call, alert, action) => call('POST', `/alerts/${alert.id}/${action}`);
+  assert.deepEqual(
+    await statuses(
+      reader('GET', `/alerts/${mine.id}`),
+      reader('GET', `/alerts/${other.id}`),
+      writer('GET', `/alerts/${redis.id}`),
+      act(reader, mine, 'acknowledge'),
+      act(everywhere, redis, 'resolve'),
+      act(writer, other, 'resolve'),
+      act(writer, mine, 'acknowledge'),
+    ),
+    [200, 404, 404, 403, 403, 404, 204],
+  );
+  assert.equal((await openAlerts(reader))[0].acknowledgedBy, 'agent@exemple.fr');
+  assert.equal(await waiting(reader), 0);
+
+  // Plus grave que ce qui avait été pris en charge : quelqu'un doit la reprendre.
+  await report('app1', { level: 'critical', title: 'Dans app1' });
+  assert.equal((await openAlerts(reader))[0].acknowledgedBy, null);
+  assert.equal((await act(writer, mine, 'resolve')).status, 204);
+  assert.deepEqual(await titles(reader), []);
+  const [done] = (await reader('GET', '/alerts?state=resolved&app=app1')).body.rows;
+  assert.deepEqual([done.title, done.resolvedBy], ['Dans app1', 'agent@exemple.fr']);
+});
+
+test('une alerte prévient les bonnes personnes, une seule fois, puis dit quand c’est fini', async () => {
+  await clearAlerts();
+  const { body: before } = await admin('GET', '/alerting');
+  assert.deepEqual(
+    before.rules.map(({ name, level, everywhere, byEmail }) => ({ name, level, everywhere, byEmail })),
+    [{ name: 'Erreurs, pour les administrateurs', level: 'error', everywhere: true, byEmail: true }],
+  );
+
+  // Sans expéditeur, aucun email d'alerte ne part.
+  await report('app1', { level: 'error', title: 'Trop tôt' });
+  await settle();
+  assert.deepEqual(alertMails('moi@exemple.fr'), []);
+  await clearAlerts();
+  const settings = { senderName: 'Alertes', senderEmail: 'alertes@exemple.fr', dashboardUrl: 'https://notif.exemple.fr/' };
+  assert.equal((await admin('PUT', '/alerting/settings', settings)).status, 204);
+
+  const support = await role('Support', [on('app1', 'read')]);
+  await joinAs('support@exemple.fr', support);
+  await joinAs('ailleurs@exemple.fr', await role('Ailleurs', [on('app2', 'read')]));
+  await addRule({
+    name: 'Support app1',
+    everywhere: false,
+    apps: ['app1', 'app2'],
+    roles: [support],
+    users: ['support@exemple.fr', 'ailleurs@exemple.fr'], // déjà visée par son rôle
+    byEmail: true,
+  });
+
+  await report('app1', { level: 'warn', key: 'stock', title: 'Stock bas', detail: '3 <restants>' });
+  const [mail] = await eventually(() => {
+    const found = mailsTo('support@exemple.fr');
+    return found.length && found;
+  }, "l'email du support");
+  assert.equal(mail.subject, '[Avertissement] app1 : Stock bas');
+  assert.deepEqual(mail.from, { email: 'alertes@exemple.fr', name: 'Alertes' });
+  assert.deepEqual(mail.content.map((c) => c.type), ['text/plain', 'text/html']);
+  assert.match(mail.content[1].value, /3 &lt;restants&gt;/);
+  const [alert] = await openAlerts();
+  assert.match(mail.content[1].value, new RegExp(`https://notif.exemple.fr/alerts/${alert.id}`));
+
+  await report('app1', { level: 'warn', key: 'stock', title: 'Stock bas' });
+  await settle();
+  assert.equal(alertMails('support@exemple.fr').length, 1, 'une répétition ne dérange pas');
+  // Elle n'a pas le droit de lire app1 : la règle ne le lui montre pas.
+  assert.deepEqual(alertMails('ailleurs@exemple.fr'), []);
+  assert.deepEqual(alertMails('moi@exemple.fr'), [], 'un avertissement est sous le seuil des administrateurs');
+
+  await report('app1', { level: 'critical', key: 'stock', title: 'Stock vide' });
+  await eventually(() => alertMails('moi@exemple.fr').length, "l'email des administrateurs");
+  await eventually(() => alertMails('support@exemple.fr').length === 2, "l'aggravation");
+  assert.deepEqual(alertMails('moi@exemple.fr'), ['[Critique] app1 : Stock vide']);
+  assert.equal(alertMails('support@exemple.fr')[1], '[Aggravée, critique] app1 : Stock vide');
+
+  await admin('POST', `/alerts/${alert.id}/resolve`);
+  await eventually(() => alertMails('support@exemple.fr').length === 3, 'la fin');
+  assert.equal(alertMails('support@exemple.fr')[2], '[Résolue] app1 : Stock vide');
+  await settle();
+  assert.equal(alertMails('moi@exemple.fr').length, 1, 'qui ferme une alerte le sait déjà');
+
+  const { body: details } = await admin('GET', `/alerts/${alert.id}`);
+  const known = ['moi@exemple.fr', 'support@exemple.fr', 'ailleurs@exemple.fr'];
+  assert.deepEqual(
+    details.deliveries
+      .filter((d) => known.includes(d.target))
+      .map((d) => [d.kind, d.via, d.target, Boolean(d.sentAt)])
+      .sort(),
+    [
+      ['opened', 'email', 'moi@exemple.fr', true],
+      ['opened', 'email', 'support@exemple.fr', true],
+      ['raised', 'email', 'support@exemple.fr', true],
+      ['resolved', 'email', 'support@exemple.fr', true],
+    ],
+  );
+});
+
+test("une règle peut attendre, puis relancer tant que personne ne s'en occupe", async () => {
+  await clearAlerts();
+  await removeRules();
+  await addRule({ name: 'Astreinte', afterMinutes: 15, repeatMinutes: 30, users: ['moi@exemple.fr'], byEmail: true });
+  const start = alertMails('moi@exemple.fr').length;
+  const sent = () => alertMails('moi@exemple.fr').slice(start);
+
+  await report('app1', { level: 'error', title: 'Import en panne' });
+  await settle();
+  assert.deepEqual(sent(), []);
+  await db.query("UPDATE alerts SET opened_at = now() - interval '16 minutes'");
+  await settle();
+  assert.deepEqual(sent(), ['[Erreur] app1 : Import en panne']);
+
+  const later = (minutes) =>
+    db.query('UPDATE alert_notices SET sent_at = sent_at - make_interval(mins => $1)', [minutes]);
+  await later(29);
+  await settle();
+  assert.equal(sent().length, 1);
+  await later(1);
+  await settle();
+  await later(30);
+  await settle();
+  assert.deepEqual(sent().slice(1), Array(2).fill('[Toujours en cours, erreur] app1 : Import en panne'));
+
+  const [alert] = await openAlerts();
+  await admin('POST', `/alerts/${alert.id}/acknowledge`);
+  await later(60);
+  await settle();
+  assert.equal(sent().length, 3, "quelqu'un s'en occupe : plus de relance");
+
+  // Prise en charge avant la fin du délai : la règle n'a plus à prévenir.
+  await clearAlerts();
+  await report('app1', { level: 'error', title: 'Vite réglé' });
+  await admin('POST', `/alerts/${(await openAlerts())[0].id}/acknowledge`);
+  await db.query("UPDATE alerts SET opened_at = now() - interval '1 hour'");
+  await settle();
+  assert.equal(sent().length, 3);
+});
+
+test('Teams, Slack et les autres outils reçoivent leur format, et leur adresse reste secrète', async () => {
+  await clearAlerts();
+  await removeRules();
+  const add = async (name, kind, path) =>
+    (await admin('POST', '/alerting/channels', { name, kind, url: worldUrl(path) })).body.id;
+  const channels = [
+    await add('Astreinte', 'teams', '/teams/secret-1'),
+    await add('Dev', 'slack', '/slack/secret-2'),
+    await add('Suivi', 'webhook', '/outil/secret-3'),
+    await add('En panne', 'slack', '/panne/secret-4'),
+  ];
+  const everything = JSON.stringify((await admin('GET', '/alerting')).body);
+  const { rows: stored } = await db.query('SELECT * FROM alert_channels');
+  assert.ok(!/secret-\d/.test(everything), "l'adresse ne ressort pas de l'API");
+  assert.ok(!stored.some((c) => c.url.includes('secret')), "l'adresse est chiffrée en base");
+  assert.equal(stored[0].host, `127.0.0.1:${world.address().port}`);
+
+  assert.equal((await admin('POST', `/alerting/channels/${channels[0]}/test`)).status, 204);
+  assert.match(JSON.stringify(callsTo('/teams/secret-1')), /Ceci est un essai/);
+  const failed = await admin('POST', `/alerting/channels/${channels[3]}/test`);
+  assert.equal(failed.status, 400);
+  assert.match(failed.body.message, /^L'essai n'est pas parti : 127\.0\.0\.1:\d+ a répondu 500 réponse du salon\.$/);
+
+  await addRule({ name: 'Partout', channels });
+  await report('app1', { level: 'error', title: 'Panne A' });
+  await report('app2', { level: 'critical', title: 'Panne B' });
+  await eventually(() => callsTo('/outil/secret-3').length, 'le webhook');
+  await eventually(() => callsTo('/teams/secret-1').length === 2 && callsTo('/slack/secret-2').length, 'les salons');
+
+  // Deux alertes au même instant ne font qu'un message.
+  assert.deepEqual(callsTo('/outil/secret-3')[0].alerts.map((a) => a.title), ['Panne B', 'Panne A']);
+  assert.equal(callsTo('/slack/secret-2').length, 1);
+  assert.match(callsTo('/slack/secret-2')[0].text, /^\*Critique, app2\*\n<https:\/\/notif\.exemple\.fr\/alerts\//);
+  const card = callsTo('/teams/secret-1')[1].attachments[0].content;
+  assert.deepEqual([card.type, card.body.length], ['AdaptiveCard', 2]);
+
+  // Le salon en panne n'empêche pas les autres. Il sera réessayé, et l'erreur se voit.
+  const [critical] = await openAlerts();
+  const { body } = await eventually(async () => {
+    const alert = await admin('GET', `/alerts/${critical.id}`);
+    return alert.body.deliveries.some((d) => d.error) && alert;
+  }, "l'erreur du salon en panne");
+  const broken = body.deliveries.find((d) => d.target === 'En panne');
+  assert.match(broken.error, /a répondu 500/);
+  assert.equal(broken.sentAt, null);
+  const before = callsTo('/panne/secret-4').length;
+  await settle();
+  assert.equal(callsTo('/panne/secret-4').length, before, 'pas avant 30 secondes');
+  await db.query('UPDATE alert_deliveries SET due_at = now() WHERE sent_at IS NULL');
+  await settle();
+  assert.equal(callsTo('/panne/secret-4').length, before + 1);
+  const listed = (await admin('GET', '/alerting')).body.channels;
+  assert.match(listed.find((c) => c.name === 'En panne').lastError, /500/);
+  assert.equal(listed.find((c) => c.name === 'Dev').lastError, null);
+
+  const wrong = await admin('POST', '/alerting/channels', { name: 'x', kind: 'teams', url: 'ftp://x' });
+  assert.deepEqual(
+    [wrong.status, wrong.body.message],
+    [400, ["Cette adresse n'est pas valide. Elle commence par https://."]],
+  );
+  for (const id of channels) await admin('DELETE', `/alerting/channels/${id}`);
+});
+
+test("les alertes arrivent par push dans le navigateur, sans passer par Firebase", async () => {
+  await clearAlerts();
+  await removeRules();
+  const { body: empty } = await admin('GET', '/account/devices');
+  assert.match(empty.publicKey, /^[\w-]{87}$/);
+  assert.deepEqual(empty.devices, []);
+  assert.equal((await admin('GET', '/account/devices')).body.publicKey, empty.publicKey);
+  const { rows } = await db.query('SELECT push_private_key FROM settings');
+  assert.ok(rows[0].push_private_key.length > 32, 'la clé privée est chiffrée');
+
+  const laptop = browser('portable');
+  const add = (name, subscription) => admin('POST', '/account/devices', { name, ...subscription });
+  const created = await add('Chrome sur Mac', laptop.subscription);
+  assert.equal(created.status, 201);
+  const { body: listed } = await admin('GET', '/account/devices');
+  assert.deepEqual(listed.devices.map(({ id, name }) => [id, name]), [[created.body.id, 'Chrome sur Mac']]);
+  assert.deepEqual(laptop.received, [
+    { title: 'Alertes activées', body: 'Les alertes arriveront ici.', tag: 'bienvenue', path: '/alerts' },
+  ]);
+
+  // L'adresse vient du navigateur : elle ne doit pas faire appeler n'importe quoi par l'API.
+  for (const endpoint of ['http://169.254.169.254/latest', 'https://interne.exemple.fr/x', 'https://evil-googleapis.com/x']) {
+    const refused = await add('x', { ...laptop.subscription, endpoint });
+    assert.deepEqual(
+      [refused.status, refused.body.message],
+      [400, 'Le service de push de ce navigateur est inconnu.'],
+    );
+  }
+  const down = await add('x', browser('panne').subscription);
+  assert.equal(down.body.message, "Le push d'essai n'est pas parti : fcm.googleapis.com a répondu 503 indisponible.");
+
+  await addRule({ name: 'Push', users: ['moi@exemple.fr'], byPush: true });
+  await report('app1', { level: 'critical', title: 'Panne du site', detail: 'Erreur 500' });
+  await eventually(() => laptop.received.length === 2, 'le push');
+  const [alert] = await openAlerts();
+  assert.deepEqual(laptop.received[1], {
+    title: 'Critique, app1',
+    body: 'Panne du site\nErreur 500',
+    tag: alert.id,
+    path: `/alerts/${alert.id}`,
+  });
+
+  // Un navigateur désabonné est oublié, sans empêcher les autres de recevoir.
+  const { rows: added } = await db.query(
+    `INSERT INTO alert_devices (email, name, endpoint, p256dh, auth)
+     SELECT email, 'Ancien', 'https://fcm.googleapis.com/fcm/send/parti', p256dh, auth FROM alert_devices
+     RETURNING id`,
+  );
+  await report('app2', { level: 'critical', title: 'Autre panne' });
+  await eventually(() => laptop.received.length === 3, 'le push suivant');
+  const devices = async () => (await admin('GET', '/account/devices')).body.devices;
+  await eventually(async () => (await devices()).every((d) => d.id !== added[0].id), "l'oubli");
+
+  const [mine] = await devices();
+  const someone = await joinAs('curieuse@exemple.fr', await role('Curieuse', [on('app1', 'read')]));
+  await someone('DELETE', `/account/devices/${mine.id}`);
+  assert.equal((await devices()).length, 1, "on ne retire que ses propres navigateurs");
+  await admin('DELETE', `/account/devices/${mine.id}`);
+  assert.deepEqual(await devices(), []);
+});
+
+test('une règle qui ne préviendrait personne est refusée, avec une explication', async () => {
+  const refuse = async (more, message) => {
+    const { status, body } = await admin('POST', '/alerting/rules', rule(more));
+    assert.deepEqual([status, [body.message].flat()], [400, [message]]);
+  };
+  const me = { users: ['moi@exemple.fr'], byEmail: true };
+  await refuse({ ...me, name: ' ' }, 'Donnez un nom à la règle.');
+  await refuse({ ...me, everywhere: false }, 'Choisissez les apps que cette règle surveille.');
+  await refuse({}, 'Choisissez qui prévenir : des personnes, ou un salon.');
+  await refuse({ ...me, byEmail: false }, 'Choisissez comment prévenir ces personnes : email ou push.');
+  assert.equal((await admin('POST', '/alerting/rules', rule({ ...me, afterMinutes: 7 }))).status, 400);
+
+  await removeRules();
+  const id = await addRule({ ...me, name: 'Première version' });
+  // Une personne partie ou une app supprimée entre-temps est simplement ignorée.
+  const next = { ...me, name: 'Seconde version', everywhere: false, service: true, apps: ['app2', 'disparue'] };
+  assert.equal((await admin('PUT', `/alerting/rules/${id}`, rule({ ...next, repeatMinutes: 60 }))).status, 204);
+  const [saved] = (await admin('GET', '/alerting')).body.rules;
+  assert.deepEqual(saved, { id, ...rule({ ...next, apps: ['app2'], repeatMinutes: 60 }) });
+  assert.equal((await admin('PUT', `/alerting/rules/${randomUUID()}`, rule(me))).status, 404);
+  assert.equal((await admin('DELETE', `/alerting/rules/${randomUUID()}`)).status, 404);
+
+  // L'essai par email ne va qu'à la personne qui le demande.
+  const start = alertMails('moi@exemple.fr').length;
+  assert.equal((await admin('POST', '/alerting/settings/test')).status, 204);
+  assert.deepEqual(alertMails('moi@exemple.fr').slice(start), ['[Info] Service de notifications : Ceci est un essai']);
+});
+
+/** Des envois passés, écrits directement en base. */
+const past = (appId, status, count, { channel = 'email', minutes = 1, ...more } = {}) =>
+  db.query(
+    `INSERT INTO notifications (app_id, user_id, event, channel, idempotency_key, title, body, status,
+       error, created_at, sent_at, delivered_at, rejected_at, complained_at)
+     SELECT $1, 'u', 'e', $2, gen_random_uuid(), '', '', $3, $4, at,
+       CASE WHEN $3 = 'sent' THEN at END, CASE WHEN $6 = 'delivered' THEN at END,
+       CASE WHEN $6 = 'rejected' THEN at END, CASE WHEN $7 THEN at END
+     FROM (SELECT now() - make_interval(secs => $5 * 60 + n) AS at FROM generate_series(1, $8) n) t`,
+    [appId, channel, status, more.error ?? null, minutes, more.fate ?? null, more.complained ?? false, count],
+  );
+const problems = async () =>
+  (await openAlerts()).map(({ app, key, level }) => [app, key, level]);
+
+test('le service repère lui-même les pannes, puis constate leur fin', async () => {
+  await clearAlerts();
+  await removeRules();
+  await db.query("UPDATE notifications SET created_at = created_at - interval '2 days', sent_at = sent_at - interval '2 days'");
+  const { check } = services.watcher;
+  const watch = check.bind(services.watcher);
+  await watch();
+  assert.deepEqual(await problems(), []);
+
+  // Quatre échecs de suite peuvent venir de quatre mauvaises adresses, cinq non.
+  await past('app1', 'failed', 4, { error: 'SendGrid 400 : x' });
+  await watch();
+  assert.deepEqual(await problems(), []);
+  await past('app1', 'failed', 1, { error: 'SendGrid 400 : x' });
+  await past('app2', 'sent', 40, { channel: 'push' });
+  await past('app2', 'failed', 6, { channel: 'push', minutes: 5, error: 'détail (messaging/invalid-argument)' });
+  await watch();
+  assert.deepEqual(await problems(), [
+    ['app1', 'failures:email', 'critical'],
+    ['app2', 'failures:push', 'error'],
+  ]);
+  const [dead, rate] = await openAlerts();
+  assert.equal(dead.title, 'Plus aucun email ne part');
+  assert.equal(dead.detail, 'Les 5 derniers ont échoué. Cause : SendGrid 400 : x');
+  assert.match(rate.detail, /^6 échecs sur 46 envois en 15 minutes\. Cause la plus fréquente : détail/);
+  await watch();
+  assert.equal((await openAlerts())[0].count, 1, 'revoir le même problème ne le compte pas deux fois');
+
+  // Dix minutes sans le revoir, et l'alerte se ferme. Pas avant, pour ne pas clignoter.
+  await db.query("UPDATE notifications SET created_at = created_at - interval '20 minutes' WHERE app_id = 'app1'");
+  await past('app1', 'sent', 1, { minutes: 0 });
+  await db.query("UPDATE alerts SET last_at = now() - interval '9 minutes' WHERE app_id = 'app1'");
+  await watch();
+  assert.equal((await problems()).length, 2);
+  await db.query("UPDATE alerts SET last_at = now() - interval '11 minutes' WHERE app_id = 'app1'");
+  await watch();
+  assert.deepEqual(await problems(), [['app2', 'failures:push', 'error']]);
+  const [closed] = (await admin('GET', '/alerts?state=resolved')).body.rows;
+  assert.deepEqual([closed.key, closed.resolvedBy], ['failures:email', null]);
+});
+
+test('un réglage refusé alerte dès le premier message, et se ferme quand un autre part', async () => {
+  await clearAlerts();
+  await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
+  await send('app1', { userId: 'refus1', email: 'refuse-alerte@exemple.fr' });
+  await settled('refus1');
+  await eventually(async () => (await problems()).length, "l'alerte");
+  assert.deepEqual(await problems(), [['app1', 'refused:email', 'error']]);
+  const [alert] = await openAlerts();
+  assert.match(alert.detail, /Unverified sender \(from\)\. Vérifiez l'adresse de l'expéditeur/);
+
+  await services.watcher.check();
+  assert.equal((await problems()).length, 1, 'rien ne prouve encore que ce soit réglé');
+  // L'échec en série a la même cause : une seule alerte suffit.
+  await past('app1', 'failed', 5, { error: 'SendGrid 403 : Unverified sender (from)' });
+  await services.watcher.check();
+  assert.deepEqual(await problems(), [['app1', 'refused:email', 'error']]);
+
+  await send('app1', { userId: 'repart1', email: 'repart@exemple.fr' });
+  await settled('repart1');
+  await services.watcher.check();
+  assert.ok(!(await problems()).some(([, key]) => key === 'refused:email'));
+});
+
+test('la file arrêtée, les rejets et les plaintes se voient aussi', async () => {
+  await clearAlerts();
+  await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
+  await past('app1', 'queued', 3, { minutes: 6 });
+  await services.watcher.check();
+  assert.deepEqual(await problems(), [[null, 'waiting', 'critical']]);
+  assert.match((await openAlerts())[0].detail, /^3 messages attendent, le plus ancien depuis 6 minutes\. Rien n'est parti/);
+
+  // Des messages partent encore : c'est un retard, pas un arrêt.
+  await clearAlerts();
+  await past('app2', 'sent', 1);
+  await services.watcher.check();
+  assert.deepEqual(await problems(), []);
+  await past('app1', 'queued', 1, { minutes: 20 });
+  await services.watcher.check();
+  assert.deepEqual(await problems(), [[null, 'waiting', 'warn']]);
+
+  await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
+  await clearAlerts();
+  await past('app1', 'sent', 180, { fate: 'delivered', minutes: 60 });
+  await past('app1', 'sent', 12, { fate: 'rejected', minutes: 60 });
+  await past('app2', 'sent', 50, { fate: 'delivered', minutes: 60 });
+  await past('app2', 'sent', 3, { fate: 'delivered', complained: true, minutes: 60 });
+  await services.watcher.check();
+  assert.deepEqual((await problems()).sort(), [['app1', 'bounces', 'warn'], ['app2', 'complaints', 'warn']]);
+  const bounces = (await openAlerts()).find((a) => a.key === 'bounces');
+  assert.match(bounces.detail, /^12 sur 192 en 24 heures \(6,3 %\)/);
+  await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
+});
+
+test("une alerte sans nouvelles se ferme sans déranger, les plus graves attendent une semaine", async () => {
+  await clearAlerts();
+  await removeRules();
+  await addRule({ name: 'Tout', users: ['moi@exemple.fr'], byEmail: true });
+  await report('app1', { level: 'warn', title: 'Petit souci' });
+  await report('app1', { level: 'error', title: 'Gros souci' });
+  const count = () => alertMails('moi@exemple.fr').length;
+  const start = count();
+  await eventually(() => count() > start, 'les emails');
+  await settle();
+  const sent = count();
+  const age = (days) => db.query('UPDATE alerts SET last_at = now() - make_interval(days => $1)', [days]);
+  await age(2);
+  await services.watcher.check();
+  assert.deepEqual((await openAlerts()).map((a) => a.title), ['Gros souci']);
+  await age(8);
+  await services.watcher.check();
+  assert.deepEqual(await openAlerts(), []);
+  await settle();
+  assert.equal(count(), sent);
+});
+
+test("un signe de vie part chaque minute, sauf quand le service est en panne", async () => {
+  process.env.HEARTBEAT_URL = worldUrl('/battement');
+  await clearAlerts();
+  await services.watcher.check();
+  assert.equal(callsTo('/battement').length, 1);
+  await db.query("UPDATE notifications SET sent_at = sent_at - interval '1 hour'");
+  await past('app1', 'queued', 1, { minutes: 6 });
+  await services.watcher.check();
+  assert.equal(callsTo('/battement').length, 1);
+  delete process.env.HEARTBEAT_URL;
+  await db.query("DELETE FROM notifications WHERE status = 'queued'");
+  await clearAlerts();
 });
 
 test('chaque action du dashboard laisse une trace', async () => {

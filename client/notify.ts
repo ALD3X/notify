@@ -71,3 +71,27 @@ export interface WebPushConfig {
 export async function webPushConfig(): Promise<WebPushConfig> {
   return (await call('GET', '/devices/config')).json();
 }
+
+export type AlertLevel = 'log' | 'warn' | 'error' | 'critical';
+
+export interface AlertInput {
+  /**
+   * log : à garder en trace. warn : à surveiller. error : quelque chose ne marche plus.
+   * critical : plus rien ne marche.
+   */
+  level: AlertLevel;
+  title: string;
+  detail?: string;
+  /** Le même pour toutes les répétitions d'un problème. Le titre, par défaut. */
+  key?: string;
+}
+
+/** Signale un problème de l'app. Le dashboard décide qui en est prévenu, et comment. */
+export async function raiseAlert(input: AlertInput): Promise<void> {
+  await call('POST', '/alerts', input);
+}
+
+/** Annonce que le problème est réglé. */
+export async function resolveAlert(key: string): Promise<void> {
+  await call('POST', '/alerts/resolve', { key });
+}

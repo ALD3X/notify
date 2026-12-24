@@ -4,6 +4,7 @@ import { Pool, type PoolConfig } from 'pg';
 import { AccountsController } from './admin/accounts.controller.js';
 import { AccountsService } from './admin/accounts.service.js';
 import { AdminController } from './admin/admin.controller.js';
+import { AlertingController, AlertsController } from './admin/alerts.controller.js';
 import { AppsController } from './admin/apps.controller.js';
 import { AppsService } from './admin/apps.service.js';
 import { AuthService } from './admin/auth.service.js';
@@ -14,6 +15,14 @@ import { LoginController } from './admin/login.controller.js';
 import { MessagesService } from './admin/messages.service.js';
 import { SessionGuard } from './admin/session.js';
 import { StatsService } from './admin/stats.service.js';
+import { AlertsService } from './alerts/alerts.service.js';
+import { ChannelsService } from './alerts/channels.service.js';
+import { AlertDispatcher } from './alerts/dispatcher.service.js';
+import { ReportController } from './alerts/report.controller.js';
+import { RulesService } from './alerts/rules.service.js';
+import { SettingsService } from './alerts/settings.service.js';
+import { AlertWatcher } from './alerts/watcher.service.js';
+import { WebPushService } from './alerts/web-push.service.js';
 import { ApiKeyGuard } from './api-key.guard.js';
 import { EmailProcessor } from './email.processor.js';
 import { FcmService } from './fcm.service.js';
@@ -52,11 +61,14 @@ function createPool(config?: PoolConfig) {
   ],
   controllers: [
     NotifyController,
+    ReportController,
     LoginController,
     AdminController,
     AccountsController,
     AppsController,
     FirebaseController,
+    AlertsController,
+    AlertingController,
     SendGridWebhookController,
     HealthController,
   ],
@@ -80,6 +92,13 @@ function createPool(config?: PoolConfig) {
     FirebaseSetupService,
     NotifyService,
     MaintenanceService,
+    AlertsService,
+    AlertDispatcher,
+    AlertWatcher,
+    ChannelsService,
+    RulesService,
+    SettingsService,
+    WebPushService,
     EmailProcessor,
     PushProcessor,
   ],

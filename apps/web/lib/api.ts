@@ -4,6 +4,10 @@ import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { type Period, withQuery } from './period';
 import type {
+  Alert,
+  AlertDetails,
+  AlertDevices,
+  Alerting,
   App,
   AppDetails,
   HistoryEntry,
@@ -42,8 +46,8 @@ async function call(method: string, path: string, body?: unknown, timeout = 15_0
 
 async function get<T>(path: string): Promise<T> {
   const res = await call('GET', path);
-  // Une page interdite se présente comme une page qui n'existe pas.
-  if (res?.status === 404 || res?.status === 403) notFound();
+  // Une adresse mal formée ou interdite se présente comme une page qui n'existe pas.
+  if (res && [400, 403, 404].includes(res.status)) notFound();
   if (!res?.ok) throw new Error(`L'API a répondu ${res?.status ?? 'trop tard'}`);
   return res.json();
 }
@@ -97,6 +101,14 @@ export const getUsers = () => get<User[]>('/users');
 export const getRoles = () => get<Role[]>('/roles');
 export const getHistory = (filters: { app?: string; email?: string; before?: string }) =>
   get<{ rows: HistoryEntry[]; next: string | null }>(withQuery('/history', filters));
+
+export const getAlerts = (filters: { state?: string; app?: string; before?: string } = {}) =>
+  get<{ rows: Alert[]; next: string | null }>(withQuery('/alerts', filters));
+export const getAlert = (id: string) =>
+  get<AlertDetails>(`/alerts/${encodeURIComponent(id)}`);
+/** Règles, salons et réglages. Réservé aux administrateurs. */
+export const getAlerting = () => get<Alerting>('/alerting');
+export const getAlertDevices = () => get<AlertDevices>('/account/devices');
 
 /** Une modification. Le message d'erreur est prêt à afficher. */
 export async function mutate<T = null>(

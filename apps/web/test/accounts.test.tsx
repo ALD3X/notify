@@ -85,11 +85,24 @@ test("les rôles cochés montrent aussitôt ce qu'ils permettent ensemble", asyn
   expect(rights()).toEqual(['Oui', 'Non', 'Oui']);
   await click('Enregistrer');
   expect(saveRoles).toHaveBeenCalledWith('lea@exemple.fr', ['r2', 'r3']);
+  expect(await screen.findByText(/^Ce que/)).toBeTruthy();
+  expect(box(/^Ménage/).checked).toBe(true); // l'envoi ne remet pas les cases à zéro
 
   await userEvent.click(box(/^Administrateur/));
   expect(screen.getByText(/^Tout, sur toutes les apps/)).toBeTruthy();
   for (const name of [/^Administrateur/, /^Ménage/, /^Support/]) await userEvent.click(box(name));
   expect(screen.getByText(/^Rien/)).toBeTruthy();
+});
+
+test("une invitation refusée garde ce qui a été saisi", async () => {
+  vi.mocked(invite).mockResolvedValue({ error: 'Cette personne a déjà un accès.' });
+  render(<InviteForm roles={roles} timezone="Europe/Paris" />);
+  await userEvent.type(screen.getByLabelText('Email'), 'lea@exemple.fr');
+  await userEvent.click(box(/^Support/));
+  await click("Créer le lien d'invitation");
+  expect(await screen.findByText('Cette personne a déjà un accès.')).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('lea@exemple.fr');
+  expect(box(/^Support/).checked).toBe(true);
 });
 
 test("l'invitation donne un lien à transmettre", async () => {

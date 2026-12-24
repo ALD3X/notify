@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { timezone } from '../config.js';
 import type { Access } from './access.js';
 import { AuthService } from './auth.service.js';
@@ -53,6 +54,7 @@ export class AdminController {
     private readonly stats: StatsService,
     private readonly log: LogService,
     private readonly history: HistoryService,
+    private readonly alerts: AlertsService,
   ) {}
 
   @Post('logout')
@@ -62,12 +64,13 @@ export class AdminController {
   }
 
   @Get('session')
-  session(@Me() { email, access }: Session) {
+  async session(@Me() { email, access }: Session) {
     return {
       email,
       admin: access.admin,
       createApps: access.can('write'),
       timezone: timezone(),
+      waitingAlerts: await this.alerts.waiting(access),
     };
   }
 

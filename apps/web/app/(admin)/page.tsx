@@ -5,12 +5,15 @@ import { StatsView } from '@/components/stats-view';
 import { TimeChart } from '@/components/time-chart';
 import { Toolbar } from '@/components/toolbar';
 import { getSession, getStats } from '@/lib/api';
-import { bucketName, formatCount, formatDuration, formatShare } from '@/lib/format';
+import { bucketName, formatCount, formatDuration, formatShare, plural } from '@/lib/format';
 import { comparedTo, readPeriod, withQuery } from '@/lib/period';
 
 export default async function Overview({ searchParams }: PageProps<'/'>) {
   const period = readPeriod(await searchParams);
-  const result = await getStats(period);
+  const [result, { waitingAlerts, createApps }] = await Promise.all([
+    getStats(period),
+    getSession(),
+  ]);
   const header = <PageHeader title="Vue d'ensemble" />;
 
   if (!result.ok) {
@@ -27,7 +30,6 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
 
   const stats = result.data;
   if (!stats.apps.length) {
-    const { createApps } = await getSession();
     if (!createApps) {
       return (
         <>
@@ -59,6 +61,12 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
   return (
     <>
       {header}
+      {waitingAlerts > 0 && (
+        <p className="waiting-alerts">
+          {plural(waitingAlerts, 'alerte attend', 'alertes attendent')} quelqu&apos;un.{' '}
+          <Link href="/alerts">{waitingAlerts < 2 ? "Voir l'alerte" : 'Voir les alertes'}</Link>
+        </p>
+      )}
       <Toolbar
         path="/"
         period={period}

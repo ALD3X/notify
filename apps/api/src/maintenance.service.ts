@@ -60,5 +60,6 @@ export class MaintenanceService
     await this.db.query(
       `DELETE FROM login_attempts WHERE at < now() - interval '1 day'`,
     );
+    await this.db.query(`DELETE FROM alerts WHERE resolved_at < now() - interval '1 year'`);
   }
 }

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { CopyBlock } from '@/components/copy-block';
 import { DeleteMessage } from '@/components/delete-message';
-import { Field, FormError } from '@/components/form';
+import { Field, FormError, keepValues } from '@/components/form';
 import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
 import { Panel } from '@/components/page';
@@ -66,7 +66,7 @@ export function MessageEditor({ app, sender, message, taken = [], canDelete }: P
     <>
       <div className="editor">
         <Panel title={message ? message.event : 'Nouveau message'}>
-          <form action={save} className="form">
+          <form action={save} onReset={keepValues} className="form">
             {!message && (
               <Field
                 id="event"

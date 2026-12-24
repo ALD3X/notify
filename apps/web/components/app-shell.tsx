@@ -6,6 +6,7 @@ import {
   Menu,
   Plus,
   ScrollText,
+  TriangleAlert,
   UsersRound,
   X,
 } from 'lucide-react';
@@ -73,6 +74,20 @@ export function AppShell({ apps, session, children }: Props) {
             <>
               <ScrollText aria-hidden />
               Journal
+            </>,
+          )}
+          {link(
+            '/alerts',
+            pathname.startsWith('/alerts'),
+            <>
+              <TriangleAlert aria-hidden />
+              Alertes
+              {session.waitingAlerts > 0 && (
+                <span className="count">
+                  {session.waitingAlerts}
+                  <span className="hidden"> en attente</span>
+                </span>
+              )}
             </>,
           )}
           {session.admin &&

@@ -187,6 +187,82 @@ L'historique garde qui a changé quoi, et quand.
 **Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
 administrateur, ou change le mot de passe d'un accès existant.
 
+## Être alerté
+
+La page « Alertes » montre ce qui ne va pas, et prévient les bonnes personnes. Un problème qui
+se répète ne fait qu'une alerte.
+
+**Les niveaux**
+
+| Niveau | Dans l'API | Sens |
+|---|---|---|
+| Info | `log` | À garder en trace, sans déranger |
+| Avertissement | `warn` | À surveiller |
+| Erreur | `error` | Quelque chose ne marche plus |
+| Critique | `critical` | Plus rien ne marche |
+
+**Ce que le service repère tout seul**, en regardant chaque minute
+
+| Problème | Niveau |
+|---|---|
+| SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
+| Des messages attendent depuis 5 minutes et rien ne part | Critique |
+| Les 5 derniers emails, ou les 5 derniers push, d'une app ont échoué | Critique |
+| SendGrid refuse l'expéditeur d'une app, ou Firebase refuse sa clé | Erreur |
+| 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
+| 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
+| 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
+| Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
+
+Ces alertes se ferment toutes seules une fois le problème réglé.
+
+**Ce qu'une app signale**, avec les mêmes fonctions que `notify` :
+
+```ts
+import { raiseAlert, resolveAlert } from '@/lib/notify';
+
+raiseAlert({
+  level: 'error',
+  key: 'paiement', // le même à chaque fois que ce problème revient
+  title: 'Les paiements échouent',
+  detail: String(error),
+}).catch((e) => logger.error(e));
+
+resolveAlert('paiement'); // quand tout est rentré dans l'ordre
+```
+
+Un script ou une tâche planifiée peut faire de même : crée-lui une app pour avoir une clé, puis
+
+```bash
+curl "$NOTIFY_URL/alerts" -H "X-Api-Key: $NOTIFY_API_KEY" -H 'Content-Type: application/json' \
+  -d '{ "level": "critical", "title": "La sauvegarde a échoué" }'
+```
+
+**Qui est prévenu** : l'onglet « Qui prévenir » contient des règles. Chacune dit à partir de
+quel niveau, sur quelles apps, quels rôles, quelles personnes ou quels salons, tout de suite ou
+seulement si personne n'a pris l'alerte en charge, et à quel rythme relancer. Une personne ne
+reçoit que les alertes des apps qu'elle peut lire. Au départ, une seule règle : les erreurs,
+pour les administrateurs.
+
+**Comment** : l'onglet « Moyens d'alerte »
+
+- **Email** : choisis l'expéditeur. Sans lui, aucun email d'alerte ne part.
+- **Push** : chacun ajoute ses ordinateurs et ses téléphones dans « Votre compte », en cliquant
+  sur son email en haut à droite. Sur iPhone, il faut d'abord ajouter le dashboard à l'écran
+  d'accueil. Ces push ne passent pas par Firebase, et demandent que le dashboard soit en https.
+- **Teams, Slack ou webhook** : colle l'adresse que l'outil te donne. Un webhook reçoit en
+  `POST` un JSON `{ alerts: [{ id, event, app, level, title, detail, count, openedAt, resolvedAt,
+  resolvedBy, url }] }`, où `event` vaut `opened`, `raised`, `reminder` ou `resolved`.
+
+Prévois deux moyens différents pour les alertes graves : si SendGrid tombe, un email d'alerte ne
+part pas non plus. Une même destination reçoit un message par minute au plus, qui réunit toutes
+les alertes de cette minute.
+
+**Et si le service lui-même s'arrête ?** Il ne peut pas te le dire. Mets dans `HEARTBEAT_URL`
+l'adresse d'une surveillance extérieure de type « push » ou « heartbeat », comme en proposent
+Uptime Kuma ou Healthchecks. Le service l'appelle chaque minute tant qu'il va bien, et c'est elle
+qui te prévient quand l'appel ne vient plus.
+
 ## Certificats et clés
 
 | Quoi | Combien | Où | Expire |
@@ -196,7 +272,8 @@ administrateur, ou change le mot de passe d'un accès existant.
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
 | Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
 | Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
-| Clé de chiffrement des clés Firebase | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
+| Clé de chiffrement des clés Firebase et des salons d'alerte | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
+| Clé Web Push des alertes | une pour tout le service | Créée toute seule, chiffrée en base | Non |
 | Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase, sous chaque app iPhone, pas ici | Non |
 | Certificat HTTPS | un par adresse web | Créé par cert-manager | Renouvelé tout seul |
 
@@ -253,9 +330,10 @@ fois l'assistant terminé, tu peux la remplacer par celle d'un compte de service
 seul rôle `roles/firebasecloudmessaging.admin`. Elle envoie les push, mais n'ajoute plus de
 types d'appareils.
 
-**`ENCRYPTION_KEY`** chiffre ces clés en base. Crée-la avec `openssl rand -base64 32` et
-garde-la dans ton gestionnaire de mots de passe : si elle change, les clés Firebase sont à
-déposer de nouveau. Docker Compose en contient une de test, à remplacer dans `.env`.
+**`ENCRYPTION_KEY`** chiffre ces clés en base, ainsi que l'adresse des salons d'alerte. Crée-la
+avec `openssl rand -base64 32` et garde-la dans ton gestionnaire de mots de passe : si elle
+change, les clés Firebase, les salons et les push d'alerte sont à ajouter de nouveau. Docker
+Compose en contient une de test, à remplacer dans `.env`.
 
 Tu peux aussi garder tes clés en fichiers : `secrets/<app>.json` en local,
 `env/<environnement>/firebase/<app>.json` pour l'accp et la prod. Une clé déposée dans le
@@ -384,6 +462,8 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
 | `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
+| `POST /alerts` | `{ level, title, detail?, key? }` : signale un problème de l'app |
+| `POST /alerts/resolve` | `{ key }` : annonce qu'il est réglé |
 | `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |
 
 L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` servent au dashboard et ne sont
@@ -396,7 +476,8 @@ jamais exposées par le chart Helm.
 | `SENDGRID_API_URL` | `https://api.eu.sendgrid.com` pour un sous-compte UE | `https://api.sendgrid.com` |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
-| `ENCRYPTION_KEY` | Chiffre les clés Firebase déposées dans le dashboard | |
+| `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |
+| `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |
 | `CONTENT_RETENTION_DAYS` | Ensuite, le contenu des messages est effacé. Les stats restent. | `30` |

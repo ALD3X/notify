@@ -20,4 +20,12 @@ export const actionName: Record<string, string> = {
   'role.update': 'Rôle modifié',
   'role.delete': 'Rôle supprimé',
   'account.password': 'Mot de passe changé',
+  'alert.acknowledge': 'Alerte prise en charge',
+  'alert.resolve': 'Alerte résolue',
+  'rule.create': "Règle d'alerte créée",
+  'rule.update': "Règle d'alerte modifiée",
+  'rule.delete': "Règle d'alerte supprimée",
+  'channel.create': "Salon d'alerte ajouté",
+  'channel.delete': "Salon d'alerte retiré",
+  'alerting.settings': 'Expéditeur des alertes modifié',
 };

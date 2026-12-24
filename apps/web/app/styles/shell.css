@@ -120,6 +120,11 @@ main {
   padding-block: 2rem 4rem;
 }
 
+/* L'espace entre les blocs d'une page vient de la grille. */
+main > .notice {
+  margin-block: 0;
+}
+
 .page-header,
 .toolbar,
 .panel-header {

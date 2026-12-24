@@ -1,13 +1,19 @@
 import type { Metadata } from 'next';
 import { PageHeader, Panel } from '@/components/page';
 import { RightsTable } from '@/components/rights-table';
-import { getApps, getSession } from '@/lib/api';
+import { getAlertDevices, getApps, getSession } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
+import { Devices } from './devices';
 import { PasswordForm } from './password-form';
 
 export const metadata: Metadata = { title: 'Votre compte' };
 
 export default async function AccountPage() {
-  const [apps, { email, admin }] = await Promise.all([getApps(), getSession()]);
+  const [apps, { email, admin, timezone }, { publicKey, devices }] = await Promise.all([
+    getApps(),
+    getSession(),
+    getAlertDevices(),
+  ]);
   return (
     <>
       <PageHeader title="Votre compte" description={email} />
@@ -23,6 +29,21 @@ export default async function AccountPage() {
           <p>Vos rôles ne montrent rien pour l&apos;instant. Demandez à un administrateur.</p>
         )}
       </Panel>
+      {publicKey && (
+        <Panel
+          title="Alertes par push"
+          description="Sur chaque ordinateur ou téléphone où vous voulez être prévenu. Un administrateur choisit de quoi."
+        >
+          <Devices
+            publicKey={publicKey}
+            devices={devices.map(({ id, name, addedAt }) => ({
+              id,
+              name,
+              added: formatDateTime(addedAt, timezone),
+            }))}
+          />
+        </Panel>
+      )}
       <Panel
         title="Mot de passe"
         description="En changer déconnecte vos autres appareils, pas celui-ci."

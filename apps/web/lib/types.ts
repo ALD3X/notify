@@ -19,6 +19,8 @@ export interface Session {
   admin: boolean;
   createApps: boolean;
   timezone: string;
+  /** Alertes ouvertes que personne n'a prises en charge. */
+  waitingAlerts: number;
 }
 
 export interface Permission extends Record<Right, boolean> {
@@ -240,4 +242,99 @@ export interface TestReport {
     status: 'queued' | 'sent' | 'skipped' | 'failed';
     error: string | null;
   }[];
+}
+
+/** Du moins au plus grave. */
+export type Level = 'log' | 'warn' | 'error' | 'critical';
+
+export interface Alert {
+  id: string;
+  /** null : le service de notifications lui-même. */
+  app: string | null;
+  key: string;
+  /** Signalée par l'app, et non repérée par le service. */
+  reported: boolean;
+  level: Level;
+  title: string;
+  detail: string;
+  count: number;
+  openedAt: string;
+  lastAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
+  resolvedAt: string | null;
+  /** null : fermée toute seule. */
+  resolvedBy: string | null;
+  /** La personne peut la prendre en charge et la résoudre. */
+  canChange: boolean;
+}
+
+export type Via = 'email' | 'push' | 'channel';
+
+export interface AlertDelivery {
+  kind: 'opened' | 'raised' | 'reminder' | 'resolved';
+  level: Level;
+  via: Via;
+  target: string;
+  createdAt: string;
+  sentAt: string | null;
+  error: string | null;
+}
+
+export interface AlertDetails extends Alert {
+  deliveries: AlertDelivery[];
+}
+
+export interface AlertRuleInput {
+  name: string;
+  active: boolean;
+  level: Level;
+  /** Toutes les apps et le service lui-même. Sinon, ceux qui suivent. */
+  everywhere: boolean;
+  service: boolean;
+  apps: string[];
+  /** Attend ce délai, au cas où quelqu'un prenne l'alerte en charge. */
+  afterMinutes: number;
+  repeatMinutes: number | null;
+  roles: string[];
+  users: string[];
+  byEmail: boolean;
+  byPush: boolean;
+  channels: string[];
+}
+
+export interface AlertRule extends AlertRuleInput {
+  id: string;
+}
+
+export type ChannelKind = 'teams' | 'slack' | 'webhook';
+
+export interface AlertChannel {
+  id: string;
+  name: string;
+  kind: ChannelKind;
+  /** La seule partie de l'adresse qui ressort de l'API. */
+  host: string;
+  lastAt: string | null;
+  lastError: string | null;
+}
+
+export interface AlertSettings {
+  senderName: string;
+  senderEmail: string;
+  dashboardUrl: string;
+}
+
+export interface Alerting {
+  rules: AlertRule[];
+  channels: AlertChannel[];
+  settings: AlertSettings;
+  /** Le service tourne en mode simulation. */
+  dryRun: boolean;
+}
+
+export interface AlertDevices {
+  /** null si l'API n'a pas de ENCRYPTION_KEY. */
+  publicKey: string | null;
+  devices: { id: string; name: string; addedAt: string }[];
 }

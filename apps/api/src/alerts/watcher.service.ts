@@ -1,0 +1,246 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { InjectQueue } from '@nestjs/bullmq';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
+import type { Queue } from 'bullmq';
+import { Pool } from 'pg';
+import { alone, LOCKS } from '../db.js';
+import type { Channel } from '../notify.service.js';
+import { STATS_DB } from '../stats-db.js';
+import { AlertsService, type Problem } from './alerts.service.js';
+
+const MINUTE = 60_000;
+
+const many: Record<Channel, string> = { email: "d'emails", push: 'de push' };
+const percent = (share: number) => `${(share * 100).toFixed(1).replace('.', ',')} %`;
+
+function duration(seconds: number) {
+  const minutes = Math.round(seconds / 60);
+  return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} heures`;
+}
+
+/** Ce qui se mesure à chaque passage. Ces alertes se ferment quand la mesure redevient bonne. */
+const MEASURED = ['failures:email', 'failures:push', 'waiting', 'redis', 'bounces', 'complaints'];
+
+/** Cherche les problèmes chaque minute, sans attendre qu'une personne regarde le dashboard. */
+@Injectable()
+export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger('alerts');
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly db: Pool,
+    @Inject(STATS_DB) private readonly statsDb: Pool,
+    @InjectQueue('email') private readonly queue: Queue,
+    private readonly alerts: AlertsService,
+  ) {}
+
+  onApplicationBootstrap() {
+    this.timer = setInterval(() => this.check().catch((e) => this.log.error(e)), MINUTE);
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+
+  async check() {
+    await alone(this.db, LOCKS.watch, async () => {
+      const problems = (
+        await Promise.all([this.failures(), this.waiting(), this.rejections(), this.redis()])
+      ).flat();
+      for (const problem of problems) await this.alerts.found(problem);
+      await this.close();
+      if (!problems.some((p) => p.app === null && p.level === 'critical')) await this.heartbeat();
+    });
+  }
+
+  /** Les échecs, et ce qui en est à un nouvel essai : une panne se voit avant l'abandon. */
+  private async failures(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{
+      app: string;
+      channel: Channel;
+      /** Les cinq derniers messages ont échoué, à n'importe quel moment depuis un jour. */
+      dead: boolean;
+      bad: number;
+      total: number;
+      cause: string;
+    }>(
+      `SELECT a.id AS app, c.channel, last.dead, recent.bad, recent.total,
+         COALESCE(recent.cause, last.cause) AS cause
+       FROM apps a CROSS JOIN (VALUES ('email'), ('push')) AS c (channel)
+       CROSS JOIN LATERAL (
+         SELECT count(*) = 5 AND bool_and(status = 'failed') AS dead, max(error) AS cause
+         FROM (
+           SELECT status, error FROM notifications n
+           WHERE n.app_id = a.id AND n.channel = c.channel AND n.status IN ('sent', 'failed')
+             AND n.created_at > now() - interval '1 day'
+           ORDER BY n.created_at DESC LIMIT 5
+         ) AS five
+       ) AS last
+       CROSS JOIN LATERAL (
+         SELECT count(*)::int AS total,
+           count(*) FILTER (WHERE status <> 'sent')::int AS bad,
+           mode() WITHIN GROUP (ORDER BY error) FILTER (WHERE status <> 'sent') AS cause
+         FROM notifications n
+         WHERE n.app_id = a.id AND n.channel = c.channel
+           AND n.created_at > now() - interval '15 minutes'
+           AND (n.status IN ('sent', 'failed') OR n.status = 'queued' AND n.error IS NOT NULL)
+       ) AS recent
+       WHERE (last.dead OR recent.bad >= 5 AND recent.bad >= 0.1 * recent.total)
+         -- Un réglage refusé a déjà sa propre alerte, qui dit quoi corriger.
+         AND NOT EXISTS (
+           SELECT FROM alerts r WHERE r.resolved_at IS NULL AND r.key = 'refused:' || c.channel
+             AND (r.app_id = a.id OR r.app_id IS NULL))`,
+    );
+    return rows.map(({ app, channel, dead, bad, total, cause }) => ({
+      app,
+      key: `failures:${channel}`,
+      level: dead ? 'critical' : 'error',
+      title: dead ? `Plus aucun ${channel} ne part` : `Trop ${many[channel]} échouent`,
+      detail: dead
+        ? `Les 5 derniers ont échoué. Cause : ${cause}`
+        : `${bad} échecs sur ${total} envois en 15 minutes. Cause la plus fréquente : ${cause}`,
+    }));
+  }
+
+  /** Des messages jamais essayés : la file est arrêtée, ou elle ne suit plus. */
+  private async waiting(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ count: number; age: number; moving: boolean }>(
+      `SELECT count(*)::int AS count,
+         extract(epoch FROM now() - min(created_at))::float8 AS age,
+         EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
+           AND s.created_at > now() - interval '1 day') AS moving
+       FROM notifications WHERE status = 'queued' AND error IS NULL`,
+    );
+    const [{ count, age, moving }] = rows;
+    if (!count || age < 5 * 60) return [];
+    const detail = `${count} messages attendent, le plus ancien depuis ${duration(age)}.`;
+    if (!moving) {
+      return [
+        {
+          app: null,
+          key: 'waiting',
+          level: 'critical',
+          title: 'Les messages ne partent plus',
+          detail: `${detail} Rien n'est parti depuis 5 minutes. Vérifiez Redis et les logs de l'API.`,
+        },
+      ];
+    }
+    if (age < 15 * 60) return [];
+    return [
+      {
+        app: null,
+        key: 'waiting',
+        level: 'warn',
+        title: 'Les messages prennent du retard',
+        detail: `${detail} Les envois continuent, mais les apps en demandent plus que le service n'en traite.`,
+      },
+    ];
+  }
+
+  /** Les emails partis mais refusés par leur destinataire, d'après le suivi de SendGrid. */
+  private async rejections(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{
+      app: string;
+      settled: number;
+      rejected: number;
+      complained: number;
+    }>(
+      `SELECT app_id AS app, count(rejected_at)::int AS rejected,
+         count(complained_at)::int AS complained,
+         count(*) FILTER (WHERE delivered_at IS NOT NULL OR rejected_at IS NOT NULL)::int AS settled
+       FROM notifications
+       WHERE channel = 'email' AND created_at > now() - interval '1 day'
+       GROUP BY 1`,
+    );
+    return rows.flatMap(({ app, settled, rejected, complained }) => {
+      const found: Problem[] = [];
+      if (rejected >= 10 && rejected >= 0.05 * settled) {
+        found.push({
+          app,
+          key: 'bounces',
+          level: rejected >= 0.1 * settled ? 'error' : 'warn',
+          title: "Beaucoup d'emails sont rejetés",
+          detail: `${rejected} sur ${settled} en 24 heures (${percent(rejected / settled)}). À ce niveau, les messageries se méfient de l'expéditeur. Retirez les adresses qui n'existent plus.`,
+        });
+      }
+      if (complained >= 3 && complained >= 0.003 * settled) {
+        found.push({
+          app,
+          key: 'complaints',
+          level: 'warn',
+          title: 'Des destinataires signalent ces emails comme spam',
+          detail: `${complained} sur ${settled} en 24 heures (${percent(complained / settled)}). Vérifiez que chaque destinataire attend bien ces messages.`,
+        });
+      }
+      return found;
+    });
+  }
+
+  private async redis(): Promise<Problem[]> {
+    // Sans Redis, une commande attend son retour au lieu d'échouer, d'où la limite de temps.
+    const answer = this.queue.isPaused().then(() => null, (e: Error) => e.message);
+    const problem = await Promise.race([
+      answer,
+      sleep(3_000, 'pas de réponse en 3 secondes', { ref: false }),
+    ]);
+    if (!problem) return [];
+    return [
+      {
+        app: null,
+        key: 'redis',
+        level: 'critical',
+        title: 'Redis ne répond pas',
+        detail: `Les messages demandés par les apps sont gardés et partiront à son retour. Détail : ${problem}.`,
+      },
+    ];
+  }
+
+  private async close() {
+    // Dix minutes sans revoir le problème : une panne qui clignote ne fait qu'une alerte.
+    await this.db.query(
+      `UPDATE alerts SET resolved_at = now()
+       WHERE resolved_at IS NULL AND NOT reported AND key = ANY($1)
+         AND last_at < now() - interval '10 minutes'`,
+      [MEASURED],
+    );
+    // Un message est parti depuis : le réglage refusé a été corrigé.
+    await this.db.query(
+      `UPDATE alerts a SET resolved_at = now()
+       WHERE resolved_at IS NULL AND NOT reported AND key IN ('refused:email', 'refused:push')
+         AND EXISTS (
+           SELECT FROM notifications n
+           WHERE n.sent_at > a.last_at AND n.created_at > a.last_at - interval '1 hour'
+             AND n.channel = split_part(a.key, ':', 2)
+             AND (a.app_id IS NULL OR n.app_id = a.app_id))`,
+    );
+    // Sans nouvelles depuis longtemps : fermée sans déranger personne.
+    await this.db.query(
+      `WITH forgotten AS (
+         UPDATE alerts SET resolved_at = now()
+         WHERE resolved_at IS NULL AND (reported OR key = 'refused:apns')
+           AND last_at < now() - CASE WHEN level >= 'error' THEN interval '7 days'
+             ELSE interval '1 day' END
+         RETURNING id
+       )
+       DELETE FROM alert_notices WHERE alert_id IN (SELECT id FROM forgotten)`,
+    );
+  }
+
+  /**
+   * Le service ne peut pas signaler son propre arrêt. Une surveillance extérieure s'en
+   * charge : elle s'inquiète quand cet appel ne vient plus.
+   */
+  private async heartbeat() {
+    const url = process.env.HEARTBEAT_URL;
+    if (!url) return;
+    await fetch(url, { signal: AbortSignal.timeout(10_000) }).catch((e) =>
+      this.log.warn(`HEARTBEAT_URL est injoignable : ${e.message}`),
+    );
+  }
+}

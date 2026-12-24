@@ -30,13 +30,14 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | Techno | Version | Rôle |
 |---|---|---|
 | NestJS, sur Express | 12.7 | Routes, injection de dépendances, workers |
-| PostgreSQL | 17 | Apps, clés, messages, appareils, historique des envois |
+| PostgreSQL | 17 | Apps, clés, messages, appareils, envois, personnes, rôles et alertes |
 | pg | 8.23 | Requêtes SQL écrites à la main, sans ORM. Les migrations sont des fichiers `.sql` |
 | Redis | 7 | Stocke les files d'attente |
 | BullMQ | 6.9 | Files `email` et `push`, nouveaux essais espacés |
-| firebase-admin | 14.7 | Envoie les push |
+| firebase-admin | 14.7 | Envoie les push des apps |
+| web-push | 4.0 | Chiffre et signe les push d'alerte, envoyés aux navigateurs sans passer par Firebase |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
-| `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
+| `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase et les adresses des salons, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 
 SendGrid et l'API de gestion de Firebase sont appelés directement par `fetch`, sans SDK.
 
@@ -88,6 +89,8 @@ simulés.
 |---|---|
 | SendGrid | Envoie les emails, puis signale par webhook ceux qui sont livrés, ouverts ou rejetés |
 | Firebase Cloud Messaging | Envoie les push Android et navigateur, et ceux des iPhone par l'APNs d'Apple |
+| Services de push des navigateurs | Ceux de Google, Mozilla, Apple et Microsoft livrent les push d'alerte du dashboard |
+| Teams, Slack ou un webhook | Facultatifs : reçoivent les alertes |
 
 ## Changer une version
 

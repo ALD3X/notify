@@ -36,8 +36,6 @@ async function newLink(
 export interface InviteState {
   error?: string;
   link?: NewLink;
-  /** La saisie à remettre après une erreur. */
-  email?: string;
 }
 
 export async function invite(
@@ -50,7 +48,7 @@ export async function invite(
     email,
     roles,
   });
-  if (!res.ok) return { error: res.error, email };
+  if (!res.ok) return { error: res.error };
   refresh();
   return { link: await newLink(email, res.data) };
 }

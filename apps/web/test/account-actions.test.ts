@@ -36,11 +36,6 @@ test("le lien d'invitation reprend l'adresse du dashboard, et cache son jeton au
   expect((await invite([], {}, form)).link?.url).toBe('http://localhost:3101/invitation#jeton');
 });
 
-test("un refus garde l'email saisi", async () => {
-  vi.mocked(mutate).mockResolvedValue({ ok: false, error: 'Déjà un accès.' });
-  expect(await invite([], {}, form)).toEqual({ error: 'Déjà un accès.', email: 'lea@exemple.fr' });
-});
-
 test("une adresse ne peut pas viser une autre route de l'API", async () => {
   await expect(removeUser('../roles/x')).rejects.toThrow('redirection /admin/users');
   expect(mutate).toHaveBeenCalledWith('DELETE', '/users/..%2Froles%2Fx');

@@ -1,7 +1,8 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
-import { diagnose } from './fcm-errors.js';
+import { AlertsService } from './alerts/alerts.service.js';
+import { type Diagnosis, diagnose } from './fcm-errors.js';
 import { FcmService } from './fcm.service.js';
 import { type Device, NotifyService } from './notify.service.js';
 
@@ -15,6 +16,7 @@ export class PushProcessor extends WorkerHost {
   constructor(
     private readonly service: NotifyService,
     private readonly fcm: FcmService,
+    private readonly alerts: AlertsService,
   ) {
     super();
   }
@@ -39,9 +41,13 @@ export class PushProcessor extends WorkerHost {
       return;
     }
 
-    const messaging = await this.fcm.messaging(n.app_id);
+    const messaging = await this.fcm.messaging(n.app_id).catch(async (e) => {
+      // La clé manque ou ne se lit plus : aucun push de l'app ne partira.
+      if (e instanceof UnrecoverableError) await this.warn(n.app_id, 'project', e.message);
+      throw e;
+    });
     let delivered = job.data.delivered ?? 0;
-    const failures: ({ device: Device } & ReturnType<typeof diagnose>)[] = [];
+    const failures: ({ device: Device } & Diagnosis)[] = [];
 
     // FCM accepte 500 messages par appel.
     for (let i = 0; i < devices.length; i += 500) {
@@ -59,6 +65,10 @@ export class PushProcessor extends WorkerHost {
         else failures.push({ device: batch[k], ...diagnose(r.error) });
       });
     }
+
+    // Même si d'autres appareils ont été servis : sinon, personne ne le saurait.
+    const refused = failures.find((f) => f.setting);
+    if (refused) await this.warn(n.app_id, refused.setting!, refused.reason);
 
     const gone = failures.filter((f) => f.gone);
     if (gone.length) {
@@ -88,6 +98,20 @@ export class PushProcessor extends WorkerHost {
       const reasons = failures.filter((f) => !f.gone).map((f) => f.reason);
       throw new UnrecoverableError([...new Set(reasons)].join(', '));
     }
+  }
+
+  private warn(app: string, setting: 'project' | 'apns', reason: string) {
+    const fix = 'Rouvrez « Configurer les push » dans les réglages de cette app.';
+    return this.alerts.found({
+      app,
+      key: setting === 'project' ? 'refused:push' : 'refused:apns',
+      level: 'error',
+      title:
+        setting === 'project'
+          ? 'Firebase refuse les push de cette app, aucun ne part'
+          : "Des push n'arrivent plus sur iPhone ou dans le navigateur",
+      detail: `Cause : ${reason}. ${fix}`,
+    });
   }
 
   @OnWorkerEvent('failed')

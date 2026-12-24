@@ -35,7 +35,10 @@ function setup({ phones, attempt = 1, data = {}, answer = () => ({ success: true
       },
     }),
   };
-  return { job, marks, batches, removed, run: () => new PushProcessor(service, fcm).process(job) };
+  const alerts = [];
+  const found = async (problem) => alerts.push(problem);
+  const run = () => new PushProcessor(service, fcm, { found }).process(job);
+  return { job, marks, batches, removed, alerts, run };
 }
 
 test("avec DRY_RUN, rien n'est envoyé", async () => {
@@ -90,4 +93,25 @@ test('au dernier essai, un seul appareil servi suffit pour compter comme envoyé
 test('une erreur définitive ne se réessaie pas', async () => {
   const { run } = setup({ phones: devices('a'), answer: () => fail('third-party-auth-error') });
   await assert.rejects(run(), (e) => e instanceof UnrecoverableError && /clé APNs/.test(e.message));
+});
+
+test("un réglage refusé alerte, même si d'autres appareils sont servis", async () => {
+  const answer = (id) => (id === 'iphone' ? fail('third-party-auth-error') : { success: true });
+  const partial = setup({ phones: devices('android', 'iphone'), answer });
+  await partial.run();
+  assert.deepEqual(partial.marks, [['n1', 'sent', 1]]);
+  assert.deepEqual(
+    partial.alerts.map(({ app, key, level }) => ({ app, key, level })),
+    [{ app: 'boutique', key: 'refused:apns', level: 'error' }],
+  );
+
+  const wrong = setup({ phones: devices('a'), answer: () => fail('mismatched-credential') });
+  await assert.rejects(wrong.run());
+  assert.equal(wrong.alerts[0].key, 'refused:push');
+
+  // Un appareil disparu ou une panne passagère n'a rien d'un réglage à corriger.
+  const usual = (id) => fail(id === 'mort' ? 'installation-id-not-registered' : 'internal-error');
+  const nothing = setup({ phones: devices('mort', 'lent'), answer: usual });
+  await assert.rejects(nothing.run());
+  assert.deepEqual(nothing.alerts, []);
 });

@@ -23,6 +23,14 @@ export const ACTIONS = [
   'role.update',
   'role.delete',
   'account.password',
+  'alert.acknowledge',
+  'alert.resolve',
+  'rule.create',
+  'rule.update',
+  'rule.delete',
+  'channel.create',
+  'channel.delete',
+  'alerting.settings',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

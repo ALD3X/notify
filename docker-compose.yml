@@ -43,6 +43,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-Y2xlLWRlLXRlc3QtcG91ci1lc3NhaXMtZW4tbG9jYWw=}
       TIMEZONE: ${TIMEZONE:-Europe/Paris}
       CONTENT_RETENTION_DAYS: ${CONTENT_RETENTION_DAYS:-30}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
       # Clé de demo-app, créée par la commande « cli.js demo »
       DEMO_API_KEY: &demo-key ntf_boutique-de-demo
     volumes: ["./secrets:/secrets:ro"]

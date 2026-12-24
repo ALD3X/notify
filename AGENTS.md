@@ -54,7 +54,18 @@ envoient et enregistrent le résultat.
 - **Deux pools Postgres** : les KPI et le journal passent par `STATS_DB`, pour ne jamais prendre
   les connexions des envois.
 
-**Accès** : les apps ont une clé (`/notify`, `/devices`), le dashboard une session (`/admin`,
+**Alertes** (`apps/api/src/alerts`). `AlertsService` ouvre et ferme : une seule alerte ouverte par
+(app, `key`). `AlertWatcher` mesure chaque minute, `AlertDispatcher` compare les alertes aux règles
+et envoie.
+
+- **Rien n'est gardé en mémoire** : à chaque passage, les règles sont relues et comparées à ce qui
+  a déjà été annoncé (`alert_notices`). Un redémarrage n'oublie ni alerte ni relance.
+- **Les messages d'alerte ne passent pas par BullMQ** mais par `alert_deliveries`, pour partir même
+  si Redis est tombé. Les push d'alerte n'utilisent pas Firebase, pour la même raison.
+- `AlertsService.found` ne lève jamais d'erreur : alerter ne doit pas gêner un envoi.
+- `alone` (`db.ts`) réserve une tâche à un seul serveur à la fois.
+
+**Accès** : les apps ont une clé (`/notify`, `/devices`, `/alerts`), le dashboard une session (`/admin`,
 jamais exposé par le chart Helm), SendGrid signe son webhook.
 
 - **Chaque route de `/admin` annonce le droit qu'elle exige** avec `@Needs` : `read`, `write` ou
@@ -66,13 +77,16 @@ jamais exposé par le chart Helm), SendGrid signe son webhook.
 
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
 écritures dans les Server Actions `lib/*-actions.ts`. Seul le push d'essai appelle Google depuis
-le navigateur (`lib/browser-push.ts`).
+le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeurs a besoin de
+`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré.
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
 
 - `apps/web/lib/types.ts` recopie à la main les réponses de l'API ;
 - `apps/web/lib/variables.ts` et `apps/api/src/render.ts` partagent la syntaxe `{{variable}}` ;
 - `apps/web/lib/history.ts` a une phrase pour chaque action de `history.service.ts` ;
+- `LEVELS` (`alerts/level.ts`), le type Postgres `alert_level`, `apps/web/lib/alerts.ts` et
+  `client/notify.ts` : les mêmes niveaux, dans le même ordre ;
 - `client/notify.ts` est recopié dans d'autres dépôts : l'API doit rester compatible avec les
   anciennes copies.
 
@@ -81,7 +95,7 @@ le navigateur (`lib/browser-push.ts`).
 - **`DRY_RUN=false` envoie de vrais emails et push.** Vérifie `.env` avant de lancer le service
   ou de déclencher un envoi. Sans cette variable, Docker Compose simule, mais `pnpm dev` envoie.
   Le push d'essai de l'assistant part même en simulation : il ne va qu'au navigateur de la
-  personne qui le demande.
+  personne qui le demande. Les essais des moyens d'alerte partent aussi.
 - **`env/accp`, `env/prod`, `secrets/` et `.env` contiennent de vrais secrets.** N'affiche pas
   leurs valeurs. `env/api.env.example` liste les variables.
 - **Migrations** (`apps/api/migrations`) : appliquées au démarrage, pendant que l'ancienne version

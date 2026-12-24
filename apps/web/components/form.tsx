@@ -1,4 +1,11 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, FormEvent, ReactNode } from 'react';
+
+/**
+ * Pour le onReset d'un formulaire dont React gère les valeurs. React vide tout formulaire
+ * après son envoi : les cases et les listes n'afficheraient plus ce qui vient d'être
+ * enregistré.
+ */
+export const keepValues = (event: FormEvent) => event.preventDefault();
 
 interface FieldProps extends ComponentProps<'input'> {
   id: string;

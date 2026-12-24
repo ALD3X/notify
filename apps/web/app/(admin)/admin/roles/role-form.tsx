@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Field, FormError } from '@/components/form';
+import { Field, FormError, keepValues } from '@/components/form';
 import { Table } from '@/components/table';
 import { saveRole } from '@/lib/account-actions';
 import { RIGHTS } from '@/lib/rights';
@@ -51,7 +51,7 @@ export function RoleForm({ apps, role }: Props) {
   }
 
   return (
-    <form action={save} className="form wide">
+    <form action={save} onReset={keepValues} className="form wide">
       <Field
         id="name"
         label="Nom"

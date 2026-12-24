@@ -1,0 +1,86 @@
+import { channelName, formatDuration, formatExact } from '@/lib/format';
+import { rejectReason } from '@/lib/reasons';
+import type { Send } from '@/lib/types';
+import { Table } from './table';
+
+const seconds = (from: string, to: string) =>
+  (new Date(to).getTime() - new Date(from).getTime()) / 1_000;
+
+/** Où en est un envoi : l'étape la plus avancée, et de quoi la comprendre. */
+function describe(s: Send): { label: string; badge: string; detail: string | null } {
+  if (s.status === 'failed') return { label: 'Échec', badge: 'badge error', detail: s.error };
+  if (s.status === 'skipped') return { label: 'Non envoyé', badge: 'badge', detail: s.error };
+  if (s.status === 'queued') {
+    return s.error
+      ? { label: 'Nouvel essai prévu', badge: 'badge warning', detail: s.error }
+      : { label: 'En attente', badge: 'badge info', detail: null };
+  }
+  if (s.rejectedAt) {
+    return { label: 'Rejeté', badge: 'badge warning', detail: rejectReason(s.rejectReason) };
+  }
+  const label = s.complainedAt
+    ? 'Signalé comme spam'
+    : s.clickedAt
+      ? 'Cliqué'
+      : s.openedAt
+        ? 'Ouvert'
+        : s.deliveredAt
+          ? 'Livré'
+          : 'Envoyé';
+  const steps = [
+    s.sentAt && `Parti en ${formatDuration(seconds(s.createdAt, s.sentAt))}`,
+    s.attempts > 1 && `au ${s.attempts}e essai`,
+    s.openedAt && `ouvert ${formatDuration(seconds(s.createdAt, s.openedAt))} après`,
+  ];
+  return {
+    label,
+    badge: s.complainedAt ? 'badge warning' : 'badge success',
+    detail: steps.filter(Boolean).join(', '),
+  };
+}
+
+interface Props {
+  sends: Send[];
+  timezone: string;
+  label: string;
+  withApp?: boolean;
+}
+
+export function SendTable({ sends, timezone, label, withApp }: Props) {
+  return (
+    <Table label={label} className="dense sends">
+      <thead>
+        <tr>
+          <th>Date</th>
+          {withApp && <th>App</th>}
+          <th>Événement</th>
+          <th>Canal</th>
+          <th>Utilisateur</th>
+          <th>État</th>
+          <th>Détail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {sends.map((s) => {
+          const { label: state, badge, detail } = describe(s);
+          return (
+            <tr key={s.id}>
+              <td className="nowrap">{formatExact(s.createdAt, timezone)}</td>
+              {withApp && <td>{s.app}</td>}
+              <td>{s.event}</td>
+              <td>{channelName[s.channel]}</td>
+              <td>
+                {s.userId}
+                {s.recipient && <small>{s.recipient}</small>}
+              </td>
+              <td>
+                <span className={badge}>{state}</span>
+              </td>
+              <td className="reason">{detail}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}

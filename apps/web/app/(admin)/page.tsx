@@ -1,0 +1,116 @@
+import { Link } from '@/components/link';
+import { Delta, Legend, PushStatus, sentOf } from '@/components/kpis';
+import { PageHeader, Panel } from '@/components/page';
+import { StatsView } from '@/components/stats-view';
+import { TimeChart } from '@/components/time-chart';
+import { Toolbar } from '@/components/toolbar';
+import { getStats } from '@/lib/api';
+import { bucketName, formatCount, formatDuration, formatShare } from '@/lib/format';
+import { comparedTo, readPeriod, withQuery } from '@/lib/period';
+
+export default async function Overview({ searchParams }: PageProps<'/'>) {
+  const period = readPeriod(await searchParams);
+  const result = await getStats(period);
+  const header = <PageHeader title="Vue d'ensemble" />;
+
+  if (!result.ok) {
+    return (
+      <>
+        {header}
+        <Toolbar path="/" period={period} />
+        <Panel title="Période refusée">
+          <p>{result.error}</p>
+        </Panel>
+      </>
+    );
+  }
+
+  const stats = result.data;
+  if (!stats.apps.length) {
+    return (
+      <>
+        {header}
+        <Panel title="Aucune app pour l'instant">
+          <p>
+            Chaque app a sa clé d&apos;accès et ses messages. Commencez par en ajouter une.
+          </p>
+          <p className="actions">
+            <Link href="/new-app" className="button">
+              Ajouter une app
+            </Link>
+          </p>
+        </Panel>
+      </>
+    );
+  }
+
+  const by = bucketName[stats.period.bucket];
+  return (
+    <>
+      {header}
+      <Toolbar
+        path="/"
+        period={period}
+        range={{ ...stats.period, timezone: stats.timezone }}
+        note={`Évolutions par rapport ${comparedTo(period)}`}
+      />
+      <StatsView stats={stats} period={period}>
+        <Panel
+          title="Par app"
+          description="Chaque app a sa propre échelle."
+          aside={<Legend failures={`${by.charAt(0).toUpperCase()}${by.slice(1)} avec échec`} />}
+        >
+          <ul className="ledger">
+            {stats.apps.map(({ id, totals, previous, series, firebaseProject }) => {
+              const sent = sentOf(totals);
+              const failed = totals?.failed ?? 0;
+              return (
+                <li key={id}>
+                  <div className="who">
+                    <h3>
+                      <Link href={withQuery(`/apps/${id}`, { ...period })}>{id}</Link>
+                    </h3>
+                    <p>
+                      <PushStatus project={firebaseProject} />
+                    </p>
+                  </div>
+                  <TimeChart
+                    points={series}
+                    bucket={stats.period.bucket}
+                    series={['email', 'push']}
+                    label={`Envois par ${by} de ${id}`}
+                    markFailures
+                  />
+                  <dl className="figures">
+                    <div>
+                      <dt>Envoyés</dt>
+                      <dd>{formatCount(sent)}</dd>
+                    </div>
+                    <div>
+                      <dt>Évolution</dt>
+                      <dd>
+                        <Delta now={sent} before={sentOf(previous)} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Réussite</dt>
+                      <dd>{formatShare(sent, sent + failed)}</dd>
+                    </div>
+                    <div data-alert={failed > 0 || undefined}>
+                      <dt>Échecs</dt>
+                      <dd>{formatCount(failed)}</dd>
+                    </div>
+                    <div>
+                      <dt>Délai médian</dt>
+                      <dd>{formatDuration(totals?.median ?? null)}</dd>
+                    </div>
+                  </dl>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      </StatsView>
+    </>
+  );
+}

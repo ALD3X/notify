@@ -1,0 +1,109 @@
+# Pull request : tests et construction des images, sans rien publier.
+# Push sur main : tests, publication des images sur GHCR, puis déploiement en accp.
+# La prod se déploie à la main, voir deploy.yml.
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Sur main on laisse finir, pour ne jamais couper un déploiement.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres -h 127.0.0.1" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version lue dans package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # .version et .nvmrc font foi : échoue si une de leurs copies diffère
+      - run: pnpm sync-versions --check
+      - run: pnpm install --frozen-lockfile
+      # build vérifie aussi les types du dashboard
+      - run: pnpm turbo run build test test:integration
+
+  helm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        environment: [accp, prod]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+      - run: |
+          helm lint --strict helm/notify \
+            --values helm/notify/values-${{ matrix.environment }}.yaml \
+            --set api.host=api.exemple.fr
+
+  images:
+    needs: [test, helm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { image: api, app: api }
+          - { image: dashboard, app: web }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Connexion à GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Nom de l'image # GHCR n'accepte que des minuscules
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/notify-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+  deploy:
+    needs: images
+    # Désactivé tant que la variable de dépôt DEPLOY ne vaut pas "true"
+    if: github.event_name == 'push' && vars.DEPLOY == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: accp
+    secrets: inherit

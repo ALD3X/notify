@@ -1,0 +1,50 @@
+# Déploie les images du commit choisi dans un environnement.
+# accp : lancé par ci-cd.yml après chaque push sur main.
+# prod : à la main. Onglet Actions, « Déploiement », « Run workflow ».
+name: Déploiement
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environnement
+        type: choice
+        options: [prod, accp]
+
+permissions:
+  contents: read
+
+# Jamais deux déploiements en même temps dans le même environnement
+concurrency: deploy-${{ inputs.environment }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+      - name: Déploiement
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG }}
+        run: |
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          printf '%s' "$KUBECONFIG_CONTENT" > "$KUBECONFIG"
+          # Si les nouveaux pods ne démarrent pas, le job échoue et les anciens
+          # continuent de répondre.
+          helm upgrade --install notify helm/notify \
+            --namespace "notify-$ENVIRONMENT" \
+            --values "helm/notify/values-$ENVIRONMENT.yaml" \
+            --set image.registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" \
+            --set image.tag="$GITHUB_SHA" \
+            --wait --timeout 5m

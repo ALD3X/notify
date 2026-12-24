@@ -1,0 +1,61 @@
+{{- $c := dict "root" $ "name" "dashboard" "port" 3000 -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  labels:
+    {{- include "notify.labels" $c | nindent 4 }}
+spec:
+  replicas: {{ .Values.dashboard.replicas }}
+  selector:
+    matchLabels:
+      {{- include "notify.selector" $c | nindent 6 }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        {{- include "notify.labels" $c | nindent 8 }}
+    spec:
+      {{- include "notify.podSpec" $c | nindent 6 }}
+      containers:
+        - name: dashboard
+          image: {{ include "notify.image" $c }}
+          securityContext:
+            {{- include "notify.containerSecurity" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: API_URL
+              value: http://{{ .Release.Name }}-api:3100
+            # Affichée avec les clés, à copier dans les apps
+            - name: NOTIFY_URL
+              value: {{ with .Values.api.host }}https://{{ . }}{{ else }}http://{{ .Release.Name }}-api.{{ .Release.Namespace }}:3100{{ end }}
+            # Kubernetes remplace HOSTNAME par le nom du pod, que Next utiliserait
+            # comme adresse d'écoute.
+            - name: HOSTNAME
+              value: 0.0.0.0
+          volumeMounts:
+            - name: cache
+              mountPath: /app/apps/web/.next/cache
+          livenessProbe:
+            httpGet: { path: /login, port: http }
+          readinessProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
+          resources:
+            {{- toYaml .Values.dashboard.resources | nindent 12 }}
+      volumes:
+        - name: cache
+          emptyDir: {}
+---
+{{ include "notify.service" $c }}
+---
+{{- $webhook := dict "path" "/webhooks/sendgrid" "to" "api" }}
+{{- $pages := dict "path" "/" "to" "dashboard" }}
+{{ include "notify.ingress" (merge (dict "host" .Values.dashboard.host "paths" (list $webhook $pages)) $c) }}

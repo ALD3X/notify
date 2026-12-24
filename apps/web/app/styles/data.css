@@ -1,0 +1,629 @@
+/* Chiffres clés, graphiques et tableaux */
+
+.key-email {
+  --key: var(--blue);
+}
+
+.key-push {
+  --key: var(--blue-grey);
+}
+
+.key-neutral {
+  --key: var(--blue-dark);
+}
+
+.key-failed,
+.key-mark {
+  --key: var(--error);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px; /* les traits entre les cases sont le fond qui dépasse */
+  overflow: hidden;
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--grey-border);
+}
+
+.kpis div {
+  padding: 1.1rem 1.5rem 1.2rem;
+  background: var(--white);
+}
+
+.kpis dt {
+  color: var(--blue-grey);
+}
+
+.kpis .value {
+  margin-right: 0.6rem;
+  font-size: 2rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.kpis small {
+  display: block;
+  min-height: 1.5em;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.delta {
+  color: var(--blue-grey);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kpis .delta {
+  font-weight: 500;
+}
+
+.delta[data-tone='good'] {
+  color: var(--success);
+}
+
+.delta[data-tone='bad'] {
+  color: var(--error);
+}
+
+.legend span::before {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.5em;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.legend .key-mark::before {
+  height: 0.25em;
+  vertical-align: 0.25em;
+}
+
+/* Quantités comparées à un total */
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1.25rem;
+}
+
+.bars {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.bars div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+}
+
+.bars dd {
+  display: contents; /* la barre passe sous le libellé et la valeur */
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars small {
+  display: inline-block;
+  min-width: 3.6rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: right;
+}
+
+.bars i {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 0 4px 4px 0;
+  background: var(--key);
+}
+
+.panel > .bars + .hint {
+  margin-top: 1rem;
+}
+
+/* Heures d'envoi : le bleu de la charte, du plus clair au plus foncé */
+
+[data-level='1'] {
+  background: var(--blue-light);
+}
+
+[data-level='2'] {
+  background: color-mix(in srgb, var(--blue-light) 60%, var(--blue));
+}
+
+[data-level='3'] {
+  background: var(--blue);
+}
+
+[data-level='4'] {
+  background: color-mix(in srgb, var(--blue), var(--blue-dark));
+  color: var(--white);
+}
+
+[data-level='5'] {
+  background: var(--blue-dark);
+  color: var(--white);
+}
+
+.levels {
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--blue-grey);
+}
+
+.levels i {
+  width: 1.1rem;
+  height: 0.8rem;
+}
+
+.heatmap {
+  table-layout: fixed;
+  min-width: 52rem;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+
+.heatmap th,
+.heatmap td {
+  padding: 0;
+  border: 0;
+  background-clip: padding-box;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.heatmap th {
+  background: none;
+  font-weight: 400;
+}
+
+.heatmap th:first-child {
+  width: 5.5rem;
+  text-align: left;
+}
+
+.heatmap td {
+  height: 2rem;
+  border-radius: 3px;
+}
+
+/* Une ligne par app */
+
+.ledger li {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+.ledger li:last-child {
+  padding-bottom: 0;
+}
+
+.who h3 {
+  font-size: 1.25rem;
+}
+
+.who p {
+  margin-top: 0.25rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, 4.25rem) 5rem;
+  gap: 0.75rem;
+}
+
+.figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  text-align: right;
+}
+
+.figures dt {
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+}
+
+.figures dd {
+  font-size: 1.25rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+/* Le triangle double la couleur, qui ne suffit pas seule. */
+.figures [data-alert] dd::before {
+  content: '';
+  display: inline-block;
+  width: 0.6em;
+  height: 0.55em;
+  margin-right: 0.35em;
+  background: var(--error);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* Graphique dans le temps */
+
+.chart .plot {
+  height: 4rem;
+}
+
+.chart-axis {
+  display: grid;
+  /* Largeur fixe : les deux graphiques d'une page restent alignés. */
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.chart-axis .plot {
+  height: 14rem;
+  background: linear-gradient(var(--grey-border) 0 0) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--grey-border) 0 0) 0 50% / 100% 1px no-repeat;
+}
+
+.failed-points {
+  margin-top: 1.75rem;
+}
+
+.failed-points .plot {
+  height: 4.5rem;
+}
+
+.failed-points .chart {
+  margin-top: 0.9rem;
+}
+
+.plot {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  touch-action: pan-y;
+}
+
+.point {
+  display: flex;
+  flex-direction: column;
+}
+
+.point[data-active] .stack {
+  background: var(--blue-light);
+}
+
+.stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  padding-inline: clamp(0.5px, 10%, 3px);
+  border-bottom: 1px solid var(--blue-grey);
+}
+
+.stack i {
+  flex: none;
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+}
+
+.stack i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.stack .email {
+  background: var(--blue);
+}
+
+.stack .push {
+  background: var(--blue-grey);
+}
+
+.stack .failed {
+  background: var(--error);
+}
+
+.point b {
+  align-self: center;
+  width: calc(100% - 1px);
+  max-width: 24px;
+  height: 3px;
+  margin-top: 3px;
+}
+
+.point b[data-on] {
+  background: var(--error);
+}
+
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: -0.6em;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: right;
+}
+
+.dates {
+  grid-column: 2;
+  position: relative;
+  height: 1.3rem;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+}
+
+.dates span {
+  position: absolute;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.dates [data-edge='end'] {
+  left: auto !important;
+  right: 0;
+  translate: 0 0;
+}
+
+.dates [data-edge='start'] {
+  left: 0 !important;
+  translate: 0 0;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 1;
+  min-width: 10rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--blue-dark);
+  color: var(--white);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip p,
+.tooltip dt {
+  color: var(--grey-border);
+}
+
+.tooltip dl div {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.tooltip dd {
+  min-width: 2.5ch;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tableaux */
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--grey-border);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+th {
+  background: var(--grey-light);
+  color: var(--blue-grey);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Beaucoup de colonnes : texte plus petit, titres sur deux lignes */
+.dense {
+  font-size: 0.875rem;
+}
+
+.dense th,
+.dense td {
+  padding-inline: 0.5rem;
+}
+
+.dense th {
+  vertical-align: bottom;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+td small {
+  display: block;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+}
+
+td small[class]::before {
+  content: '';
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 0.45em;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+td[data-alert] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.reason {
+  min-width: 16rem;
+  overflow-wrap: anywhere;
+}
+
+.unit {
+  display: none;
+}
+
+details {
+  margin-top: 1.25rem;
+}
+
+details .scroll {
+  margin-top: 0.75rem;
+}
+
+summary {
+  width: fit-content;
+  color: var(--blue-grey);
+  cursor: pointer;
+}
+
+summary:hover {
+  color: var(--blue-dark);
+}
+
+@media (max-width: 72rem) {
+  .ledger li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figures {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .figures div {
+    text-align: left;
+  }
+}
+
+@media (max-width: 56rem) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpis div {
+    padding: 0.9rem 1.1rem;
+  }
+
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .kpis .value {
+    font-size: 1.625rem;
+  }
+
+  .kpis .delta {
+    display: block;
+  }
+
+  .figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Une date sur deux, sinon elles se chevauchent */
+  .dates span:nth-last-child(even) {
+    display: none;
+  }
+
+  /* Une ligne de tableau devient un bloc : l'essentiel d'abord, les détails dessous. */
+  .causes thead,
+  .sends thead {
+    display: none;
+  }
+
+  .causes tr,
+  .sends tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.9rem;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--grey-border);
+  }
+
+  .causes td,
+  .sends td {
+    padding: 0;
+    border: 0;
+  }
+
+  .sends td:nth-last-child(2) {
+    order: -1; /* l'état en premier */
+  }
+
+  .causes td:not(.reason) {
+    color: var(--blue-grey);
+    font-size: 0.875rem;
+  }
+
+  .causes .reason,
+  .sends .reason {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .unit {
+    display: inline;
+  }
+}
+
+@media (forced-colors: active) {
+  .stack i,
+  .bars i,
+  .point b[data-on],
+  [data-level],
+  .legend span::before,
+  td small[class]::before {
+    forced-color-adjust: none;
+  }
+}

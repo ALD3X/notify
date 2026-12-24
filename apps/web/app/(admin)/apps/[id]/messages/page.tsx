@@ -1,0 +1,47 @@
+import { Link } from '@/components/link';
+import { Panel } from '@/components/page';
+import { Table } from '@/components/table';
+import { getApp } from '@/lib/api';
+
+export default async function MessagesPage({ params }: PageProps<'/apps/[id]/messages'>) {
+  const { id, messages } = await getApp((await params).id);
+
+  return (
+    <Panel
+      title="Messages"
+      description="Un message par événement. L'app envoie le nom de l'événement, le service choisit le texte et les canaux."
+      aside={
+        <Link href={`/apps/${id}/new-message`} className="button">
+          Ajouter un message
+        </Link>
+      }
+    >
+      {messages.length === 0 ? (
+        <p>Aucun message. Tant qu&apos;il n&apos;y en a pas, l&apos;app ne peut rien envoyer.</p>
+      ) : (
+        <Table label="Messages">
+          <thead>
+            <tr>
+              <th>Événement</th>
+              <th>Email</th>
+              <th>Push</th>
+            </tr>
+          </thead>
+          <tbody>
+            {messages.map(({ event, email, push }) => (
+              <tr key={event}>
+                <td>
+                  <Link href={`/apps/${id}/messages/${encodeURIComponent(event)}`}>
+                    {event}
+                  </Link>
+                </td>
+                <td>{email?.title ?? 'Non envoyé'}</td>
+                <td>{push?.title ?? 'Non envoyé'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Panel>
+  );
+}

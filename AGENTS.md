@@ -1,0 +1,91 @@
+# AGENTS.md
+
+Service de notifications partagé par plusieurs apps : une app signale un événement, l'API
+envoie l'email (SendGrid) et le push (Firebase), un dashboard suit et règle le tout. L'usage et
+le déploiement sont dans [README.md](README.md), les technos dans
+[docs/stack.md](docs/stack.md).
+
+## Commandes
+
+Depuis la racine :
+
+```bash
+pnpm install
+docker compose up -d postgres redis   # pour dev et test:integration
+pnpm dev                # API sur 3100, dashboard sur 3000
+pnpm build              # vérifie aussi les types du dashboard et de ses tests
+pnpm test               # tests unitaires, sans Docker
+pnpm test:integration   # API complète avec Postgres et Redis, environ une minute
+pnpm sync-versions      # après avoir changé .version ou .nvmrc
+```
+
+Un seul test :
+
+```bash
+pnpm turbo run build --filter=api && pnpm --filter api exec node --test --test-name-pattern="DRY_RUN" test/unit/email.processor.test.mjs
+pnpm --filter web exec vitest run test/period.test.ts -t "30 jours"
+```
+
+- Les tests de l'API portent sur `dist/` : sans recompiler, ils testent l'ancien code.
+- Dans `apps/api/test/api.test.mjs`, les tests se suivent et partagent leurs données. Lance le
+  fichier entier.
+- Il n'y a ni linter ni formateur.
+
+## Architecture
+
+**Parcours d'une notification** (`apps/api/src`). `POST /notify` identifie l'app par sa clé
+(`ApiKeyGuard`), remplit les modèles, écrit une ligne `notifications` par canal, puis met en file
+un job BullMQ dont l'identifiant est celui de la ligne. `EmailProcessor` et `PushProcessor`
+envoient et enregistrent le résultat.
+
+- **Postgres fait foi, pas Redis.** Un job perdu est remis en file par `MaintenanceService` tant
+  que la ligne est `queued`. Un worker ne traite donc que ce que `loadPending` lui rend.
+- **Pas de doublon** : unicité sur (app, `idempotencyKey`, canal). SendGrid n'a pas
+  d'équivalent : sans réponse de sa part, un seul nouvel essai, d'où `accepted` et `unconfirmed`
+  dans le job.
+- **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
+  (10 essais espacés). Le message est affiché tel quel dans le dashboard.
+- **Clés Firebase** : celle du dashboard, chiffrée en base (`SecretBox`, liée à son app), passe
+  avant le fichier `<FCM_DIR>/<app>.json`. Elle est relue à chaque envoi, donc remplaçable sans
+  redémarrage.
+- **Deux pools Postgres** : les KPI et le journal passent par `STATS_DB`, pour ne jamais prendre
+  les connexions des envois.
+
+**Accès** : les apps ont une clé (`/notify`, `/devices`), le dashboard une session (`/admin`,
+jamais exposé par le chart Helm), SendGrid signe son webhook.
+
+**Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
+écritures dans les Server Actions `lib/*-actions.ts`.
+
+**À modifier ensemble**, rien ne le vérifie automatiquement :
+
+- `apps/web/lib/types.ts` recopie à la main les réponses de l'API ;
+- `apps/web/lib/variables.ts` et `apps/api/src/render.ts` partagent la syntaxe `{{variable}}` ;
+- `client/notify.ts` est recopié dans d'autres dépôts : l'API doit rester compatible avec les
+  anciennes copies.
+
+## Pièges
+
+- **`DRY_RUN=false` envoie de vrais emails et push.** Vérifie `.env` avant de lancer le service
+  ou de déclencher un envoi. Sans cette variable, Docker Compose simule, mais `pnpm dev` envoie.
+- **`env/accp`, `env/prod`, `secrets/` et `.env` contiennent de vrais secrets.** N'affiche pas
+  leurs valeurs. `env/api.env.example` liste les variables.
+- **Migrations** (`apps/api/migrations`) : appliquées au démarrage, pendant que l'ancienne version
+  répond encore. Ajoute avant de supprimer, et ne modifie jamais un fichier déjà appliqué.
+- **`apps/web` se déploie sous le nom `dashboard`** : service Compose, image, ressources Helm.
+- **Imports de l'API** : modules ES, donc avec l'extension `.js` (`./render.js` pour `render.ts`).
+- **`client/notify.ts` et `apps/demo-app`** : Node les lance sans compilation ni installation.
+  Aucune dépendance, et pas de syntaxe TypeScript à transformer (`enum`, propriétés de
+  constructeur).
+- **Variables d'environnement** : Turbo ne transmet aux tâches que celles de `turbo.jsonc`.
+- **Images Docker** : construites depuis la racine, et `.dockerignore` exclut tout par défaut. Un
+  nouveau dossier utile au build doit y être ajouté. Sur Kubernetes, le disque est en lecture
+  seule, sauf `/app/apps/web/.next/cache`.
+- **Versions** : `.version` (l'app) et `.nvmrc` (Node) font foi. Change-les là, jamais dans leurs
+  copies, puis lance `pnpm sync-versions`, et `pnpm install` pour Node. La CI refuse un écart.
+
+## Langue
+
+Tout est en français : interface, erreurs, commentaires, noms des tests, documentation. Le
+dashboard et les erreurs qu'il affiche vouvoient, la documentation tutoie. Les commentaires disent
+pourquoi, pas quoi.

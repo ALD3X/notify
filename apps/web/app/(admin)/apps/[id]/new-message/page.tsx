@@ -1,0 +1,15 @@
+import { MessageEditor } from '@/components/message-editor';
+import { getApp } from '@/lib/api';
+
+export default async function NewMessagePage({
+  params,
+}: PageProps<'/apps/[id]/new-message'>) {
+  const app = await getApp((await params).id);
+  return (
+    <MessageEditor
+      app={app.id}
+      sender={app.senderName || app.senderEmail}
+      taken={app.messages.map((m) => m.event)}
+    />
+  );
+}

@@ -1,0 +1,152 @@
+import Form from 'next/form';
+import { Link } from '@/components/link';
+import { Field } from '@/components/form';
+import { Panel } from '@/components/page';
+import { SendTable } from '@/components/send-table';
+import { Toolbar } from '@/components/toolbar';
+import { getLog, type LogFilters } from '@/lib/api';
+import { type Params, readPeriod, withQuery } from '@/lib/period';
+
+const STATES = [
+  ['sent', 'Envoyés'],
+  ['rejected', 'Rejetés'],
+  ['failed', 'Échecs'],
+  ['skipped', 'Non envoyés'],
+  ['queued', 'En attente'],
+];
+const CHANNELS = [
+  ['email', 'Email'],
+  ['push', 'Push'],
+];
+
+interface SelectProps {
+  id: string;
+  label: string;
+  options: string[][];
+  value?: string;
+}
+
+function Select({ id, label, options, value = '' }: SelectProps) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} name={id} defaultValue={value}>
+        <option value="">Tous</option>
+        {options.map(([key, name]) => (
+          <option key={key} value={key}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+interface Props {
+  path: string;
+  params: Params;
+  /** Journal d'une seule app. */
+  app?: string;
+  /** Apps à proposer dans le filtre. */
+  apps?: string[];
+}
+
+export async function LogView({ path, params, app, apps }: Props) {
+  const period = readPeriod(params);
+  const text = (name: string) => {
+    const value = params[name];
+    return typeof value === 'string' && value ? value.trim() : undefined;
+  };
+  const filters: LogFilters = {
+    app: app ?? text('app'),
+    event: text('event'),
+    channel: text('channel'),
+    state: text('state'),
+    search: text('search'),
+  };
+  const before = text('before');
+  // L'app d'une page « Journal » d'app est dans l'adresse, pas dans les filtres.
+  const keep: Params = { ...filters, app: app ? undefined : filters.app };
+  const result = await getLog(period, { ...filters, before });
+  const filtered = Object.values(keep).some(Boolean);
+
+  return (
+    <>
+      <Toolbar
+        path={path}
+        period={period}
+        keep={keep}
+        // Les pages suivantes ne bougent pas pendant qu'on les lit.
+        refresh={!before}
+        range={result.ok ? { ...result.data.period, timezone: result.data.timezone } : undefined}
+      />
+      <Panel
+        title="Journal des envois"
+        description="Le contenu des messages n'est pas affiché, car il peut contenir un code ou un lien personnel."
+      >
+        {/* La clé remet les champs à jour quand on arrive par un lien déjà filtré. */}
+        <Form
+          key={JSON.stringify(keep)}
+          action={path}
+          prefetch={false}
+          className="filters"
+        >
+          {Object.entries(period).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
+          <Field
+            id="search"
+            label="Utilisateur ou email"
+            defaultValue={filters.search}
+            autoComplete="off"
+          />
+          {apps && (
+            <Select
+              id="app"
+              label="App"
+              options={apps.map((id) => [id, id])}
+              value={filters.app}
+            />
+          )}
+          <Field
+            id="event"
+            label="Événement"
+            defaultValue={filters.event}
+            autoComplete="off"
+          />
+          <Select id="channel" label="Canal" options={CHANNELS} value={filters.channel} />
+          <Select id="state" label="État" options={STATES} value={filters.state} />
+          <button type="submit">Filtrer</button>
+          {filtered && <Link href={withQuery(path, { ...period })}>Effacer les filtres</Link>}
+        </Form>
+
+        {!result.ok ? (
+          <p className="form-error">{result.error}</p>
+        ) : result.data.rows.length === 0 ? (
+          <p>Aucun envoi ne correspond sur la période.</p>
+        ) : (
+          <SendTable
+            sends={result.data.rows}
+            timezone={result.data.timezone}
+            label="Journal des envois"
+            withApp={!app}
+          />
+        )}
+        {result.ok && (before || result.data.next) && (
+          <nav className="pages" aria-label="Pages du journal">
+            {before && (
+              <Link href={withQuery(path, { ...keep, ...period })}>Les plus récents</Link>
+            )}
+            {result.data.next && (
+              <Link
+                href={withQuery(path, { ...keep, ...period, before: result.data.next })}
+              >
+                Les 50 suivants
+              </Link>
+            )}
+          </nav>
+        )}
+      </Panel>
+    </>
+  );
+}

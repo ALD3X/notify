@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Boutique de démo</title>
+    <style>
+      body {
+        margin: 0;
+        background: #f8f8f8;
+        color: #17223e;
+        font: 1rem/1.5 Inter, system-ui, sans-serif;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+        gap: 1.5rem 3rem;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 4rem;
+      }
+      header { grid-column: 1 / -1; }
+      h1, h2, p, ol { margin: 0; padding: 0; }
+      h1, h2 { font-family: Borna, Inter, system-ui, sans-serif; font-weight: 500; }
+      h1 { font-size: 1.75rem; }
+      h2 { margin: 1.75rem 0 0.6rem; font-size: 1.125rem; }
+      header p, small, .empty { color: #435686; }
+      a { color: inherit; text-decoration: underline 2px #3ea2f7; text-underline-offset: 0.2em; }
+      label { display: block; font-weight: 500; }
+      input, textarea {
+        box-sizing: border-box;
+        width: 100%;
+        margin-top: 0.3rem;
+        padding: 0.55rem 0.8rem;
+        border: 1px solid #cbd2e3;
+        border-radius: 12px;
+        font: inherit;
+        color: inherit;
+      }
+      textarea { height: 9rem; font: 0.8125rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
+      details { margin-top: 0.75rem; }
+      summary { margin-bottom: 0.75rem; font-weight: 500; cursor: pointer; }
+      details label { margin-bottom: 0.75rem; }
+      button {
+        display: block;
+        width: 100%;
+        margin-bottom: 0.5rem;
+        padding: 0.6rem 1rem;
+        border: 1px solid #cbd2e3;
+        border-radius: 12px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      button b { display: block; font-weight: 600; }
+      button:hover { background: #e5f1fd; }
+      button:disabled { opacity: 0.6; }
+      :focus-visible { outline: 2px solid #17223e; outline-offset: 2px; }
+      ol { list-style: none; }
+      li {
+        margin-bottom: 1rem;
+        padding: 1rem 1.25rem;
+        border: 1px solid #cbd2e3;
+        border-radius: 12px;
+        background: #fff;
+      }
+      li p { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+      time { color: #435686; font-weight: 400; }
+      pre {
+        margin: 0.6rem 0 0;
+        padding: 0.7rem 0.9rem;
+        border-radius: 8px;
+        font: 0.875rem/1.55 ui-monospace, Menlo, Consolas, monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .code { background: #17223e; color: #fff; }
+      .result { background: #caf0cc; color: #17223e; }
+      .error { background: #f5cccf; color: #17223e; }
+      @media (max-width: 50rem) { main { display: block; } section, main > div { margin-top: 2rem; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Boutique de démo</h1>
+        <p>
+          Chaque bouton appelle le service de notifications comme le ferait une vraie app. Le statut
+          « queued » veut dire accepté : l'envoi se fait juste après.
+          <a href="%DASHBOARD_URL%/apps/boutique">Voir le résultat dans le dashboard</a>
+        </p>
+      </header>
+
+      <div>
+        <label>
+          Email du client
+          <input id="email" type="email" value="client@exemple.fr" />
+        </label>
+
+        <h2>Commandes</h2>
+        <button data-action="paid"><b>Commande payée</b> <small>Un email</small></button>
+        <button data-action="shipped"><b>Colis expédié</b> <small>Un email et un push</small></button>
+        <button data-action="cart"><b>Panier oublié</b> <small>Un push</small></button>
+        <button data-action="replay">
+          <b>Rejouer le dernier envoi</b> <small>Même idempotencyKey : rien ne part en double</small>
+        </button>
+
+        <h2>Téléphone du client</h2>
+        <button data-action="login">
+          <b>Se connecter dans l'app mobile</b> <small>Enregistre l'appareil : il recevra les push</small>
+        </button>
+        <button data-action="logout">
+          <b>Se déconnecter</b> <small>Retire l'appareil</small>
+        </button>
+        <details>
+          <summary>Recevoir de vrais push dans ce navigateur</summary>
+          <label>
+            Bloc firebaseConfig
+            <textarea id="config" spellcheck="false" placeholder="const firebaseConfig = { … }"></textarea>
+          </label>
+          <label>
+            Clé publique Web Push
+            <input id="vapid" autocomplete="off" spellcheck="false" />
+          </label>
+          <button id="browser">
+            <b>Inscrire ce navigateur</b>
+            <small>Il remplace le faux téléphone. Les étapes Firebase sont dans le README.</small>
+          </button>
+        </details>
+
+        <h2>Erreurs</h2>
+        <button data-action="unknown">
+          <b>Événement sans message</b> <small>Refusé : rien n'est écrit pour lui dans le dashboard</small>
+        </button>
+        <button data-action="badKey"><b>Mauvaise clé</b> <small>Refusé : pas d'accès</small></button>
+      </div>
+
+      <section aria-label="Appels au service">
+        <p class="empty">Les appels et leurs réponses s'afficheront ici.</p>
+        <ol aria-live="polite"></ol>
+      </section>
+    </main>
+
+    <script>
+      const list = document.querySelector('ol');
+
+      /** Tout passe par textContent : rien de ce que renvoie le service n'est interprété. */
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        node.textContent = text;
+        return node;
+      }
+
+      const format = (result) =>
+        typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+
+      /** Envoie un clic au serveur de la boutique, puis affiche l'appel et sa réponse. */
+      async function run(button, action, form) {
+        button.disabled = true;
+        const answer = await fetch(`/${action}`, {
+          method: 'POST',
+          body: JSON.stringify({ email: document.querySelector('#email').value, ...form }),
+        })
+          .then((res) => res.json())
+          .catch(() => ({ code: '', error: "L'app de démo ne répond plus." }));
+        button.disabled = false;
+        show(button, answer);
+      }
+
+      function show(button, answer) {
+        document.querySelector('.empty')?.remove();
+        const title = element('p', '', button.querySelector('b').textContent);
+        title.append(element('time', '', new Date().toLocaleTimeString('fr-FR')));
+        const item = document.createElement('li');
+        item.append(title);
+        if (answer.code) item.append(element('pre', 'code', answer.code));
+        item.append(
+          answer.error
+            ? element('pre', 'error', answer.error)
+            : element('pre', 'result', format(answer.result)),
+        );
+        list.prepend(item);
+      }
+
+      for (const button of document.querySelectorAll('[data-action]')) {
+        button.addEventListener('click', () => run(button, button.dataset.action));
+      }
+
+      // De vrais push : le navigateur s'inscrit chez Firebase, comme le ferait un téléphone.
+      const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
+      const config = document.querySelector('#config');
+      const vapid = document.querySelector('#vapid');
+      const browser = document.querySelector('#browser');
+      config.value = localStorage.getItem('config') ?? '';
+      vapid.value = localStorage.getItem('vapid') ?? '';
+
+      async function register() {
+        // Lit les lignes « nom: "valeur" » du bloc collé, sans l'exécuter.
+        const options = Object.fromEntries(
+          [...config.value.matchAll(/(\w+)["']?\s*:\s*["']([^"']+)["']/g)].map((m) => [m[1], m[2]]),
+        );
+        const missing = ['apiKey', 'projectId', 'messagingSenderId', 'appId'].filter((k) => !options[k]);
+        if (missing.length) throw new Error(`Il manque ${missing.join(', ')} dans le bloc firebaseConfig.`);
+        const vapidKey = vapid.value.trim();
+        if (!vapidKey) throw new Error('Il manque la clé publique Web Push.');
+        if (Notification.permission === 'denied') {
+          throw new Error("Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du navigateur, à gauche de l'adresse.");
+        }
+        localStorage.setItem('config', config.value);
+        localStorage.setItem('vapid', vapidKey);
+
+        const { initializeApp } = await import(`${SDK}/firebase-app.js`);
+        const messaging = await import(`${SDK}/firebase-messaging.js`);
+        if (!(await messaging.isSupported())) {
+          throw new Error('Ce navigateur ne reçoit pas les push. Essayez Chrome ou Firefox, hors navigation privée.');
+        }
+        // Même configuration, même nom : le navigateur garde son identifiant d'une visite à l'autre.
+        const instance = messaging.getMessaging(initializeApp(options, Object.values(options).join()));
+        return new Promise((resolve, reject) => {
+          messaging.onRegistered(instance, resolve); // reçoit le Firebase Installation ID
+          messaging.register(instance, { vapidKey }).catch(reject);
+        });
+      }
+
+      browser.addEventListener('click', async () => {
+        browser.disabled = true;
+        try {
+          await run(browser, 'browser', { fid: await register() });
+        } catch (e) {
+          show(browser, { error: e.message });
+        }
+        browser.disabled = false;
+      });
+    </script>
+  </body>
+</html>

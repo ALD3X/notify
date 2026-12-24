@@ -1,0 +1,3 @@
+# Ce qui change en accp. Le reste vient de values.yaml, et les secrets de env/accp/.
+dashboard:
+  host: notify-accp.exemple.fr # à remplacer par la vraie adresse

@@ -1,0 +1,84 @@
+name: notify  # nom du projet Docker (volumes notify_postgres, notify_redis), indépendant du dossier
+# Tout le service en local : docker compose up --build
+# API : http://localhost:3100    Dashboard : http://localhost:3101
+# Boutique de démo : http://localhost:3102
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: notify
+      POSTGRES_PASSWORD: notify
+      POSTGRES_DB: notify
+    # Ports décalés pour ne pas gêner un Postgres ou un Redis déjà installé
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: pg_isready -U notify -h 127.0.0.1
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    # noeviction : sinon Redis peut supprimer des jobs quand la mémoire est pleine
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    ports: ["127.0.0.1:6380:6379"]
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: redis-cli ping
+      interval: 2s
+      retries: 30
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://notify:notify@postgres:5432/notify
+      REDIS_URL: redis://redis:6379
+      FCM_DIR: /secrets
+      # Lus dans .env s'il existe. Sans lui, rien ne part vraiment.
+      DRY_RUN: ${DRY_RUN:-true}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+      SENDGRID_API_URL: ${SENDGRID_API_URL:-}
+      SENDGRID_WEBHOOK_KEY: ${SENDGRID_WEBHOOK_KEY:-}
+      # Clé de test. Mets la tienne dans .env avant de déposer une vraie clé Firebase.
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-Y2xlLWRlLXRlc3QtcG91ci1lc3NhaXMtZW4tbG9jYWw=}
+      TIMEZONE: ${TIMEZONE:-Europe/Paris}
+      CONTENT_RETENTION_DAYS: ${CONTENT_RETENTION_DAYS:-30}
+      # Clé de demo-app, créée par la commande « cli.js demo »
+      DEMO_API_KEY: &demo-key ntf_boutique-de-demo
+    volumes: ["./secrets:/secrets:ro"]
+    ports: ["127.0.0.1:3100:3100"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: wget -qO- http://127.0.0.1:3100/health/ready
+      interval: 3s
+      retries: 20
+
+  dashboard:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_URL: http://api:3100
+      NOTIFY_URL: http://localhost:3100 # affichée avec les clés, à copier dans les apps
+    ports: ["127.0.0.1:3101:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  # Une petite app avec des boutons pour simuler des envois. Pour les tests uniquement.
+  demo-app:
+    image: node:24-alpine
+    working_dir: /app/apps/demo-app
+    command: node server.ts
+    init: true
+    environment:
+      NOTIFY_URL: http://api:3100
+      NOTIFY_API_KEY: *demo-key
+      DASHBOARD_URL: http://localhost:3101
+    volumes: ["./apps/demo-app:/app/apps/demo-app:ro", "./client:/app/client:ro"]
+    ports: ["127.0.0.1:3102:3102"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  postgres:
+  redis:

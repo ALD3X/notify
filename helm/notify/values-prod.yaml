@@ -1,0 +1,3 @@
+# Ce qui change en prod. Le reste vient de values.yaml, et les secrets de env/prod/.
+dashboard:
+  host: notify.exemple.fr # à remplacer par la vraie adresse

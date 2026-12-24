@@ -1,0 +1,34 @@
+image:
+  registry: ghcr.io/ton-compte # remplacé par la CI
+  tag: latest # remplacé par la CI
+  pullSecret: "" # à remplir si les images sont privées
+
+# Secrets envoyés par helm/secrets.sh (voir le README). La CI n'y touche pas.
+secretName: notify # DATABASE_URL, REDIS_URL, SENDGRID_API_KEY, SENDGRID_WEBHOOK_KEY, ENCRYPTION_KEY
+fcmSecretName: notify-fcm # facultatif : les clés Firebase en fichiers, si tu ne les déposes pas dans le dashboard
+
+env:
+  DRY_RUN: "false" # "true" : tout fonctionne, mais rien n'est envoyé
+  SENDGRID_API_URL: https://api.sendgrid.com # https://api.eu.sendgrid.com pour un sous-compte UE
+  TIMEZONE: Europe/Paris # découpage des jours dans les stats
+  CONTENT_RETENTION_DAYS: "30" # ensuite le contenu est effacé, les stats restent
+
+ingress:
+  className: "" # vide = ingress controller par défaut du cluster
+  clusterIssuer: letsencrypt # ClusterIssuer cert-manager qui fournit le HTTPS
+
+dashboard:
+  host: notify.exemple.fr
+  replicas: 1
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 384Mi }
+
+api:
+  # Vide = API joignable seulement depuis le cluster. À remplir si une app tourne
+  # ailleurs : seuls /notify et /devices sont alors exposés, jamais /admin.
+  host: ""
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }

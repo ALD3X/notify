@@ -1,0 +1,52 @@
+import type { ComponentProps, ReactNode } from 'react';
+
+interface FieldProps extends ComponentProps<'input'> {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+}
+
+/** Un champ, son libellé et son aide. name vaut id par défaut. */
+export function Field({ label, hint, ...input }: FieldProps) {
+  const hintId = hint ? `${input.id}-hint` : undefined;
+  return (
+    <div className="field">
+      <label htmlFor={input.id}>{label}</label>
+      <input name={input.id} aria-describedby={hintId} {...input} />
+      {hint && <p id={hintId}>{hint}</p>}
+    </div>
+  );
+}
+
+/** Toujours présent dans la page : un lecteur d'écran annonce ainsi l'erreur. */
+export function FormError({ children }: { children?: ReactNode }) {
+  return (
+    <p role="alert" className="form-error">
+      {children}
+    </p>
+  );
+}
+
+export function SenderFields({ name, email }: { name?: string; email?: string }) {
+  return (
+    <>
+      <Field
+        id="senderName"
+        label="Nom de l'expéditeur"
+        hint="Affiché dans la boîte mail du destinataire."
+        placeholder="Ma Boutique"
+        defaultValue={name}
+        maxLength={80}
+      />
+      <Field
+        id="senderEmail"
+        label="Adresse de l'expéditeur"
+        hint="Son domaine doit être authentifié dans SendGrid, sinon les emails sont refusés."
+        type="email"
+        placeholder="no-reply@boutique.fr"
+        defaultValue={email}
+        required
+      />
+    </>
+  );
+}

@@ -1,0 +1,73 @@
+{{- $c := dict "root" $ "name" "api" "port" 3100 -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-api
+  labels:
+    {{- include "notify.labels" $c | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      {{- include "notify.selector" $c | nindent 6 }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        {{- include "notify.labels" $c | nindent 8 }}
+    spec:
+      {{- include "notify.podSpec" $c | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ include "notify.image" $c }}
+          securityContext:
+            {{- include "notify.containerSecurity" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3100
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          env:
+            - name: FCM_DIR
+              value: /secrets/fcm
+            {{- range $name, $value := .Values.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          volumeMounts:
+            # Kubernetes met ce dossier à jour quand le secret change : ajouter
+            # une app ou remplacer une clé ne demande pas de redéploiement.
+            - name: fcm
+              mountPath: /secrets/fcm
+              readOnly: true
+          # Laisse jusqu'à 3 minutes aux migrations de base de données
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              # Le temps que le trafic soit redirigé vers les autres pods
+              exec: { command: [sleep, "5"] }
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+      volumes:
+        - name: fcm
+          secret:
+            secretName: {{ .Values.fcmSecretName }}
+            optional: true
+            defaultMode: 0440
+---
+{{ include "notify.service" $c }}
+{{- with .Values.api.host }}
+---
+{{ include "notify.ingress" (merge (dict "host" . "paths" (list (dict "path" "/notify" "to" "api") (dict "path" "/devices" "to" "api"))) $c) }}
+{{- end }}

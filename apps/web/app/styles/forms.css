@@ -1,0 +1,364 @@
+/* Formulaires, clés d'accès et éditeur de message */
+
+.form,
+.field {
+  display: grid;
+}
+
+.form {
+  gap: 1.25rem;
+  max-width: 36rem;
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.form > button {
+  justify-self: start;
+}
+
+.field label {
+  margin-bottom: 0.3rem;
+  font-weight: 500;
+}
+
+.field p,
+.hint {
+  margin-top: 0.3rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+input:not([type='checkbox']),
+select,
+textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--blue-dark);
+  outline: 1px solid var(--blue-dark);
+  outline-offset: 0;
+}
+
+::placeholder {
+  color: var(--neutral);
+  opacity: 0.8;
+}
+
+textarea {
+  font: 0.875rem/1.6 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+/* En dessous de 16 px, l'iPhone zoome sur le champ quand on le touche. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--grey-border);
+}
+
+legend {
+  float: left; /* sinon la légende se place sur la bordure */
+  padding: 0;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--blue-dark);
+}
+
+.submit,
+.form-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.submit .danger {
+  margin-left: auto;
+}
+
+.form-inline {
+  align-items: flex-end;
+}
+
+.form-inline .field {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+/* Filtres et pages du journal */
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  align-items: end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.filters button {
+  justify-self: start;
+}
+
+.filters a {
+  justify-self: start;
+  padding-block: 0.5rem;
+}
+
+.pages {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
+
+[role='status'] {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.form-error {
+  color: var(--error);
+  font-weight: 500;
+}
+
+/* Vides, ils ne doivent pas créer d'espace dans la grille. */
+.form-error:empty,
+[role='status']:empty {
+  position: absolute;
+}
+
+/* Zone de dépôt d'un fichier */
+
+.drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 1.5rem 1.25rem;
+  border: 1px dashed var(--blue-grey);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.drop input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.drop input:disabled {
+  cursor: progress;
+}
+
+.drop svg {
+  margin-bottom: 0.25rem;
+  color: var(--blue-grey);
+}
+
+.drop strong {
+  font-weight: 600;
+}
+
+.drop span {
+  color: var(--blue-grey);
+}
+
+.drop:hover,
+.drop[data-over='true'] {
+  border-color: var(--blue-dark);
+  background: var(--blue-light);
+}
+
+.drop:focus-within {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: 2px;
+}
+
+/* Texte à copier, et clé affichée une seule fois */
+
+.copy-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.copy-block pre {
+  flex: 1 1 20rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--blue-dark);
+  color: var(--white);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-block: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 8px;
+  background: var(--blue-light);
+  color: var(--blue-dark);
+  font-weight: 400;
+}
+
+.panel-header + .notice {
+  margin-top: 0;
+}
+
+.notice strong {
+  font-weight: 600;
+}
+
+.keys {
+  margin-bottom: 1.25rem;
+}
+
+.keys li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-block: 0.9rem;
+  border-bottom: 1px solid var(--grey-border);
+}
+
+.keys strong {
+  margin-right: 0.75rem;
+  font-weight: 600;
+}
+
+.keys p {
+  color: var(--blue-grey);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Éditeur de message */
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.previews {
+  display: grid;
+  gap: 1rem;
+}
+
+.preview-email {
+  overflow: hidden;
+  border: 1px solid var(--grey-border);
+  border-radius: 8px;
+}
+
+.preview-email header {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--grey-border);
+  background: var(--grey-light);
+}
+
+.preview-email p {
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.preview-email h3,
+.preview-push h3 {
+  font: 600 0.9375rem/1.4 var(--font-text);
+  overflow-wrap: anywhere;
+}
+
+.preview-email iframe {
+  display: block;
+  width: 100%;
+  height: 13rem;
+  border: 0;
+}
+
+.preview-push {
+  padding: 0.75rem 1rem;
+  border-radius: 16px;
+  background: var(--blue-light);
+}
+
+.values {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem 1rem;
+  max-width: none;
+  margin-top: 1.25rem;
+}
+
+.values h3 {
+  grid-column: 1 / -1;
+}
+
+.results {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  color: var(--blue-dark);
+  font-weight: 400;
+}
+
+.results .badge {
+  margin-inline: 0.6rem;
+}
+
+@media (max-width: 64rem) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

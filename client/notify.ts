@@ -1,0 +1,62 @@
+// À copier dans chaque app, côté serveur uniquement (Nest, ou route handler Next).
+// Ne mets jamais NOTIFY_API_KEY dans une variable NEXT_PUBLIC_ ni dans l'app mobile.
+
+async function call(method: string, path: string, body: unknown): Promise<Response> {
+  const { NOTIFY_URL, NOTIFY_API_KEY } = process.env;
+  if (!NOTIFY_URL || !NOTIFY_API_KEY) {
+    throw new Error('NOTIFY_URL et NOTIFY_API_KEY doivent être définies');
+  }
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${NOTIFY_URL}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': NOTIFY_API_KEY },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => null);
+
+    if (res?.ok) return res;
+    if (res && res.status < 500) {
+      // La requête est refusée : la renvoyer ne changerait rien.
+      throw new Error(`notify ${res.status} : ${await res.text()}`);
+    }
+    if (attempt === 3) {
+      throw new Error(`notify ne répond pas (${res?.status ?? 'réseau'})`);
+    }
+    // Réessayer est sans risque : idempotencyKey évite les doublons.
+    await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+  }
+}
+
+export interface NotifyInput {
+  userId: string;
+  event: string;
+  /** Unique par événement métier, ex. "order42:shipped" */
+  idempotencyKey: string;
+  /** Sans adresse, seul le push part. */
+  email?: string;
+  data?: Record<string, unknown>;
+}
+
+/** Ce que le service a accepté, par canal. L'envoi lui-même se fait juste après. */
+export interface NotifyResult {
+  channel: 'email' | 'push';
+  id?: string;
+  status: 'queued' | 'sent' | 'skipped' | 'failed';
+}
+
+export async function notify(input: NotifyInput): Promise<NotifyResult[]> {
+  return (await call('POST', '/notify', input)).json();
+}
+
+/** fid : Firebase Installation ID. token : ancien identifiant, déprécié par Firebase. */
+export type Device = { fid: string } | { token: string };
+
+/** À appeler quand l'app mobile reçoit son FID, puis à chaque lancement. */
+export async function registerDevice(userId: string, device: Device): Promise<void> {
+  await call('POST', '/devices', { userId, ...device });
+}
+
+/** À appeler à la déconnexion. */
+export async function unregisterDevice(device: Device): Promise<void> {
+  await call('DELETE', '/devices', device);
+}

@@ -1,0 +1,84 @@
+import { BullModule } from '@nestjs/bullmq';
+import { Inject, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
+import { Pool, type PoolConfig } from 'pg';
+import { AdminController } from './admin/admin.controller.js';
+import { AppsController } from './admin/apps.controller.js';
+import { AppsService } from './admin/apps.service.js';
+import { AuthService, SessionGuard } from './admin/auth.service.js';
+import { LogService } from './admin/log.service.js';
+import { MessagesService } from './admin/messages.service.js';
+import { StatsService } from './admin/stats.service.js';
+import { ApiKeyGuard } from './api-key.guard.js';
+import { EmailProcessor } from './email.processor.js';
+import { FcmService } from './fcm.service.js';
+import { HealthController } from './health.controller.js';
+import { MaintenanceService } from './maintenance.service.js';
+import { NotifyController } from './notify.controller.js';
+import { NotifyService } from './notify.service.js';
+import { PushProcessor } from './push.processor.js';
+import { SendGridWebhookController } from './sendgrid-webhook.controller.js';
+import { STATS_DB } from './stats-db.js';
+import { TrackingService } from './tracking.service.js';
+
+const defaultJobOptions = {
+  // 5 s, 10 s, 20 s... soit environ 40 minutes d'essais si SendGrid ou Firebase tombe
+  attempts: 10,
+  backoff: { type: 'exponential', delay: 5_000 },
+  removeOnComplete: 1_000,
+  removeOnFail: 5_000,
+};
+
+function createPool(config?: PoolConfig) {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, ...config });
+  // Sans écouteur, une coupure de Postgres arrêterait le processus.
+  pool.on('error', (e) => new Logger('postgres').error(e.message));
+  return pool;
+}
+
+@Module({
+  imports: [
+    BullModule.forRoot({ connection: { url: process.env.REDIS_URL } }),
+    BullModule.registerQueue(
+      { name: 'email', defaultJobOptions },
+      { name: 'push', defaultJobOptions },
+    ),
+  ],
+  controllers: [
+    NotifyController,
+    AdminController,
+    AppsController,
+    SendGridWebhookController,
+    HealthController,
+  ],
+  providers: [
+    { provide: Pool, useFactory: () => createPool() },
+    {
+      provide: STATS_DB,
+      useFactory: () => createPool({ max: 4, statement_timeout: 15_000 }),
+    },
+    ApiKeyGuard,
+    AuthService,
+    SessionGuard,
+    StatsService,
+    LogService,
+    TrackingService,
+    AppsService,
+    MessagesService,
+    FcmService,
+    NotifyService,
+    MaintenanceService,
+    EmailProcessor,
+    PushProcessor,
+  ],
+})
+export class AppModule implements OnApplicationShutdown {
+  constructor(
+    private readonly db: Pool,
+    @Inject(STATS_DB) private readonly statsDb: Pool,
+  ) {}
+
+  // Dernière étape de l'arrêt : les jobs en cours sont déjà terminés.
+  async onApplicationShutdown() {
+    await Promise.all([this.db.end(), this.statsDb.end()]);
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    "test": {},
+    // Les tests de l'API portent sur le code compilé
+    "api#test": {
+      "dependsOn": ["build"]
+    },
+    // Avec de vrais Postgres et Redis : le résultat ne dépend pas que du code
+    "api#test:integration": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL", "REDIS_URL"]
+    },
+    // Sans passThroughEnv, Turbo ignorerait « DRY_RUN=true pnpm dev »
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    }
+  }
+}

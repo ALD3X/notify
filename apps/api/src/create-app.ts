@@ -1,0 +1,40 @@
+import 'reflect-metadata';
+import {
+  BadRequestException,
+  type ValidationError,
+  ValidationPipe,
+} from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Pool } from 'pg';
+import { AppModule } from './app.module.js';
+import { migrate } from './migrate.js';
+
+/** Les messages des DTO, sans le nom du champ que Nest ajoute devant. */
+const messages = (errors: ValidationError[]): string[] =>
+  errors.flatMap((e) => [
+    ...Object.values(e.constraints ?? {}),
+    ...messages(e.children ?? []),
+  ]);
+
+/** Crée l'app et met la base à jour. Les workers démarrent avec listen(). */
+export async function createApp() {
+  for (const name of ['DATABASE_URL', 'REDIS_URL']) {
+    if (!process.env[name]) throw new Error(`Variable manquante : ${name}`);
+  }
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true, // la signature de SendGrid porte sur le corps exact
+  });
+  app.useBodyParser('json', { limit: '1mb' }); // contenu HTML des emails
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      stopAtFirstError: true,
+      exceptionFactory: (errors) => new BadRequestException(messages(errors)),
+    }),
+  );
+  app.enableShutdownHooks(); // laisse les jobs en cours se terminer
+  await migrate(app.get(Pool));
+  return app;
+}

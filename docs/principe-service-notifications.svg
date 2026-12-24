@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 796" role="img" aria-labelledby="titre description" xmlns:c2pa="http://c2pa.org/manifest">
+  <title id="titre">Comment part une notification</title>
+  <desc id="description">Une app signale un événement au service de notifications. L'API vérifie sa clé et remplit le message, la file d'attente le garde et réessaie les échecs, puis l'envoi part par SendGrid pour les emails et par Firebase pour les push Android, iPhone et navigateur. SendGrid renvoie le devenir de chaque email. L'équipe règle et suit tout dans le dashboard.</desc>
+
+  <defs>
+    <style>
+      text { font: 400 14px Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; fill: #17223e; }
+      .titre { font: 500 26px Borna, Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+      .nom { font-size: 15px; font-weight: 600; }
+      .service { font-size: 17px; font-weight: 600; }
+      .discret { fill: #435686; }
+      .outils { font-size: 14px; font-weight: 400; fill: #435686; }
+      .chiffre { font-size: 13px; font-weight: 600; fill: #ffffff; text-anchor: middle; }
+      .carte { fill: #ffffff; stroke: #cbd2e3; }
+      .pastille { fill: #17223e; }
+      .trait { fill: none; stroke: #17223e; stroke-width: 1.6; }
+      .retour { fill: none; stroke: #435686; stroke-width: 1.6; stroke-dasharray: 5 4; }
+      .icone { fill: none; stroke: #435686; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+    <marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#17223e" />
+    </marker>
+    <marker id="fleche-retour" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10z" fill="#435686" />
+    </marker>
+    <symbol id="key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+    <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" /></symbol>
+    <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14a9 3 0 0 0 18 0V5" /><path d="M3 12a9 3 0 0 0 18 0" /></symbol>
+    <symbol id="mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></symbol>
+    <symbol id="smartphone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" /><path d="M12 18h.01" /></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></symbol>
+  </defs>
+
+  <rect width="960" height="796" rx="16" fill="#ffffff" />
+  <text class="titre" x="40" y="50">Comment part une notification</text>
+  <text class="discret" x="40" y="78">L'app dit ce qui s'est passé. Le service choisit le texte et le canal, envoie, puis suit le résultat.</text>
+
+  <!-- Tout est posé sur quatre colonnes : 40-232, 256-448, 472-664 et 704-920 -->
+
+  <!-- Les apps et l'équipe -->
+  <rect class="carte" x="40" y="108" width="192" height="56" rx="10" />
+  <use class="icone" href="#key-round" x="98" y="126" width="20" height="20" />
+  <text class="nom" x="128" y="141">App 1</text>
+  <rect class="carte" x="256" y="108" width="192" height="56" rx="10" />
+  <use class="icone" href="#key-round" x="314" y="126" width="20" height="20" />
+  <text class="nom" x="344" y="141">App 2</text>
+  <rect class="carte" x="472" y="108" width="192" height="56" rx="10" />
+  <use class="icone" href="#key-round" x="530" y="126" width="20" height="20" />
+  <text class="nom" x="560" y="141">App 3</text>
+  <rect class="carte" x="704" y="108" width="216" height="56" rx="10" />
+  <use class="icone" href="#users" x="751" y="126" width="20" height="20" />
+  <text class="nom" x="781" y="141">Votre équipe</text>
+
+  <!-- Le service -->
+  <rect x="24" y="250" width="912" height="262" rx="16" fill="#e5f1fd" />
+  <text class="service" x="160" y="283">Service de notifications<tspan class="outils" dx="16">NestJS, BullMQ, Redis, Postgres, Next.js</tspan></text>
+
+  <!-- 1. L'app signale un événement -->
+  <path class="trait" d="M568 164v14a6 6 0 0 1-6 6H136M352 164v20" />
+  <path class="trait" d="M136 164v139" marker-end="url(#fleche)" />
+  <circle class="pastille" cx="171" cy="209" r="11" />
+  <text class="chiffre" x="171" y="213.5">1</text>
+  <text x="190" y="214">L'app signale un événement : « colis expédié », pour Camille.</text>
+  <text class="discret" x="190" y="235">Elle a déjà enregistré le téléphone de Camille à la connexion.</text>
+
+  <!-- 2. API -->
+  <rect class="carte" x="40" y="304" width="192" height="96" rx="10" />
+  <circle class="pastille" cx="67" cy="330" r="11" />
+  <text class="chiffre" x="67" y="334.5">2</text>
+  <text class="nom" x="86" y="335">API</text>
+  <text x="56" y="363">Vérifie la clé de l'app,</text>
+  <text x="56" y="383">remplit le message</text>
+
+  <!-- 3. File d'attente -->
+  <path class="trait" d="M232 352h23" marker-end="url(#fleche)" />
+  <rect class="carte" x="256" y="304" width="192" height="96" rx="10" />
+  <circle class="pastille" cx="283" cy="330" r="11" />
+  <text class="chiffre" x="283" y="334.5">3</text>
+  <text class="nom" x="302" y="335">File d'attente</text>
+  <text x="272" y="363">Réessaie les échecs,</text>
+  <text x="272" y="383">sans doublon</text>
+
+  <!-- 4. Envoi -->
+  <path class="trait" d="M448 352h23" marker-end="url(#fleche)" />
+  <rect class="carte" x="472" y="304" width="192" height="96" rx="10" />
+  <circle class="pastille" cx="499" cy="330" r="11" />
+  <text class="chiffre" x="499" y="334.5">4</text>
+  <text class="nom" x="518" y="335">Envoi</text>
+  <text x="488" y="363">Par email, par push</text>
+  <text x="488" y="383">ou les deux</text>
+
+  <!-- Base de données -->
+  <rect class="carte" x="40" y="436" width="408" height="60" rx="10" />
+  <use class="icone" href="#database" x="56" y="455" width="22" height="22" />
+  <text class="nom" x="92" y="461">Base de données</text>
+  <text x="92" y="481">Apps, messages, appareils, historique</text>
+  <path class="trait" d="M136 401v34" marker-start="url(#fleche)" marker-end="url(#fleche)" />
+  <path class="trait" d="M520 400v60a6 6 0 0 1-6 6h-65" marker-end="url(#fleche)" />
+
+  <!-- Dashboard -->
+  <path class="trait" d="M812 165v138" marker-start="url(#fleche)" marker-end="url(#fleche)" />
+  <text class="discret" x="826" y="214">règle et suit</text>
+  <rect class="carte" x="704" y="304" width="216" height="192" rx="10" />
+  <text class="nom" x="720" y="335">Dashboard</text>
+  <text class="discret" x="720" y="365">Régler</text>
+  <text x="720" y="385">Accès des apps, textes,</text>
+  <text x="720" y="405">clés Firebase</text>
+  <text class="discret" x="720" y="437">Suivre</text>
+  <text x="720" y="457">KPI en temps réel,</text>
+  <text x="720" y="477">journal des envois</text>
+
+  <!-- Vers SendGrid et Firebase -->
+  <path class="trait" d="M616 400v179" marker-end="url(#fleche)" />
+  <path class="trait" d="M616 546H358a6 6 0 0 0-6 6v27" marker-end="url(#fleche)" />
+  <rect class="carte" x="40" y="580" width="408" height="64" rx="10" />
+  <text class="nom" x="56" y="608">SendGrid</text>
+  <text x="56" y="629">Envoie les emails</text>
+  <rect class="carte" x="472" y="580" width="448" height="64" rx="10" />
+  <text class="nom" x="488" y="608">Firebase</text>
+  <text x="488" y="629">Envoie les push, avec une clé par app</text>
+
+  <!-- 5. Suivi des emails -->
+  <path class="retour" d="M88 580v-83" marker-end="url(#fleche-retour)" />
+  <circle class="pastille" cx="115" cy="546" r="11" />
+  <text class="chiffre" x="115" y="550.5">5</text>
+  <text x="134" y="551">Livré, ouvert, rejeté</text>
+
+  <!-- Les destinataires -->
+  <path class="trait" d="M244 644v63" marker-end="url(#fleche)" />
+  <path class="trait" d="M541 644v63" marker-end="url(#fleche)" />
+  <path class="trait" d="M696 644v63" marker-end="url(#fleche)" />
+  <path class="trait" d="M851 644v63" marker-end="url(#fleche)" />
+  <text class="discret" x="708" y="680">par Apple, clé .p8</text>
+  <rect class="carte" x="40" y="708" width="408" height="56" rx="10" />
+  <use class="icone" href="#mail" x="191" y="726" width="20" height="20" />
+  <text class="nom" x="221" y="741">Boîte mail</text>
+  <rect class="carte" x="472" y="708" width="138" height="56" rx="10" />
+  <use class="icone" href="#smartphone" x="497" y="726" width="20" height="20" />
+  <text class="nom" x="524" y="741">Android</text>
+  <rect class="carte" x="627" y="708" width="138" height="56" rx="10" />
+  <use class="icone" href="#smartphone" x="657" y="726" width="20" height="20" />
+  <text class="nom" x="684" y="741">iPhone</text>
+  <rect class="carte" x="782" y="708" width="138" height="56" rx="10" />
+  <use class="icone" href="#globe" x="797" y="726" width="20" height="20" />
+  <text class="nom" x="825" y="741">Navigateur</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo5N2Q4MTYwYS0wNzlkLTRhYWQtYTI1MC05OWY5NGY0NDEzMjAAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaLQ7FQd6K6UqSbjpBaO5VScAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowY2Y1NTgyZC0xNmIwLTQzNmUtYWU2OS03YjE5ZGYyMDFmYThscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo7zCZmEeWsPb3USgz2DMgYwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggIpyqNJuEiEDN4fPg2sxhHp1LyIr3TBOEY6xBklcLxaykZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaMS/XMgH8jrWACRL08OnikUAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIEzLdMppWr/OZot5fJNWJSwmzSYmH+h9n7iJyL+E54kaZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSRTZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjk3ZDgxNjBhLTA3OWQtNGFhZC1hMjUwLTk5Zjk0ZjQ0MTMyMC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjVlOGM0NjhkLTJmZmItNDI1My05ZDcyLTcwNTg2MTk1OGQ3OXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAinKo0m4SIQM3h8+DazGEenUvIivdME4RjrEGSVwvFrKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggVuDTBAra18Yz4R6ilGMbAiLijSQWaYlX+paLmMCp1D6iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg49TvNZFRdEd+WZ8UpmnRxDpk3XfbBwAznJDVV8L6XbF0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQELziWGicoXOEA8KiRGQ1r8n0ie4nJ9KCsanhgZ/yvRdhwRZgdkXwXOAoTfJFEQzws4P96PU9j1QkdiTjeFIgB0=</c2pa:manifest></metadata></svg>

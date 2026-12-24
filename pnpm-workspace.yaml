@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+
+# Demandé par pnpm deploy, qui prépare l'image Docker de l'API
+injectWorkspacePackages: true
+
+# Scripts d'installation inutiles ici. Les refuser évite un avertissement à chaque pnpm install.
+allowBuilds:
+  '@firebase/util': false
+  msgpackr-extract: false
+  protobufjs: false

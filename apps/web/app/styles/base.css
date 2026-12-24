@@ -1,0 +1,224 @@
+/*
+ * Charte graphique DVGroup (Confluence, espace Serial codeur, « Charte graphique des
+ * couleurs »). Toutes les couleurs du dashboard viennent d'ici.
+ * Polices : Borna pour les titres, Inter pour les textes.
+ */
+
+/* Borna est sous licence, son fichier n'est donc pas fourni avec le projet. Il se dépose
+   dans public/fonts/, sous ce nom. Sans lui, les titres s'affichent en Inter. */
+@font-face {
+  font-family: 'Borna';
+  src:
+    local('Borna Medium'),
+    local('Borna-Medium'),
+    url('/fonts/Borna-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  --blue-dark: #17223e;
+  --blue: #3ea2f7;
+  --blue-grey: #435686;
+  --blue-light: #e5f1fd;
+  --grey-border: #cbd2e3;
+  --grey-light: #f8f8f8;
+  --white: #ffffff;
+
+  --error: #aa272b;
+  --error-bg: #f5cccf;
+  --warning: #8f6200;
+  --warning-bg: #ffebc0;
+  --success: #437406;
+  --success-bg: #caf0cc;
+  --neutral: #666666;
+  --neutral-bg: #e5e5e5;
+
+  --font-text: 'Inter Variable', system-ui, sans-serif;
+  --font-title: 'Borna', var(--font-text);
+
+  --radius: 12px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--grey-light);
+  color: var(--blue-dark);
+  font: 0.9375rem/1.5 var(--font-text);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd,
+pre {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font: 500 1.0625rem/1.3 var(--font-title);
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+/* Le bleu de la charte est trop clair pour du texte sur fond blanc (contraste 2,7) :
+   il souligne le lien, et le texte reste en Blue Dark. */
+a {
+  color: inherit;
+  text-decoration-color: var(--blue);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  background: var(--blue-light);
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: 2px;
+}
+
+code,
+pre {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+
+code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--blue-light);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* Boutons */
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 1.1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--blue);
+  color: var(--blue-dark);
+  font: 600 0.9375rem/1.3 var(--font-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:hover,
+.button:hover {
+  background: var(--blue-dark);
+  color: var(--white);
+}
+
+button.secondary {
+  border-color: var(--grey-border);
+  background: var(--white);
+  color: var(--blue-grey);
+}
+
+button.secondary:hover {
+  background: var(--blue-light);
+}
+
+button.danger {
+  border-color: var(--error);
+  background: var(--white);
+  color: var(--error);
+}
+
+button.danger:hover {
+  background: var(--error);
+  color: var(--white);
+}
+
+button.quiet {
+  padding-inline: 0.75rem;
+  background: none;
+  color: var(--blue-grey);
+  font-weight: 500;
+}
+
+button.quiet:hover {
+  background: var(--blue-light);
+}
+
+button:disabled,
+button:disabled:hover {
+  border-color: transparent;
+  background: var(--neutral-bg);
+  color: var(--neutral);
+  cursor: default;
+}
+
+/* Badges de statut */
+
+.badge {
+  display: inline-block;
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--neutral-bg);
+  color: var(--neutral);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge.info {
+  background: var(--blue-light);
+  color: var(--blue-grey);
+}
+
+.badge.success {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.badge.warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.badge.error {
+  background: var(--error-bg);
+  color: var(--error);
+}

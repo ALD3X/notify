@@ -1,0 +1,17 @@
+# Les images se construisent depuis la racine. Tout est exclu par défaut : un fichier
+# de secrets ajouté un jour, dans env/ ou ailleurs, ne peut pas finir dans une image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps
+
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/.env*
+**/*.tsbuildinfo
+apps/demo-app
+apps/*/test
+apps/web/vitest.config.mts

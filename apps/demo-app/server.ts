@@ -1,0 +1,144 @@
+// Une fausse boutique, pour voir ce qu'une app envoie au service et ce qu'il répond.
+// Node lance ce fichier tel quel, sans installation : node server.ts
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { json } from 'node:stream/consumers';
+import {
+  type NotifyInput,
+  notify,
+  registerDevice,
+  unregisterDevice,
+} from '../../client/notify.ts';
+
+const PORT = 3102;
+const DASHBOARD_URL = process.env.DASHBOARD_URL ?? 'http://localhost:3101';
+const userId = 'client-demo';
+let phone = { fid: 'telephone-demo' }; // un faux téléphone, ou le navigateur s'il s'inscrit
+
+let order = Date.now() % 1_000_000; // un numéro neuf à chaque lancement
+let last: NotifyInput | undefined;
+
+/** Le code qu'une vraie app écrirait, et l'appel qu'il déclenche. */
+interface Call {
+  code: string;
+  run: () => Promise<unknown>;
+}
+
+const call = (input: NotifyInput): Call => ({
+  code: `notify(${JSON.stringify(input, null, 2)})`,
+  run: () => notify(input),
+});
+
+function send(input: NotifyInput): Call {
+  last = input;
+  return call(input);
+}
+
+interface Form {
+  email?: string;
+  fid?: string;
+}
+
+/** Un élément par bouton de la page. Chaque envoi concerne une nouvelle commande. */
+const actions: Record<string, (form: Form) => Call> = {
+  paid: ({ email }) =>
+    send({
+      userId,
+      email,
+      event: 'order.paid',
+      idempotencyKey: `order${++order}:paid`,
+      data: { numero: order, prenom: 'Camille', montant: '49,90 €' },
+    }),
+  shipped: ({ email }) =>
+    send({
+      userId,
+      email,
+      event: 'order.shipped',
+      idempotencyKey: `order${++order}:shipped`,
+      data: { numero: order, prenom: 'Camille' },
+    }),
+  cart: () =>
+    send({
+      userId,
+      event: 'cart.reminder',
+      idempotencyKey: `cart${++order}:reminder`,
+      data: { articles: 3 },
+    }),
+  replay: () => {
+    if (!last) throw new Error("Rien à rejouer pour l'instant : simulez d'abord un envoi.");
+    return call(last);
+  },
+  login: () => ({
+    code: `registerDevice('${userId}', ${JSON.stringify(phone)})`,
+    run: () => registerDevice(userId, phone),
+  }),
+  logout: () => ({
+    code: `unregisterDevice(${JSON.stringify(phone)})`,
+    run: () => unregisterDevice(phone),
+  }),
+  /** Le navigateur a reçu son identifiant de Firebase : il remplace le faux téléphone. */
+  browser: ({ fid }) => {
+    if (!fid) throw new Error("Firebase n'a pas donné d'identifiant à ce navigateur.");
+    const previous = phone;
+    phone = { fid };
+    return {
+      code: `registerDevice('${userId}', ${JSON.stringify(phone)})`,
+      run: async () => {
+        if (previous.fid !== fid) await unregisterDevice(previous);
+        await registerDevice(userId, phone);
+      },
+    };
+  },
+  unknown: ({ email }) =>
+    call({ userId, email, event: 'inconnu', idempotencyKey: `order${order}:inconnu` }),
+  badKey: () => ({
+    code: "fetch(`${NOTIFY_URL}/notify`, { headers: { 'X-Api-Key': 'mauvaise-cle' }, … })",
+    run: async () => {
+      const res = await fetch(`${process.env.NOTIFY_URL}/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Api-Key': 'mauvaise-cle' },
+        body: '{}',
+      });
+      throw new Error(`notify ${res.status} : ${await res.text()}`);
+    },
+  }),
+};
+
+/** Ce que la page affiche après un clic. */
+async function perform(action: string, form: Form) {
+  let code = '';
+  try {
+    const { code: shown, run } = actions[action](form);
+    code = shown;
+    return { code, result: (await run()) ?? 'OK' };
+  } catch (e) {
+    let error = (e as Error).message;
+    if (error.startsWith('notify 401') && action !== 'badKey') {
+      error += "\nLe service ne connaît pas la clé de cette boutique. Pour la créer :";
+      error += '\ndocker compose exec api node dist/cli.js demo';
+    }
+    return { code, error };
+  }
+}
+
+const file = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+
+createServer(async (req, res) => {
+  const reply = (status: number, type: string, body: string) =>
+    res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8` }).end(body);
+
+  if (req.method === 'GET' && req.url === '/') {
+    const page = file('./index.html').replaceAll('%DASHBOARD_URL%', DASHBOARD_URL);
+    return reply(200, 'text/html', page);
+  }
+  if (req.method === 'GET' && req.url === '/firebase-messaging-sw.js') {
+    return reply(200, 'text/javascript', file('./firebase-messaging-sw.js'));
+  }
+  const action = req.url?.slice(1) ?? '';
+  if (req.method !== 'POST' || !Object.hasOwn(actions, action)) {
+    return reply(404, 'text/plain', 'Introuvable');
+  }
+  const { email, fid } = (await json(req)) as Form;
+  const answer = await perform(action, { email: email || undefined, fid });
+  reply(200, 'application/json', JSON.stringify(answer));
+}).listen(PORT, () => console.log(`Boutique de démo : http://localhost:${PORT}`));

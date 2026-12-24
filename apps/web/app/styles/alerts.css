@@ -194,3 +194,40 @@
     padding-left: 0;
   }
 }
+
+/* Envois suspendus et renvois */
+
+.paused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 8px;
+  background: var(--warning-bg);
+}
+
+.paused strong {
+  font-weight: 600;
+}
+
+.resend button {
+  min-height: 1.75rem;
+  margin-left: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  color: var(--blue-dark);
+  font-size: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--blue);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.resend-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}

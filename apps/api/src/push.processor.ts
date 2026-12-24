@@ -58,6 +58,7 @@ export class PushProcessor extends WorkerHost {
           notification: { title: n.title, body: n.body },
           // Identifiants pour ouvrir le bon écran (FCM n'accepte que des chaînes).
           data: { event: n.event, notificationId: n.id },
+          ...expiry(n.expires_at),
         })),
       );
       responses.forEach((r, k) => {
@@ -118,4 +119,15 @@ export class PushProcessor extends WorkerHost {
   onFailed(job: Job<PushJob> | undefined, err: Error) {
     return this.service.recordFailure(job, err);
   }
+}
+
+/** Passé ce délai, un téléphone éteint ou un navigateur fermé ne reçoit plus le push. */
+function expiry(at: Date | null) {
+  if (!at) return {};
+  const seconds = Math.max(0, Math.round((at.getTime() - Date.now()) / 1_000));
+  return {
+    android: { ttl: seconds * 1_000 },
+    webpush: { headers: { TTL: String(seconds) } },
+    apns: { headers: { 'apns-expiration': String(Math.floor(at.getTime() / 1_000)) } },
+  };
 }

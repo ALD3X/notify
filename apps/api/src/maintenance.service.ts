@@ -36,14 +36,17 @@ export class MaintenanceService
 
   /** Remet en file ce que Redis a perdu ou n'a pas pu recevoir. */
   async requeue() {
-    const { rows } = await this.db.query<{ id: string; channel: Channel }>(
-      `SELECT id, channel FROM notifications
-       WHERE status = 'queued' AND created_at < now() - interval '2 minutes'
-       ORDER BY created_at LIMIT 1000`,
+    const { rows } = await this.db.query<{ channel: Channel; count: number }>(
+      `SELECT n.channel, count(*)::int AS count
+       FROM notifications n JOIN apps a ON a.id = n.app_id
+       WHERE n.status = 'queued' AND a.paused_at IS NULL
+         AND COALESCE(n.queued_at, n.created_at) < now() - interval '2 minutes'
+       GROUP BY 1`,
     );
-    for (const channel of ['email', 'push'] as const) {
-      const ids = rows.filter((r) => r.channel === channel).map((r) => r.id);
-      if (ids.length) await this.notify.enqueue(channel, ids);
+    for (const { channel, count } of rows) {
+      // Redis en connaît au moins autant : ils attendent leur tour, rien n'est perdu.
+      const known = await this.notify.known(channel);
+      if (known !== null && known < count) return this.notify.enqueueWaiting();
     }
   }
 

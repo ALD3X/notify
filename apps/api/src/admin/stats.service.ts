@@ -9,7 +9,9 @@ import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
 type Point = { at: string; email: number; push: number; failed: number };
 
-const SECONDS = 'extract(epoch FROM n.sent_at - n.created_at)::float8';
+/** Un message renvoyé après un échec n'attend que depuis cette nouvelle demande. */
+const SECONDS =
+  'extract(epoch FROM n.sent_at - COALESCE(n.queued_at, n.created_at))::float8';
 /** Bornes en secondes : moins de 1 s, 5 s, 30 s, 5 min, et au-delà. */
 const DELAY_STEPS = 'ARRAY[1, 5, 30, 300]::float8[]';
 
@@ -236,7 +238,7 @@ export class StatsService {
   private async queue(apps: string[] | null) {
     const { rows } = await this.db.query(
       `SELECT count(*)::int AS waiting, count(error)::int AS retrying,
-         min(created_at) AS oldest
+         min(COALESCE(queued_at, created_at)) AS oldest
        FROM notifications WHERE status = 'queued' AND ($1::text[] IS NULL OR app_id = ANY($1))`,
       [apps],
     );

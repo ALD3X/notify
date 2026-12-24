@@ -25,13 +25,23 @@ function duration(seconds: number) {
 }
 
 /** Ce qui se mesure à chaque passage. Ces alertes se ferment quand la mesure redevient bonne. */
-const MEASURED = ['failures:email', 'failures:push', 'waiting', 'redis', 'bounces', 'complaints'];
+const MEASURED = [
+  'failures:email',
+  'failures:push',
+  'waiting',
+  'paused',
+  'volume',
+  'redis',
+  'bounces',
+  'complaints',
+];
 
 /** Cherche les problèmes chaque minute, sans attendre qu'une personne regarde le dashboard. */
 @Injectable()
 export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('alerts');
   private timer?: NodeJS.Timeout;
+  private readonly busiest = new Map<string, { count: number; until: number }>();
 
   constructor(
     private readonly db: Pool,
@@ -51,7 +61,14 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   async check() {
     await alone(this.db, LOCKS.watch, async () => {
       const problems = (
-        await Promise.all([this.failures(), this.waiting(), this.rejections(), this.redis()])
+        await Promise.all([
+          this.failures(),
+          this.waiting(),
+          this.paused(),
+          this.volume(),
+          this.rejections(),
+          this.redis(),
+        ])
       ).flat();
       for (const problem of problems) await this.alerts.found(problem);
       await this.close();
@@ -112,10 +129,11 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private async waiting(): Promise<Problem[]> {
     const { rows } = await this.statsDb.query<{ count: number; age: number; moving: boolean }>(
       `SELECT count(*)::int AS count,
-         extract(epoch FROM now() - min(created_at))::float8 AS age,
+         extract(epoch FROM now() - min(COALESCE(n.queued_at, n.created_at)))::float8 AS age,
          EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
            AND s.created_at > now() - interval '1 day') AS moving
-       FROM notifications WHERE status = 'queued' AND error IS NULL`,
+       FROM notifications n JOIN apps a ON a.id = n.app_id
+       WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL`,
     );
     const [{ count, age, moving }] = rows;
     if (!count || age < 5 * 60) return [];
@@ -141,6 +159,63 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         detail: `${detail} Les envois continuent, mais les apps en demandent plus que le service n'en traite.`,
       },
     ];
+  }
+
+  /** Une suspension oubliée : des messages s'accumulent sans que personne ne le voie. */
+  private async paused(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ app: string; count: number; age: number }>(
+      `SELECT a.id AS app, count(*)::int AS count,
+         extract(epoch FROM now() - a.paused_at)::float8 AS age
+       FROM apps a JOIN notifications n ON n.app_id = a.id AND n.status = 'queued'
+       WHERE a.paused_at < now() - interval '1 hour'
+       GROUP BY a.id`,
+    );
+    return rows.map(({ app, count, age }) => ({
+      app,
+      key: 'paused',
+      level: 'warn',
+      title: 'Envois toujours suspendus',
+      detail: `${count} ${count < 2 ? 'message attend' : 'messages attendent'}. La suspension dure depuis ${duration(age)}.`,
+    }));
+  }
+
+  /** Beaucoup plus de messages que d'habitude : une boucle dans l'app, peut-être. */
+  private async volume(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ app: string; count: number }>(
+      `SELECT app_id AS app, count(*)::int AS count FROM notifications
+       WHERE created_at > now() - interval '1 hour' GROUP BY 1 HAVING count(*) >= 500`,
+    );
+    const found: Problem[] = [];
+    for (const { app, count } of rows) {
+      const usual = await this.busiestHour(app);
+      if (!usual || count < 3 * usual) continue;
+      found.push({
+        app,
+        key: 'volume',
+        level: 'warn',
+        title: "Beaucoup plus de messages que d'habitude",
+        detail: `${count} en une heure, contre ${usual} au plus ces 30 derniers jours. Si ce n'est pas voulu, suspendez les envois de cette app.`,
+      });
+    }
+    return found;
+  }
+
+  /** L'heure la plus chargée des 30 derniers jours. 0 pour une app trop récente. */
+  private async busiestHour(app: string): Promise<number> {
+    const known = this.busiest.get(app);
+    if (known && known.until > Date.now()) return known.count;
+    const { rows } = await this.statsDb.query<{ count: number }>(
+      `SELECT COALESCE(max(count), 0)::int AS count FROM (
+         SELECT count(*) FROM notifications
+         WHERE app_id = $1 AND created_at > now() - interval '30 days'
+           AND created_at < now() - interval '2 hours'
+         GROUP BY date_trunc('hour', created_at)
+       ) AS hours`,
+      [app],
+    );
+    const [{ count }] = rows;
+    this.busiest.set(app, { count, until: Date.now() + 6 * 60 * MINUTE });
+    return count;
   }
 
   /** Les emails partis mais refusés par leur destinataire, d'après le suivi de SendGrid. */

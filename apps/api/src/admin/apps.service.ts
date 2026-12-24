@@ -29,11 +29,12 @@ export class AppsService {
 
   /** Les apps que la personne peut lire, et ce qu'elle peut y faire. */
   async list(access: Access) {
-    const { rows } = await this.db.query<{ id: string }>(
-      'SELECT id FROM apps WHERE $1::text[] IS NULL OR id = ANY($1) ORDER BY id',
+    const { rows } = await this.db.query<{ id: string; paused: boolean }>(
+      `SELECT id, paused_at IS NOT NULL AS paused FROM apps
+       WHERE $1::text[] IS NULL OR id = ANY($1) ORDER BY id`,
       [access.apps('read')],
     );
-    return rows.map(({ id }) => ({ id, rights: access.on(id) }));
+    return rows.map((app) => ({ ...app, rights: access.on(app.id) }));
   }
 
   /** Crée l'app et sa première clé. La clé n'est lisible qu'ici : seul son hash est gardé. */
@@ -54,9 +55,19 @@ export class AppsService {
 
   async get(id: string, access: Access) {
     const [apps, keys, templates, link, otherProjects] = await Promise.all([
-      this.db.query<{ email_from: string; devices: number }>(
-        `SELECT email_from,
-           (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices
+      this.db.query<{
+        email_from: string;
+        devices: number;
+        waiting: number;
+        pausedAt: Date | null;
+        pausedBy: string | null;
+        hourlyLimit: number | null;
+      }>(
+        `SELECT email_from, paused_at AS "pausedAt", paused_by AS "pausedBy",
+           hourly_limit AS "hourlyLimit",
+           (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices,
+           (SELECT count(*)::int FROM notifications
+            WHERE app_id = $1 AND status = 'queued') AS waiting
          FROM apps WHERE id = $1`,
         [id],
       ),
@@ -95,6 +106,10 @@ export class AppsService {
       canSaveFirebaseKey: this.fcm.canSave,
       dryRun: process.env.DRY_RUN === 'true',
       devices: app.devices,
+      waiting: app.waiting,
+      pausedAt: app.pausedAt,
+      pausedBy: app.pausedBy,
+      hourlyLimit: app.hourlyLimit,
       keys: keys.rows,
       messages,
       timezone: timezone(),

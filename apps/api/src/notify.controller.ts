@@ -11,10 +11,13 @@ import {
 } from '@nestjs/common';
 import {
   IsEmail,
+  IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
+  Max,
+  Min,
 } from 'class-validator';
 import { ApiKeyGuard } from './api-key.guard.js';
 import { FirebaseSetupService } from './firebase-setup.service.js';
@@ -27,6 +30,12 @@ export class NotifyDto {
   @IsString() @IsNotEmpty() idempotencyKey: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsObject() data?: Record<string, unknown>;
+  /** Durée d'intérêt du message, en secondes. Au plus 28 jours, la limite de Firebase. */
+  @IsOptional() @IsInt() @Min(1) @Max(28 * 24 * 3600) ttl?: number;
+}
+
+export class ForgetDto {
+  @IsString() @IsNotEmpty() userId: string;
 }
 
 /**
@@ -81,5 +90,12 @@ export class NotifyController {
   @HttpCode(204)
   removeDevice(@Req() req: AppRequest, @Body() dto: DeviceDto) {
     return this.service.removeDevices(req.appId, [parseDevice(dto).id]);
+  }
+
+  /** À appeler quand un utilisateur supprime son compte. */
+  @Delete('users')
+  @HttpCode(204)
+  forgetUser(@Req() req: AppRequest, @Body() dto: ForgetDto) {
+    return this.service.forgetUser(req.appId, dto.userId);
   }
 }

@@ -35,13 +35,21 @@ export interface NotifyInput {
   /** Sans adresse, seul le push part. */
   email?: string;
   data?: Record<string, unknown>;
+  /**
+   * Durée d'intérêt, en secondes. Un rappel « dans 15 minutes » retardé par une panne ne part
+   * plus une fois ce délai passé.
+   */
+  ttl?: number;
 }
 
-/** Ce que le service a accepté, par canal. L'envoi lui-même se fait juste après. */
+/**
+ * Ce que le service a accepté, par canal. L'envoi lui-même se fait juste après. Un appel
+ * rejoué renvoie l'état actuel du message.
+ */
 export interface NotifyResult {
   channel: 'email' | 'push';
   id?: string;
-  status: 'queued' | 'sent' | 'skipped' | 'failed';
+  status: 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
 }
 
 export async function notify(input: NotifyInput): Promise<NotifyResult[]> {
@@ -59,6 +67,11 @@ export async function registerDevice(userId: string, device: Device): Promise<vo
 /** À appeler à la déconnexion. */
 export async function unregisterDevice(device: Device): Promise<void> {
   await call('DELETE', '/devices', device);
+}
+
+/** À appeler quand un utilisateur supprime son compte : efface son nom, ses adresses, ses appareils. */
+export async function forgetUser(userId: string): Promise<void> {
+  await call('DELETE', '/users', { userId });
 }
 
 /** Les réglages du SDK Firebase et la clé Web Push. Rien de secret. */

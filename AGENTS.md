@@ -43,6 +43,12 @@ envoient et enregistrent le résultat.
 - **Pas de doublon** : unicité sur (app, `idempotencyKey`, canal). SendGrid n'a pas
   d'équivalent : sans réponse de sa part, un seul nouvel essai, d'où `accepted` et `unconfirmed`
   dans le job.
+- **Un job n'est dans Redis que s'il reste à envoyer** : il en sort dès qu'il est traité, sinon
+  BullMQ refuserait de reprendre le même identifiant après une suspension ou un renvoi.
+- **L'ordre de passage** dépend de ce que l'app a déjà en attente (`priority` dans
+  `notify.service.ts`) : un envoi en masse ne retarde pas les autres apps.
+- **App suspendue** (`apps.paused_at`) : `/notify` accepte et enregistre, sans mettre en file.
+  `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
   (10 essais espacés). Le message est affiché tel quel dans le dashboard.
 - **Clés Firebase** : celle du dashboard, chiffrée en base (`SecretBox`, liée à son app), passe

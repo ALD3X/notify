@@ -33,7 +33,7 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | PostgreSQL | 17 | Apps, clés, messages, appareils, envois, personnes, rôles et alertes |
 | pg | 8.23 | Requêtes SQL écrites à la main, sans ORM. Les migrations sont des fichiers `.sql` |
 | Redis | 7 | Stocke les files d'attente |
-| BullMQ | 6.9 | Files `email` et `push`, nouveaux essais espacés |
+| BullMQ | 6.9 | Files `email` et `push`, nouveaux essais espacés, tour de passage entre les apps |
 | firebase-admin | 14.7 | Envoie les push des apps |
 | web-push | 4.0 | Chiffre et signe les push d'alerte, envoyés aux navigateurs sans passer par Firebase |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |

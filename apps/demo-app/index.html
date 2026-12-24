@@ -99,6 +99,9 @@
         <button data-action="paid"><b>Commande payée</b> <small>Un email</small></button>
         <button data-action="shipped"><b>Colis expédié</b> <small>Un email et un push</small></button>
         <button data-action="cart"><b>Panier oublié</b> <small>Un push</small></button>
+        <button data-action="rush">
+          <b>200 commandes d'un coup</b> <small>Pour essayer la limite de sécurité</small>
+        </button>
         <button data-action="replay">
           <b>Rejouer le dernier envoi</b> <small>Même idempotencyKey : rien ne part en double</small>
         </button>
@@ -115,7 +118,15 @@
           <small>Il remplace le téléphone. Configurez d'abord les push dans le dashboard</small>
         </button>
 
-        <h2>Erreurs</h2>
+        <h2>Alertes</h2>
+        <button data-action="trouble">
+          <b>Les paiements échouent</b> <small>Ouvre une alerte critique</small>
+        </button>
+        <button data-action="fixed">
+          <b>Les paiements remarchent</b> <small>La ferme</small>
+        </button>
+
+        <h2>Appels refusés</h2>
         <button data-action="unknown">
           <b>Événement sans message</b> <small>Refusé : rien n'est écrit pour lui dans le dashboard</small>
         </button>

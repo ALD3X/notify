@@ -57,6 +57,57 @@ export async function deleteApp(id: string): Promise<FormState> {
   redirect('/');
 }
 
+/** Suspend ou reprend les envois. Rien n'est perdu : les messages attendent. */
+export async function setPaused(id: string, paused: boolean): Promise<FormState> {
+  const res = await mutate('POST', `${appPath(id)}/${paused ? 'pause' : 'resume'}`);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return { saved: true };
+}
+
+/** Abandonne les messages en attente d'une app suspendue. */
+export async function discardWaiting(id: string): Promise<FormState> {
+  const res = await mutate('POST', `${appPath(id)}/discard`, undefined, 60_000);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return { saved: true };
+}
+
+export type LimitState = FormState & { input?: string };
+
+export async function saveLimit(
+  id: string,
+  _previous: LimitState,
+  form: FormData,
+): Promise<LimitState> {
+  const input = text(form, 'limit');
+  const res = await mutate('PUT', `${appPath(id)}/limit`, { limit: input ? Number(input) : null });
+  if (!res.ok) return { error: res.error, input };
+  revalidatePath(appPath(id), 'layout');
+  return { saved: true };
+}
+
+export interface ResendFilter {
+  id?: string;
+  period?: string;
+  from?: string;
+  to?: string;
+  event?: string;
+  channel?: string;
+  search?: string;
+}
+
+/** Renvoie des échecs : un seul, ou tous ceux que montre le journal filtré. */
+export async function resend(
+  id: string,
+  filter: ResendFilter,
+): Promise<{ error?: string; count?: number }> {
+  const res = await mutate<{ count: number }>('POST', `${appPath(id)}/resend`, filter, 60_000);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return { count: res.data.count };
+}
+
 export async function createKey(
   id: string,
   _previous: NewKeyState,

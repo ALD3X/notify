@@ -10,6 +10,8 @@ export interface Rights {
 
 export interface App {
   id: string;
+  /** Ses envois sont suspendus. */
+  paused: boolean;
   rights: Rights;
 }
 
@@ -133,6 +135,9 @@ export interface TopUser {
   last: string;
 }
 
+/** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
+export type SendStatus = 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+
 /** Une ligne du journal. Le contenu du message n'y figure pas. */
 export interface Send {
   id: string;
@@ -141,10 +146,12 @@ export interface Send {
   channel: Channel;
   userId: string;
   recipient: string | null;
-  status: 'queued' | 'sent' | 'skipped' | 'failed';
+  status: SendStatus;
   error: string | null;
   attempts: number;
   createdAt: string;
+  /** Quand une personne l'a renvoyé, après un échec. */
+  queuedAt: string | null;
   sentAt: string | null;
   deliveredAt: string | null;
   openedAt: string | null;
@@ -152,6 +159,8 @@ export interface Send {
   complainedAt: string | null;
   rejectedAt: string | null;
   rejectReason: string | null;
+  /** En échec, avec un contenu qui existe encore. */
+  resendable: boolean;
 }
 
 export interface Stats {
@@ -228,6 +237,13 @@ export interface AppDetails {
   /** Le service tourne en mode simulation. */
   dryRun: boolean;
   devices: number;
+  /** Messages acceptés et pas encore partis. */
+  waiting: number;
+  pausedAt: string | null;
+  /** null : suspendue par sa limite. */
+  pausedBy: string | null;
+  /** Messages par heure. null : sans limite. */
+  hourlyLimit: number | null;
   keys: ApiKey[];
   messages: Message[];
   timezone: string;
@@ -239,7 +255,7 @@ export interface TestReport {
   dryRun: boolean;
   results: {
     channel: Channel;
-    status: 'queued' | 'sent' | 'skipped' | 'failed';
+    status: SendStatus;
     error: string | null;
   }[];
 }

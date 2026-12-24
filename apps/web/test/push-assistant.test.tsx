@@ -35,6 +35,10 @@ const app: AppDetails = {
   keys: [],
   messages: [],
   timezone: 'Europe/Paris',
+  waiting: 0,
+  pausedAt: null,
+  pausedBy: null,
+  hourlyLimit: null,
   rights: { write: true, delete: true },
 };
 

@@ -93,6 +93,16 @@ export class AlertsService {
     if (rowCount) this.dispatcher.wake();
   }
 
+  /** Une action de cette personne vient de régler ces problèmes. */
+  async fixed(app: string, keys: string[], email: string) {
+    const { rowCount } = await this.db.query(
+      `UPDATE alerts SET resolved_at = now(), resolved_by = $3
+       WHERE app_id = $1 AND key = ANY($2) AND NOT reported AND resolved_at IS NULL`,
+      [app, keys, email],
+    );
+    if (rowCount) this.dispatcher.wake();
+  }
+
   private async open(p: Problem, reported: boolean): Promise<{ id: string }> {
     const { rows } = await this.db.query<{ id: string }>(
       `INSERT INTO alerts AS a (app_id, key, level, title, detail, reported)

@@ -13,6 +13,8 @@ import { HistoryService } from './admin/history.service.js';
 import { LogService } from './admin/log.service.js';
 import { LoginController } from './admin/login.controller.js';
 import { MessagesService } from './admin/messages.service.js';
+import { SendingController } from './admin/sending.controller.js';
+import { SendingService } from './admin/sending.service.js';
 import { SessionGuard } from './admin/session.js';
 import { StatsService } from './admin/stats.service.js';
 import { AlertsService } from './alerts/alerts.service.js';
@@ -40,8 +42,9 @@ const defaultJobOptions = {
   // 5 s, 10 s, 20 s... soit environ 40 minutes d'essais si SendGrid ou Firebase tombe
   attempts: 10,
   backoff: { type: 'exponential', delay: 5_000 },
-  removeOnComplete: 1_000,
-  removeOnFail: 5_000,
+  // Postgres garde l'historique. Un message n'est dans Redis que s'il reste à envoyer.
+  removeOnComplete: true,
+  removeOnFail: true,
 };
 
 function createPool(config?: PoolConfig) {
@@ -66,6 +69,7 @@ function createPool(config?: PoolConfig) {
     AdminController,
     AccountsController,
     AppsController,
+    SendingController,
     FirebaseController,
     AlertsController,
     AlertingController,
@@ -88,6 +92,7 @@ function createPool(config?: PoolConfig) {
     TrackingService,
     AppsService,
     MessagesService,
+    SendingService,
     FcmService,
     FirebaseSetupService,
     NotifyService,

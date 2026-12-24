@@ -28,8 +28,8 @@ docker compose exec api node dist/cli.js add-user moi@exemple.fr # affiche le mo
 
 - Dashboard : http://localhost:3101
 - Boutique de démo : http://localhost:3102. Chaque bouton simule un appel (commande payée,
-  colis expédié, doublon, mauvaise clé...) et montre la réponse du service. Le résultat
-  apparaît dans le dashboard, app `boutique`.
+  colis expédié, doublon, 200 commandes d'un coup, paiements en panne...) et montre la réponse du
+  service. Le résultat apparaît dans le dashboard, app `boutique`.
 
 Rien ne part vraiment tant que `DRY_RUN` vaut `true` : les envois s'affichent dans
 `docker compose logs api`. Pour recevoir de vrais emails, copie `.env.example` en `.env`,
@@ -124,6 +124,14 @@ notify({
    `register()`. Une app qui a encore un ancien token peut passer `{ token }`, que
    [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
 
+5. **Quand un utilisateur supprime son compte**, appelle `forgetUser(user.id)`. Ses appareils, ses
+   adresses et le contenu de ses messages sont effacés. Les envois restent comptés dans les
+   statistiques, sous un nom qui ne mène plus à personne.
+
+**Un message qui n'a d'intérêt qu'un moment**, comme un rappel « dans 15 minutes » : ajoute
+`ttl: 900`, en secondes, à l'appel de `notify`. Si une panne le retarde au-delà, il ne part plus,
+et un téléphone éteint ne le reçoit pas en se rallumant.
+
 **Les push d'un site web**, avec Next. Installe `firebase` et copie
 `apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
 notifications.
@@ -171,7 +179,7 @@ export async function enablePush() {
 | Droit | Ce qu'il ouvre |
 |---|---|
 | Lire | Les statistiques, le journal, les messages et les réglages, sans aucun secret |
-| Modifier | Les messages, l'expéditeur, les clés d'accès et les push, avec des envois d'essai. Sur toutes les apps, il permet aussi d'en ajouter |
+| Modifier | Les messages, les réglages, les clés d'accès et les push. Suspendre ou renvoyer des envois, traiter les alertes. Sur toutes les apps, il permet aussi d'en ajouter |
 | Supprimer | Un message, une clé, ou l'app entière |
 | Administration | Tout, plus la page « Personnes et rôles », que personne d'autre ne voit |
 
@@ -186,6 +194,24 @@ L'historique garde qui a changé quoi, et quand.
 
 **Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
 administrateur, ou change le mot de passe d'un accès existant.
+
+## Garder la main sur les envois
+
+**Une app ne retarde pas les autres.** Plus elle a de messages en attente, plus les suivants
+passent tard : pendant un envoi de 50 000 emails, le code de connexion d'une autre app part
+presque aussitôt.
+
+**Suspendre les envois** d'une app, dans « Accès et réglages » : elle continue d'en demander, le
+service les accepte, et ils attendent. À la reprise, ils partent tous. Si c'était une erreur, tu
+peux les abandonner.
+
+**La limite de sécurité** protège d'une app qui s'emballe, à cause d'une boucle par exemple.
+Au-delà de ce nombre de messages en une heure, ses envois sont suspendus et une alerte critique
+part. Rien n'est refusé ni perdu : tu décides ensuite. Par défaut, il n'y a pas de limite.
+
+**Renvoyer des échecs** une fois la cause corrigée : dans le journal, « Renvoyer » sur une ligne,
+ou « Renvoyer tous ces échecs » quand le journal d'une app est filtré sur les échecs. C'est
+possible tant que leur contenu n'est pas effacé, donc pendant `CONTENT_RETENTION_DAYS`.
 
 ## Être alerté
 
@@ -207,12 +233,15 @@ se répète ne fait qu'une alerte.
 |---|---|
 | SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
 | Des messages attendent depuis 5 minutes et rien ne part | Critique |
+| Une app dépasse sa limite de sécurité, ses envois sont suspendus | Critique |
 | Les 5 derniers emails, ou les 5 derniers push, d'une app ont échoué | Critique |
 | SendGrid refuse l'expéditeur d'une app, ou Firebase refuse sa clé | Erreur |
 | 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
 | 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
 | 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
 | Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
+| Une app envoie 3 fois plus que dans son heure la plus chargée du mois, à partir de 500 messages | Avertissement |
+| Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
 
 Ces alertes se ferment toutes seules une fois le problème réglé.
 
@@ -357,7 +386,8 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
   appareil n'est pas un échec, il est compté à part.
 - **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Les
   ouvertures déclenchées par Apple Mail, sans lecture réelle, sont ignorées.
-- **Délai d'envoi** : entre l'appel de l'app et le départ du message.
+- **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un échec renvoyé, il se
+  compte depuis le renvoi.
 - **Journal** : chaque envoi, avec son état et son erreur, à retrouver par utilisateur ou
   par adresse email. L'adresse est effacée après `CONTENT_RETENTION_DAYS`. Le contenu n'est
   jamais affiché, il peut contenir un code ou un lien personnel.
@@ -458,10 +488,11 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 | Route | Rôle |
 |---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data? }` : un envoi par canal activé dans le message |
+| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl? }` : un envoi par canal activé dans le message |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
 | `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
+| `DELETE /users` | `{ userId }` : efface tout ce qui mène à cet utilisateur |
 | `POST /alerts` | `{ level, title, detail?, key? }` : signale un problème de l'app |
 | `POST /alerts/resolve` | `{ key }` : annonce qu'il est réglé |
 | `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |

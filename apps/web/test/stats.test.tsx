@@ -29,6 +29,8 @@ const send: Send = {
   complainedAt: null,
   rejectedAt: null,
   rejectReason: null,
+  queuedAt: null,
+  resendable: false,
 };
 
 test("le journal montre l'étape la plus avancée de chaque envoi", () => {

@@ -1,10 +1,12 @@
 import { Panel } from '@/components/page';
 import { getApp, NOTIFY_URL } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatCount, formatDateTime } from '@/lib/format';
 import { DeleteApp } from './delete-app';
 import { KeyManager } from './key-manager';
+import { LimitForm } from './limit-form';
 import { PushPanel } from './push/push-panel';
 import { SenderForm } from './sender-form';
+import { PauseButton } from './pause-button';
 
 export default async function SettingsPage({ params }: PageProps<'/apps/[id]/settings'>) {
   const app = await getApp((await params).id);
@@ -42,6 +44,22 @@ export default async function SettingsPage({ params }: PageProps<'/apps/[id]/set
       </Panel>
 
       <PushPanel app={app} />
+
+      <Panel
+        title="Garder la main"
+        description="Suspendre les envois ne perd rien : l'app continue d'en demander, et ils attendent la reprise."
+        aside={rights.write && !app.pausedAt && <PauseButton app={app.id} />}
+      >
+        {rights.write ? (
+          <LimitForm app={app.id} limit={app.hourlyLimit} />
+        ) : (
+          <p>
+            {app.hourlyLimit
+              ? `Suspendue au-delà de ${formatCount(app.hourlyLimit)} messages par heure.`
+              : 'Aucune limite de messages par heure.'}
+          </p>
+        )}
+      </Panel>
 
       {rights.delete && (
         <Panel

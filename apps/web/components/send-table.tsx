@@ -1,6 +1,7 @@
 import { channelName, formatDuration, formatExact } from '@/lib/format';
 import { rejectReason } from '@/lib/reasons';
 import type { Send } from '@/lib/types';
+import { ResendOne } from './resend';
 import { Table } from './table';
 
 const seconds = (from: string, to: string) =>
@@ -10,6 +11,7 @@ const seconds = (from: string, to: string) =>
 function describe(s: Send): { label: string; badge: string; detail: string | null } {
   if (s.status === 'failed') return { label: 'Échec', badge: 'badge error', detail: s.error };
   if (s.status === 'skipped') return { label: 'Non envoyé', badge: 'badge', detail: s.error };
+  if (s.status === 'canceled') return { label: 'Annulé', badge: 'badge', detail: s.error };
   if (s.status === 'queued') {
     return s.error
       ? { label: 'Nouvel essai prévu', badge: 'badge warning', detail: s.error }
@@ -28,7 +30,8 @@ function describe(s: Send): { label: string; badge: string; detail: string | nul
           ? 'Livré'
           : 'Envoyé';
   const steps = [
-    s.sentAt && `Parti en ${formatDuration(seconds(s.createdAt, s.sentAt))}`,
+    s.sentAt &&
+      `${s.queuedAt ? 'Renvoyé, parti' : 'Parti'} en ${formatDuration(seconds(s.queuedAt ?? s.createdAt, s.sentAt))}`,
     s.attempts > 1 && `au ${s.attempts}e essai`,
     s.openedAt && `ouvert ${formatDuration(seconds(s.createdAt, s.openedAt))} après`,
   ];
@@ -44,9 +47,11 @@ interface Props {
   timezone: string;
   label: string;
   withApp?: boolean;
+  /** Les apps dont la personne peut renvoyer les échecs. */
+  writable?: string[];
 }
 
-export function SendTable({ sends, timezone, label, withApp }: Props) {
+export function SendTable({ sends, timezone, label, withApp, writable = [] }: Props) {
   return (
     <Table label={label} className="dense sends">
       <thead>
@@ -76,7 +81,10 @@ export function SendTable({ sends, timezone, label, withApp }: Props) {
               <td>
                 <span className={badge}>{state}</span>
               </td>
-              <td className="reason">{detail}</td>
+              <td className="reason">
+                {detail}
+                {s.resendable && writable.includes(s.app) && <ResendOne app={s.app} id={s.id} />}
+              </td>
             </tr>
           );
         })}

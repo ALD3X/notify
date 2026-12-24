@@ -9,7 +9,8 @@ export const RIGHTS: { id: Right; name: string; covers: string }[] = [
   {
     id: 'write',
     name: 'Modifier',
-    covers: "les messages, l'expéditeur, les clés d'accès et les push, avec des envois d'essai",
+    covers:
+      "les messages, les réglages, les clés d'accès et les push. Suspendre ou renvoyer des envois, traiter les alertes",
   },
   { id: 'delete', name: 'Supprimer', covers: "un message, une clé, ou l'app entière" },
 ];

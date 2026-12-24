@@ -2,9 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { timezone } from '../config.js';
 import { STATS_DB } from '../stats-db.js';
-import { type PeriodQuery, resolvePeriod } from './period.js';
+import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
-export const STATES = ['sent', 'rejected', 'failed', 'skipped', 'queued'] as const;
+export const STATES = ['sent', 'rejected', 'failed', 'skipped', 'queued', 'canceled'] as const;
 
 const CONDITIONS: Record<(typeof STATES)[number], string> = {
   sent: "n.status = 'sent' AND n.rejected_at IS NULL",
@@ -12,7 +12,28 @@ const CONDITIONS: Record<(typeof STATES)[number], string> = {
   failed: "n.status = 'failed'",
   skipped: "n.status = 'skipped'",
   queued: "n.status = 'queued'",
+  canceled: "n.status = 'canceled'",
 };
+
+/** Un échec dont le contenu existe encore et garde son intérêt. */
+export const RESENDABLE = `(n.status = 'failed' AND n.body <> ''
+  AND (n.expires_at IS NULL OR n.expires_at > now()))`;
+
+/** Les filtres du journal, de $1 à $6. */
+export const MATCHES = `n.created_at >= $1 AND n.created_at < $2
+  AND ($3::text[] IS NULL OR n.app_id = ANY($3))
+  AND ($4::text IS NULL OR n.event = $4)
+  AND ($5::text IS NULL OR n.channel = $5)
+  AND ($6::text IS NULL OR n.user_id = $6 OR lower(n.recipient) = lower($6))`;
+
+export const matching = (period: Period, filter: LogFilter, apps: string[] | null) => [
+  period.from,
+  period.to,
+  apps,
+  filter.event ?? null,
+  filter.channel ?? null,
+  filter.search ?? null,
+];
 
 export interface LogFilter extends PeriodQuery {
   event?: string;
@@ -39,28 +60,19 @@ export class LogService {
     const { rows } = await this.db.query<{ id: string }>(
       `SELECT n.id, n.app_id AS app, n.event, n.channel, n.user_id AS "userId", n.recipient,
          n.status, n.error, n.attempts, n.reject_reason AS "rejectReason",
-         n.created_at AS "createdAt", n.sent_at AS "sentAt",
+         n.created_at AS "createdAt", n.queued_at AS "queuedAt", n.sent_at AS "sentAt",
          n.delivered_at AS "deliveredAt", n.opened_at AS "openedAt",
          n.clicked_at AS "clickedAt", n.complained_at AS "complainedAt",
-         n.rejected_at AS "rejectedAt"
+         n.rejected_at AS "rejectedAt", ${RESENDABLE} AS resendable
        FROM notifications n
-       WHERE n.created_at >= $1 AND n.created_at < $2
-         AND ($3::text[] IS NULL OR n.app_id = ANY($3))
-         AND ($4::text IS NULL OR n.event = $4)
-         AND ($5::text IS NULL OR n.channel = $5)
-         AND ($6::text IS NULL OR n.user_id = $6 OR lower(n.recipient) = lower($6))
+       WHERE ${MATCHES}
          AND ($7::uuid IS NULL OR (n.created_at, n.id) <
            (SELECT b.created_at, b.id FROM notifications b WHERE b.id = $7))
          AND (${filter.state ? CONDITIONS[filter.state] : 'true'})
        ORDER BY n.created_at DESC, n.id DESC
        LIMIT $8`,
       [
-        period.from,
-        period.to,
-        apps,
-        filter.event ?? null,
-        filter.channel ?? null,
-        filter.search ?? null,
+        ...matching(period, filter, apps),
         filter.before ?? null,
         limit + 1, // une de plus, pour savoir s'il y a une suite
       ],

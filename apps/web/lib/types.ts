@@ -227,6 +227,32 @@ export interface MessageInput {
   push: Content | null;
 }
 
+/** Un état passé d'un message. */
+export interface Version {
+  id: string;
+  savedAt: string;
+  /** null : l'état d'avant la première version gardée. */
+  savedBy: string | null;
+  /** Ce qui a changé depuis la version précédente. */
+  changes: string[];
+}
+
+/** Des messages à passer d'un environnement à l'autre. Seule l'API en lit le contenu. */
+export interface MessagesFile {
+  type: string;
+}
+
+/** Ce que changerait l'import d'un fichier. */
+export interface Comparison {
+  /** L'app d'où il vient. */
+  from: string;
+  messages: { event: string; state: 'new' | 'changed' | 'same'; changes: string[] }[];
+  /** Les messages d'ici que le fichier n'a pas. */
+  others: string[];
+  /** L'habillage des emails est différent. */
+  style: boolean;
+}
+
 /** L'habillage des emails d'une app. */
 export interface Style {
   color: string;

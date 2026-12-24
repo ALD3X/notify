@@ -2,8 +2,10 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   Post,
   Put,
   UseGuards,
@@ -29,6 +31,21 @@ import { Me, Needs, type Session, SessionGuard } from './session.js';
 
 // Ces messages d'erreur s'affichent tels quels dans le dashboard.
 const FILLED = /\S/;
+export const EVENT = [
+  /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/,
+  {
+    message:
+      "Le nom de l'événement accepte les lettres sans accent, les chiffres, les points et les tirets.",
+  },
+] as const;
+export const COLOR = [
+  /^#[0-9a-f]{6}$/i,
+  { message: "La couleur s'écrit comme #3ea2f7." },
+] as const;
+export const FOOTER = [
+  2_000,
+  { message: 'Le pied de page fait 2 000 caractères au plus.' },
+] as const;
 
 export class EmailContentDto {
   @MaxLength(200, { message: "L'objet de l'email fait 200 caractères au plus." })
@@ -75,10 +92,7 @@ export class EventParams {
   @IsString()
   id: string;
 
-  @Matches(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/, {
-    message:
-      "Le nom de l'événement accepte les lettres sans accent, les chiffres, les points et les tirets.",
-  })
+  @Matches(...EVENT)
   event: string;
 }
 
@@ -94,10 +108,10 @@ export class TestDto {
 }
 
 export class StyleDto {
-  @Matches(/^#[0-9a-f]{6}$/i, { message: "La couleur s'écrit comme #3ea2f7." })
+  @Matches(...COLOR)
   color: string;
 
-  @IsString() @MaxLength(2_000, { message: 'Le pied de page fait 2 000 caractères au plus.' })
+  @IsString() @MaxLength(...FOOTER)
   footer: string;
 
   // new URL(...).origin accepte aussi un port, utile en local.
@@ -146,6 +160,13 @@ const readEmail = ({ title, body, format = 'html', button }: DraftContentDto | E
   button: (format === 'text' && button?.trim()) || null,
 });
 
+export const readMessage = ({ anytime = false, link = null, email, push }: MessageDto) => ({
+  anytime,
+  link,
+  email: email ? readEmail(email) : null,
+  push: push ? { title: push.title, body: push.body } : null,
+});
+
 /** Ce que l'app envoie : ses messages, et l'habillage de ses emails. */
 @Controller('admin/apps')
 @UseGuards(SessionGuard)
@@ -161,13 +182,7 @@ export class MessagesController {
   @Needs('write')
   @HttpCode(204)
   async save(@Me() me: Session, @Param() { id, event }: EventParams, @Body() dto: MessageDto) {
-    const { anytime = false, link = null, email, push = null } = dto;
-    await this.messages.save(id, event, {
-      anytime,
-      link,
-      email: email ? readEmail(email) : null,
-      push,
-    });
+    await this.messages.save(id, event, readMessage(dto), me.email);
     // Si le problème vient d'un autre message, l'alerte se rouvre dès que l'app le demande.
     await this.alerts.fixed(id, ['unknown-event', 'blanks'], me.email);
     await this.history.record(me.email, 'message.save', { app: id, target: event });
@@ -179,6 +194,23 @@ export class MessagesController {
   async remove(@Me() me: Session, @Param('id') app: string, @Param('event') event: string) {
     const removed = await this.messages.remove(app, event);
     if (removed) await this.history.record(me.email, 'message.delete', { app, target: event });
+  }
+
+  /** Ses états successifs, du plus récent au plus ancien. */
+  @Get(':id/messages/:event/versions')
+  @Needs('read')
+  versions(@Param('id') app: string, @Param('event') event: string) {
+    return this.messages.versions(app, event);
+  }
+
+  @Get(':id/messages/:event/versions/:version')
+  @Needs('read')
+  version(
+    @Param('id') app: string,
+    @Param('event') event: string,
+    @Param('version', ParseIntPipe) version: number,
+  ) {
+    return this.messages.version(app, event, String(version));
   }
 
   @Post(':id/messages/:event/test')

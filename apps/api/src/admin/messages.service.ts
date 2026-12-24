@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { transaction } from '../db.js';
 import { compose, type Format, LOGO } from '../email.js';
 import { fill } from '../fill.js';
 import { isLink, isPage } from '../link.js';
 import { type Channel, NotifyService, type Status } from '../notify.service.js';
 import { readLogo, type StyleInput, StyleService } from '../style.service.js';
+import { listVersions, readVersion, remember } from './versions.js';
 
 /** title = objet de l'email ou titre du push. */
 export interface Content {
@@ -35,6 +36,9 @@ export interface Message extends MessageInput {
   event: string;
 }
 
+/** Une version gardée avant l'arrivée d'un réglage prend sa valeur d'ici. */
+const DEFAULTS: MessageInput = { anytime: false, link: null, email: null, push: null };
+
 export interface TestInput {
   email?: string;
   userId?: string;
@@ -55,8 +59,8 @@ export class MessagesService {
     private readonly style: StyleService,
   ) {}
 
-  async list(appId: string): Promise<Message[]> {
-    const { rows } = await this.db.query<{
+  async list(appId: string, db: Pool | PoolClient = this.db): Promise<Message[]> {
+    const { rows } = await db.query<{
       event: string;
       anytime: boolean;
       link: string | null;
@@ -79,13 +83,62 @@ export class MessagesService {
     }));
   }
 
-  /** Remplace le message d'un événement. */
-  async save(appId: string, event: string, message: MessageInput) {
+  /** Remplace le message d'un événement. L'état d'avant reste dans ses versions. */
+  save(appId: string, event: string, message: MessageInput, by: string) {
+    return this.saveAll(appId, [{ event, ...message }], by);
+  }
+
+  /** Tous sont enregistrés, ou aucun. also s'écrit avec eux. */
+  async saveAll(
+    appId: string,
+    messages: Message[],
+    by: string,
+    also?: (tx: PoolClient) => Promise<void>,
+  ) {
+    const { siteUrl } = await this.style.get(appId);
+    const checked = messages.map((message) => this.check(appId, message, siteUrl));
+    await transaction(this.db, async (tx) => {
+      await this.rememberCurrent(tx, appId, messages.map(({ event }) => event));
+      for (const { event, ...message } of checked) {
+        await this.write(tx, appId, event, message);
+        await remember(tx, appId, event, message, by);
+      }
+      await also?.(tx);
+    });
+  }
+
+  /** Un message écrit avant l'arrivée des versions n'en a pas encore. */
+  private async rememberCurrent(tx: PoolClient, appId: string, events: string[]) {
+    // Une seule modification à la fois : aucune version ne se perd entre deux.
+    await tx.query('SELECT FROM apps WHERE id = $1 FOR NO KEY UPDATE', [appId]);
+    for (const { event, ...message } of await this.list(appId, tx)) {
+      if (events.includes(event)) await remember(tx, appId, event, message, null);
+    }
+  }
+
+  private async write(tx: PoolClient, appId: string, event: string, message: MessageInput) {
     const contents = CHANNELS.flatMap((channel) => {
       const content = message[channel];
       return content ? [{ channel, format: 'html', button: null, ...content }] : [];
     });
-    if (!contents.length) {
+    await tx.query(
+      `INSERT INTO messages (app_id, event, anytime, link) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (app_id, event)
+         DO UPDATE SET anytime = EXCLUDED.anytime, link = EXCLUDED.link`,
+      [appId, event, message.anytime, message.link],
+    );
+    await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);
+    await tx.query(
+      `INSERT INTO templates (app_id, event, channel, title, body, format, button)
+       SELECT $1, $2, t.* FROM json_to_recordset($3)
+         AS t (channel text, title text, body text, format text, button text)`,
+      [appId, event, JSON.stringify(contents)],
+    );
+  }
+
+  /** Le message tel qu'il sera enregistré, ou l'erreur qui l'en empêche. */
+  private check(appId: string, message: Message, siteUrl: string | null): Message {
+    if (!CHANNELS.some((channel) => message[channel])) {
       throw new BadRequestException('Activez au moins un canal : email ou push.');
     }
     const link = message.link?.trim() || null;
@@ -94,38 +147,28 @@ export class MessagesService {
         'Le lien commence par / pour une page de votre site, ou par une adresse complète, comme https://boutique.fr.',
       );
     }
-    if (message.email?.button) await this.checkButton(appId, link);
-    await transaction(this.db, async (tx) => {
-      const { rowCount } = await tx.query(
-        `INSERT INTO messages (app_id, event, anytime, link)
-         SELECT id, $2, $3, $4 FROM apps WHERE id = $1
-         ON CONFLICT (app_id, event)
-           DO UPDATE SET anytime = EXCLUDED.anytime, link = EXCLUDED.link`,
-        [appId, event, message.anytime, link],
-      );
-      if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
-      await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);
-      await tx.query(
-        `INSERT INTO templates (app_id, event, channel, title, body, format, button)
-         SELECT $1, $2, t.* FROM json_to_recordset($3)
-           AS t (channel text, title text, body text, format text, button text)`,
-        [appId, event, JSON.stringify(contents)],
-      );
-    });
-  }
-
-  /** Un bouton qui n'ouvre rien ne serait pas affiché. */
-  private async checkButton(appId: string, link: string | null) {
-    if (!link) {
+    // Un bouton qui n'ouvre rien ne serait pas affiché.
+    if (message.email?.button && !link) {
       throw new BadRequestException('Le bouton a besoin d’une page à ouvrir.');
     }
-    if (isPage(link) && !(await this.style.get(appId)).siteUrl) {
+    if (message.email?.button && link && isPage(link) && !siteUrl) {
       throw new BadRequestException({
         message:
           'Un email ne sait pas à quel site appartient cette page. Indiquez l’adresse du site dans l’habillage des emails, ou une adresse complète ici.',
         link: `/apps/${appId}/settings/style`,
       });
     }
+    return { ...message, link };
+  }
+
+  versions(appId: string, event: string) {
+    return listVersions(this.db, appId, event);
+  }
+
+  async version(appId: string, event: string, id: string): Promise<MessageInput> {
+    const content = await readVersion(this.db, appId, event, id);
+    if (!content) throw new NotFoundException("Cette version n'existe plus.");
+    return { ...DEFAULTS, ...content };
   }
 
   /** Ce que la personne recevra, par le même code que les envois. */
@@ -166,14 +209,17 @@ export class MessagesService {
     };
   }
 
-  /** Renvoie faux si le message n'existait plus. */
-  async remove(appId: string, event: string): Promise<boolean> {
-    const { rowCount } = await this.db.query(
-      `WITH settings AS (DELETE FROM messages WHERE app_id = $1 AND event = $2)
-       DELETE FROM templates WHERE app_id = $1 AND event = $2`,
-      [appId, event],
-    );
-    return Boolean(rowCount);
+  /** Ses versions restent. Renvoie faux si le message n'existait plus. */
+  remove(appId: string, event: string): Promise<boolean> {
+    return transaction(this.db, async (tx) => {
+      await this.rememberCurrent(tx, appId, [event]);
+      const { rowCount } = await tx.query(
+        `WITH settings AS (DELETE FROM messages WHERE app_id = $1 AND event = $2)
+         DELETE FROM templates WHERE app_id = $1 AND event = $2`,
+        [appId, event],
+      );
+      return Boolean(rowCount);
+    });
   }
 
   /**

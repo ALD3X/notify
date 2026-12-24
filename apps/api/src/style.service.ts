@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { transaction } from './db.js';
 import type { EmailStyle } from './email.js';
 import { type Image, readImage } from './image.js';
@@ -17,6 +17,13 @@ export interface Style extends StyleInput, EmailStyle {
   /** L'expéditeur : « Ma Boutique <no-reply@boutique.fr> ». */
   from: string;
   logo: (Image & { updatedAt: Date }) | null;
+}
+
+export interface Look {
+  color: string;
+  footer: string;
+  /** Le fichier en base64, null pour le retirer, absent pour ne pas y toucher. */
+  logo?: string | null;
 }
 
 /** Le fichier d'un logo, en base64. */
@@ -69,24 +76,32 @@ export class StyleService {
     return file;
   }
 
-  /** logo : le fichier en base64, null pour le retirer, undefined pour ne pas y toucher. */
   async save(appId: string, style: StyleInput, logo?: string | null) {
-    const file = logo ? readLogo(logo) : null;
     await transaction(this.db, async (tx) => {
       const { rowCount } = await tx.query(
-        `UPDATE apps SET email_color = $2, email_footer = $3, site_url = $4, reply_to = $5
-         WHERE id = $1`,
-        [appId, style.color, style.footer, style.siteUrl, style.replyTo],
+        'UPDATE apps SET site_url = $2, reply_to = $3 WHERE id = $1',
+        [appId, style.siteUrl, style.replyTo],
       );
       if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
-      if (logo !== undefined) await tx.query('DELETE FROM logos WHERE app_id = $1', [appId]);
-      if (file) {
-        await tx.query(
-          'INSERT INTO logos (app_id, type, width, height, data) VALUES ($1, $2, $3, $4, $5)',
-          [appId, file.type, file.width, file.height, file.data],
-        );
-      }
+      await this.saveLook(tx, appId, { ...style, logo });
     });
+  }
+
+  /** Ce qui se voit, et qui se copie d'un environnement à l'autre. */
+  async saveLook(tx: PoolClient, appId: string, { color, footer, logo }: Look) {
+    await tx.query('UPDATE apps SET email_color = $2, email_footer = $3 WHERE id = $1', [
+      appId,
+      color,
+      footer,
+    ]);
+    if (logo === undefined) return;
+    await tx.query('DELETE FROM logos WHERE app_id = $1', [appId]);
+    if (!logo) return;
+    const { type, width, height, data } = readLogo(logo);
+    await tx.query(
+      'INSERT INTO logos (app_id, type, width, height, data) VALUES ($1, $2, $3, $4, $5)',
+      [appId, type, width, height, data],
+    );
   }
 }
 

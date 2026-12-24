@@ -220,6 +220,18 @@ message.
 - Chaque email part aussi en version texte, écrite par le service : les messageries sans HTML
   l'affichent, et les filtres anti-spam l'attendent.
 
+## Changer un message sans risque
+
+**Revenir en arrière** : chaque enregistrement d'un message garde l'état d'avant, avec sa date et
+son auteur, dans la limite de 50 par message. « Versions précédentes », en bas de sa page, permet
+de reprendre l'un d'eux. Un message supprimé retrouve ses versions si tu le recrées sous le même
+nom.
+
+**Passer les messages d'accp en prod** : onglet « Messages », « Exporter ou importer ». Télécharge
+le fichier en accp, puis importe-le sur la même page en prod. Tu vois d'abord ce qui est nouveau,
+modifié ou identique, et tu choisis. L'adresse du site et l'adresse de réponse ne sont pas
+copiées, car elles changent d'un environnement à l'autre.
+
 ## Garder la main sur les envois
 
 **Les horaires.** Une app envoie ses emails et ses push entre 8 h et 18 h, tous les jours, dans le

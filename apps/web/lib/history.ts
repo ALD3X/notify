@@ -15,6 +15,7 @@ export const actionName: Record<string, string> = {
   'key.revoke': "Clé d'accès révoquée",
   'message.save': 'Message enregistré',
   'message.delete': 'Message supprimé',
+  'message.import': 'Messages importés',
   'message.test': 'Message envoyé en test',
   'firebase.save': 'Projet Firebase relié',
   'firebase.remove': 'Clé Firebase retirée',

@@ -8,6 +8,8 @@ import { AlertingController, AlertsController } from './admin/alerts.controller.
 import { AppsController } from './admin/apps.controller.js';
 import { AppsService } from './admin/apps.service.js';
 import { AuthService } from './admin/auth.service.js';
+import { CopyController } from './admin/copy.controller.js';
+import { CopyService } from './admin/copy.service.js';
 import { FirebaseController } from './admin/firebase.controller.js';
 import { HistoryService } from './admin/history.service.js';
 import { LogService } from './admin/log.service.js';
@@ -73,6 +75,7 @@ function createPool(config?: PoolConfig) {
     AccountsController,
     AppsController,
     MessagesController,
+    CopyController,
     SendingController,
     FirebaseController,
     AlertsController,
@@ -96,6 +99,7 @@ function createPool(config?: PoolConfig) {
     TrackingService,
     AppsService,
     MessagesService,
+    CopyService,
     StyleService,
     SendingService,
     FcmService,

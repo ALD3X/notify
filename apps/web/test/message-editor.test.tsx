@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
-import { previewMessage, saveMessage } from '@/lib/app-actions';
+import { previewMessage, readVersion, saveMessage } from '@/lib/app-actions';
 import type { Preview } from '@/lib/types';
 import { message } from './fixtures';
 
@@ -11,6 +11,7 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/app-actions', () => ({
   previewMessage: vi.fn(),
+  readVersion: vi.fn(),
   saveMessage: vi.fn(),
   deleteMessage: vi.fn(),
   sendTest: vi.fn(),
@@ -156,4 +157,30 @@ test("l'aperçu n'exécute rien de ce que contient l'email", () => {
   expect(frame.getAttribute('srcdoc')).toContain(html);
   expect(screen.getByRole('heading', { name: '<b>Bonjour</b>' })).toBeTruthy(); // du simple texte
   expect(screen.getByText('Ouvre /colis/{{numero}}')).toBeTruthy();
+});
+
+test("une version passée se reprend dans l'éditeur, sans rien enregistrer", async () => {
+  const version = { by: 'lea@exemple.fr', changes: ['push'] };
+  const versions = [
+    { id: '9', when: '24 déc. à 10:00', ...version },
+    { id: '8', when: '23 déc. à 09:00', by: null, changes: [] },
+  ];
+  // Postgres range les champs dans un autre ordre.
+  const { title, ...email } = message.email!;
+  vi.mocked(readVersion).mockResolvedValue({
+    ok: true,
+    data: { push: null, link: '/avant', anytime: true, email: { ...email, title: 'Avant' } },
+  });
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  render(<MessageEditor {...props} message={message} versions={versions} />);
+  expect(screen.getByText('En service')).toBeTruthy();
+  expect(screen.getByText('lea@exemple.fr. Changé : push.')).toBeTruthy();
+  await userEvent.click(screen.getByLabelText('Reprendre la version : Avant le 23 déc. à 09:00'));
+  expect(readVersion).toHaveBeenCalledWith('boutique', 'order.shipped', '8');
+  expect(screen.getByLabelText<HTMLInputElement>('Objet').value).toBe('Avant');
+  expect(screen.queryByLabelText('Titre')).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>('Envoyer à toute heure').checked).toBe(true);
+  expect(saveMessage).not.toHaveBeenCalled();
+  fill('Objet', title);
+  expect(saveButton().disabled).toBe(false);
 });

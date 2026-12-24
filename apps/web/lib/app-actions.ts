@@ -2,12 +2,17 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { appPath, mutate, preview, type Result } from './api';
+import { appPath, messagePath, mutate, preview, type Result } from './api';
 import { text } from './form-data';
-import type { Hours, MessageInput, PreviewInput, Style, TestReport } from './types';
-
-const messagePath = (id: string, event: string) =>
-  `${appPath(id)}/messages/${encodeURIComponent(event)}`;
+import type {
+  Comparison,
+  Hours,
+  MessageInput,
+  MessagesFile,
+  PreviewInput,
+  Style,
+  TestReport,
+} from './types';
 
 interface Sender {
   senderName: string;
@@ -156,6 +161,37 @@ export async function saveMessage(
   message: MessageInput,
 ): Promise<Result<null>> {
   const res = await mutate('PUT', messagePath(id, event), message);
+  if (res.ok) revalidatePath(appPath(id), 'layout');
+  return res;
+}
+
+/** Le contenu d'une version passée, à reprendre dans l'éditeur. */
+export async function readVersion(
+  id: string,
+  event: string,
+  version: string,
+): Promise<Result<MessageInput>> {
+  const path = `${messagePath(id, event)}/versions/${encodeURIComponent(version)}`;
+  return mutate<MessageInput>('GET', path);
+}
+
+/** Ce que l'import de ce fichier changerait. */
+export async function compareMessages(
+  id: string,
+  file: MessagesFile,
+): Promise<Result<Comparison>> {
+  return mutate<Comparison>('POST', `${appPath(id)}/import/compare`, { file });
+}
+
+export async function importMessages(
+  id: string,
+  file: MessagesFile,
+  choice: { events: string[]; style: boolean },
+): Promise<Result<{ count: number }>> {
+  const res = await mutate<{ count: number }>('POST', `${appPath(id)}/import`, {
+    file,
+    ...choice,
+  });
   if (res.ok) revalidatePath(appPath(id), 'layout');
   return res;
 }

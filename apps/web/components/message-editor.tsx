@@ -8,6 +8,7 @@ import { Check, Field, FormError, keepValues, TextArea } from '@/components/form
 import { Link } from '@/components/link';
 import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
+import { MessageVersions, type PastVersion } from '@/components/message-versions';
 import { Panel } from '@/components/page';
 import { saveMessage } from '@/lib/app-actions';
 import { notifySnippet } from '@/lib/snippet';
@@ -23,6 +24,7 @@ interface Props {
   hours: Hours | null;
   /** Absent quand on crée un message. */
   message?: Message;
+  versions?: PastVersion[];
   /** Événements qui ont déjà un message. */
   taken?: string[];
   canDelete?: boolean;
@@ -31,40 +33,63 @@ interface Props {
 const NEW_EMAIL: EmailInput = { title: '', body: '', format: 'text', button: null };
 const NEW_PUSH: Content = { title: '', body: '' };
 
-/** Le brouillon, sans ce que l'API ignorerait. */
-const tidy = (email: EmailInput): EmailInput => ({
-  ...email,
-  button: (email.format === 'text' && email.button?.trim()) || null,
+/** Ce que contient le formulaire. Un canal décoché garde son texte, au cas où. */
+interface Draft {
+  anytime: boolean;
+  link: string;
+  emailOn: boolean;
+  email: EmailInput;
+  pushOn: boolean;
+  push: Content;
+}
+
+const toDraft = (message?: MessageInput): Draft => ({
+  anytime: message?.anytime ?? false,
+  link: message?.link ?? '',
+  emailOn: !message || message.email !== null,
+  email: message?.email ?? NEW_EMAIL,
+  pushOn: Boolean(message?.push),
+  push: message?.push ?? NEW_PUSH,
 });
 
-const same = (draft: MessageInput, saved: MessageInput) =>
-  Object.entries(draft).every(([key, value]) => {
-    const other = saved[key as keyof MessageInput];
+/** Le message à enregistrer, sans ce que l'API ignorerait. */
+const toMessage = ({ anytime, link, emailOn, email, pushOn, push }: Draft): MessageInput => ({
+  anytime,
+  link: link.trim() || null,
+  email: emailOn
+    ? { ...email, button: (email.format === 'text' && email.button?.trim()) || null }
+    : null,
+  push: pushOn ? push : null,
+});
+
+const same = (a: MessageInput, b: MessageInput) =>
+  Object.entries(a).every(([key, value]) => {
+    const other = b[key as keyof MessageInput];
     return JSON.stringify(sorted(value)) === JSON.stringify(sorted(other));
   });
 const sorted = (value: unknown) =>
   value && typeof value === 'object' ? Object.entries(value).sort() : value;
 
-export function MessageEditor({ app, sender, hours, message, taken = [], canDelete }: Props) {
+export function MessageEditor({
+  app,
+  sender,
+  hours,
+  message,
+  versions = [],
+  taken = [],
+  canDelete,
+}: Props) {
   const router = useRouter();
   const [event, setEvent] = useState(message?.event ?? '');
-  const [email, setEmail] = useState(message?.email ?? NEW_EMAIL);
-  const [push, setPush] = useState(message?.push ?? NEW_PUSH);
-  const [emailOn, setEmailOn] = useState(!message || message.email !== null);
-  const [pushOn, setPushOn] = useState(Boolean(message?.push));
-  const [anytime, setAnytime] = useState(message?.anytime ?? false);
-  const [link, setLink] = useState(message?.link ?? '');
+  const [form, setForm] = useState(() => toDraft(message));
   const [values, setValues] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<{ error: string; link?: string }>();
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const draft: MessageInput = {
-    anytime,
-    link: link.trim() || null,
-    email: emailOn ? tidy(email) : null,
-    push: pushOn ? push : null,
-  };
+  const change = (part: Partial<Draft>) => setForm({ ...form, ...part });
+  const { email, push, link, anytime } = form;
+  const draft = toMessage(form);
   const dirty = !message || !same(draft, message);
   const variables = findVariables(
     ...[draft.email, draft.push].flatMap((c) => (c ? [c.title, c.body] : [])),
@@ -113,11 +138,19 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
                 autoFocus
               />
             )}
-            <Channel name="Envoyer un email" on={emailOn} onToggle={setEmailOn}>
-              <EmailFields email={email} onChange={setEmail} />
+            <Channel
+              name="Envoyer un email"
+              on={form.emailOn}
+              onToggle={(emailOn) => change({ emailOn })}
+            >
+              <EmailFields email={email} onChange={(email) => change({ email })} />
             </Channel>
-            <Channel name="Envoyer un push" on={pushOn} onToggle={setPushOn}>
-              <PushFields push={push} onChange={setPush} />
+            <Channel
+              name="Envoyer un push"
+              on={form.pushOn}
+              onToggle={(pushOn) => change({ pushOn })}
+            >
+              <PushFields push={push} onChange={(push) => change({ push })} />
             </Channel>
             <Field
               id="link"
@@ -126,7 +159,7 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
               placeholder="/commandes/{{numero}}"
               maxLength={1000}
               value={link}
-              onChange={(e) => setLink(e.target.value)}
+              onChange={(e) => change({ link: e.target.value })}
               autoComplete="off"
               spellCheck={false}
             />
@@ -136,7 +169,7 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
                 label="Envoyer à toute heure"
                 hint={`À cocher pour un message urgent, comme un code de connexion. Sinon, il part entre ${hours.from} et ${hours.to}.`}
                 checked={anytime}
-                onChange={(e) => setAnytime(e.target.checked)}
+                onChange={(e) => change({ anytime: e.target.checked })}
               />
             )}
             <FormError>
@@ -203,6 +236,22 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
               text={notifySnippet(event, message.email !== null, variables)}
             />
           </Panel>
+          {versions.length > 1 && (
+            <Panel
+              title="Versions précédentes"
+              description="Reprenez une version dans l'éditeur, puis enregistrez pour la remettre en service."
+            >
+              <MessageVersions
+                app={app}
+                event={message.event}
+                versions={versions}
+                onLoad={(content) => {
+                  setForm(toDraft(content));
+                  setFailure(undefined);
+                }}
+              />
+            </Panel>
+          )}
         </>
       )}
     </>

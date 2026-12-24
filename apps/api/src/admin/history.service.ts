@@ -18,6 +18,7 @@ export const ACTIONS = [
   'key.revoke',
   'message.save',
   'message.delete',
+  'message.import',
   'message.test',
   'firebase.save',
   'firebase.remove',

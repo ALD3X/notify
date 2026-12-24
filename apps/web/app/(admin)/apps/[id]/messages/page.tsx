@@ -11,11 +11,16 @@ export default async function MessagesPage({ params }: PageProps<'/apps/[id]/mes
       title="Messages"
       description="Un message par événement. L'app envoie le nom de l'événement, le service choisit le texte et les canaux."
       aside={
-        rights.write && (
-          <Link href={`/apps/${id}/new-message`} className="button">
-            Ajouter un message
+        <div className="actions-row">
+          <Link href={`/apps/${id}/copy-messages`} className="button secondary">
+            {rights.write ? 'Exporter ou importer' : 'Exporter'}
           </Link>
-        )
+          {rights.write && (
+            <Link href={`/apps/${id}/new-message`} className="button">
+              Ajouter un message
+            </Link>
+          )}
+        </div>
       }
     >
       {messages.length === 0 ? (

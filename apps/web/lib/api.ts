@@ -11,6 +11,7 @@ import type {
   App,
   AppDetails,
   HistoryEntry,
+  MessagesFile,
   Preview,
   PreviewInput,
   Role,
@@ -18,6 +19,7 @@ import type {
   Session,
   Stats,
   User,
+  Version,
 } from './types';
 
 export const API_URL = process.env.API_URL ?? 'http://localhost:3100';
@@ -59,6 +61,11 @@ export const getSession = cache(() => get<Session>('/session'));
 export const getApps = cache(() => get<App[]>('/apps'));
 export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
 export const getApp = (id: string) => get<AppDetails>(appPath(id));
+export const messagePath = (id: string, event: string) =>
+  `${appPath(id)}/messages/${encodeURIComponent(event)}`;
+export const getVersions = (id: string, event: string) =>
+  get<Version[]>(`${messagePath(id, event)}/versions`);
+export const getMessagesFile = (id: string) => get<MessagesFile>(`${appPath(id)}/export`);
 
 export type Result<T> =
   | { ok: true; data: T }
@@ -112,9 +119,9 @@ export const getAlert = (id: string) =>
 export const getAlerting = () => get<Alerting>('/alerting');
 export const getAlertDevices = () => get<AlertDevices>('/account/devices');
 
-/** Une modification. Le message d'erreur est prêt à afficher. */
+/** Ce qu'une personne demande d'un clic. Le message d'erreur est prêt à afficher. */
 export async function mutate<T = null>(
-  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
   timeout?: number,

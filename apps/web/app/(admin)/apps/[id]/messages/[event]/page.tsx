@@ -3,7 +3,8 @@ import { DeleteMessage } from '@/components/delete-message';
 import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
 import { Panel } from '@/components/page';
-import { getApp, preview } from '@/lib/api';
+import { getApp, getVersions, preview } from '@/lib/api';
+import { formatMoment } from '@/lib/format';
 
 export default async function MessagePage({
   params,
@@ -26,12 +27,18 @@ export default async function MessagePage({
       </Panel>
     );
   }
+  const versions = await getVersions(id, message.event);
   return (
     <MessageEditor
       app={id}
       sender={sender}
       hours={app.hours}
       message={message}
+      versions={versions.map(({ savedAt, savedBy, ...version }) => ({
+        ...version,
+        when: formatMoment(savedAt, app.timezone),
+        by: savedBy,
+      }))}
       canDelete={rights.delete}
     />
   );

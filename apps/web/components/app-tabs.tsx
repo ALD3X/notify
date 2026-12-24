@@ -18,8 +18,9 @@ export function AppTabs({ app }: { app: string }) {
     {
       href: `${root}/messages`,
       label: 'Messages',
-      active:
-        pathname.startsWith(`${root}/messages`) || pathname === `${root}/new-message`,
+      active: ['messages', 'new-message', 'copy-messages'].some((page) =>
+        pathname.startsWith(`${root}/${page}`),
+      ),
     },
     {
       href: `${root}/settings`,

@@ -1,14 +1,15 @@
 # notify
 
 Un seul service pour les emails et les push de toutes tes apps, avec un dashboard pour
-suivre les envois en temps réel, écrire les messages et choisir qui a accès à quoi.
+suivre les envois en temps réel, écrire les messages, choisir qui a accès à quoi et être
+alerté quand quelque chose ne va pas.
 
-![Les apps signalent un événement, le service envoie les emails par SendGrid et les push par Firebase, et le dashboard suit le tout](docs/principe.svg)
+![Les apps signalent un événement, le service envoie les emails par SendGrid et les push par Firebase, et le dashboard suit le tout et alerte l'équipe](docs/principe.svg)
 
 | Dossier | Contenu |
 |---|---|
 | `apps/api/` | Service Nest : API, files BullMQ, envois, migrations |
-| `apps/web/` | Dashboard Next : KPI, journal des envois, accès des apps, messages |
+| `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
 | `client/notify.ts` | Fonction à copier dans tes apps |
 | `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |

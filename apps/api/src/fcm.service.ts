@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import {
   BadRequestException,
   ConflictException,
@@ -12,7 +11,7 @@ import { UnrecoverableError } from 'bullmq';
 import { cert, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { Pool } from 'pg';
-import { diagnose, type FcmError } from './fcm-errors.js';
+import { diagnose, explain, type FcmError, orTimeout } from './fcm-errors.js';
 import { SecretBox } from './secret-box.js';
 import { parseServiceAccount, type ServiceAccount } from './service-account.js';
 
@@ -34,17 +33,13 @@ const connect = (account: ServiceAccount): Messaging =>
  */
 async function check(account: ServiceAccount): Promise<boolean> {
   const messaging = connect(account);
-  const timeout = sleep(8_000, undefined, { ref: false }).then(() => {
-    throw { code: 'app/network-timeout' } satisfies FcmError;
-  });
   try {
     const message = { topic: 'verification', notification: { title: 'Vérification' } };
-    await Promise.race([messaging.send(message, true), timeout]);
+    await orTimeout(messaging.send(message, true));
     return true;
   } catch (e) {
-    const { retry, reason } = diagnose(e as FcmError);
-    if (retry) return false;
-    throw new BadRequestException(`Google refuse cette clé : ${reason}.`);
+    if (diagnose(e as FcmError).retry) return false;
+    throw explain(e, 'cette clé');
   } finally {
     await deleteApp(messaging.app);
   }
@@ -63,10 +58,15 @@ export class FcmService {
     return this.box !== null;
   }
 
-  async messaging(appId: string): Promise<Messaging> {
+  /** La clé déposée dans le dashboard, sinon celle du serveur. */
+  async account(appId: string): Promise<ServiceAccount> {
     const account = (await this.saved(appId)) ?? (await this.fromFile(appId));
     if (!account) throw new UnrecoverableError('Aucune clé Firebase valide pour cette app');
+    return account;
+  }
 
+  async messaging(appId: string): Promise<Messaging> {
+    const account = await this.account(appId);
     // La clé est relue à chaque envoi : une fois remplacée, la nouvelle sert dès
     // le message suivant, sur tous les serveurs et sans redémarrage.
     const cached = this.cache.get(appId);
@@ -101,14 +101,33 @@ export class FcmService {
     return new Map(await Promise.all(projects));
   }
 
+  /**
+   * Les projets des autres apps, à partager plutôt que d'en créer un de plus.
+   * among : celles que la personne peut modifier, ou null pour toutes.
+   */
+  async otherProjects(appId: string, among: string[] | null) {
+    const { rows } = await this.db.query<{ project: string; apps: string[] }>(
+      `SELECT project_id AS project, array_agg(app_id ORDER BY app_id) AS apps
+       FROM firebase_keys
+       WHERE app_id <> $1 AND ($2::text[] IS NULL OR app_id = ANY($2))
+       GROUP BY project_id ORDER BY project_id`,
+      [appId, among],
+    );
+    return rows;
+  }
+
   /** Vérifie la clé auprès de Google, puis la garde chiffrée. */
-  async save(appId: string, json: string, addedBy: string, replaceProject: boolean) {
+  async save(
+    appId: string,
+    account: ServiceAccount,
+    addedBy: string,
+    replaceProject: boolean,
+  ) {
     if (!this.box) {
       throw new BadRequestException(
         "Ajoutez d'abord la variable ENCRYPTION_KEY à l'API, comme expliqué dans le README.",
       );
     }
-    const account = parseServiceAccount(json);
     if (!replaceProject) await this.confirmProject(appId, account.projectId);
     const verified = await check(account);
 
@@ -133,8 +152,13 @@ export class FcmService {
     return { verified };
   }
 
-  async remove(appId: string) {
-    await this.db.query('DELETE FROM firebase_keys WHERE app_id = $1', [appId]);
+  /** Renvoie le projet dont la clé vient d'être retirée, s'il y en avait une. */
+  async remove(appId: string): Promise<string | undefined> {
+    const { rows } = await this.db.query<{ project: string }>(
+      'DELETE FROM firebase_keys WHERE app_id = $1 RETURNING project_id AS project',
+      [appId],
+    );
+    return rows[0]?.project;
   }
 
   /** Un appareil n'est joignable que par le projet Firebase où il s'est inscrit. */
@@ -174,6 +198,7 @@ export class FcmService {
   }
 
   private async fromFile(appId: string): Promise<ServiceAccount | null> {
+    if (!/^[\w-]+$/.test(appId)) return null; // jamais hors du dossier des clés
     const file = resolve(process.env.FCM_DIR ?? './secrets', `${appId}.json`);
     try {
       return parseServiceAccount(await readFile(file, 'utf8'));

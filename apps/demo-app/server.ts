@@ -4,10 +4,14 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { json } from 'node:stream/consumers';
 import {
+  type AlertInput,
   type NotifyInput,
   notify,
+  raiseAlert,
   registerDevice,
+  resolveAlert,
   unregisterDevice,
+  webPushConfig,
 } from '../../client/notify.ts';
 
 const PORT = 3102;
@@ -33,6 +37,28 @@ function send(input: NotifyInput): Call {
   last = input;
   return call(input);
 }
+
+/** Beaucoup de commandes au même instant, comme pendant une vente privée. */
+const RUSH = 200;
+async function rush(email?: string) {
+  const buy = () =>
+    notify({
+      userId,
+      email,
+      event: 'order.paid',
+      idempotencyKey: `order${++order}:paid`,
+      data: { numero: order, prenom: 'Camille', montant: '49,90 €' },
+    });
+  for (let sent = 0; sent < RUSH; sent += 20) await Promise.all(Array.from({ length: 20 }, buy));
+  return `${RUSH} emails acceptés`;
+}
+
+const trouble: AlertInput = {
+  level: 'critical',
+  key: 'paiement',
+  title: 'Les paiements échouent',
+  detail: 'La banque ne répond plus.',
+};
 
 interface Form {
   email?: string;
@@ -64,6 +90,10 @@ const actions: Record<string, (form: Form) => Call> = {
       idempotencyKey: `cart${++order}:reminder`,
       data: { articles: 3 },
     }),
+  rush: ({ email }) => ({
+    code: 'for (const commande of commandes) {\n  notify({ event: \'order.paid\', … })\n}',
+    run: () => rush(email),
+  }),
   replay: () => {
     if (!last) throw new Error("Rien à rejouer pour l'instant : simulez d'abord un envoi.");
     return call(last);
@@ -76,6 +106,8 @@ const actions: Record<string, (form: Form) => Call> = {
     code: `unregisterDevice(${JSON.stringify(phone)})`,
     run: () => unregisterDevice(phone),
   }),
+  /** Ce qu'il faut au navigateur pour s'inscrire chez Firebase. */
+  config: () => ({ code: 'webPushConfig()', run: webPushConfig }),
   /** Le navigateur a reçu son identifiant de Firebase : il remplace le faux téléphone. */
   browser: ({ fid }) => {
     if (!fid) throw new Error("Firebase n'a pas donné d'identifiant à ce navigateur.");
@@ -89,6 +121,14 @@ const actions: Record<string, (form: Form) => Call> = {
       },
     };
   },
+  trouble: () => ({
+    code: `raiseAlert(${JSON.stringify(trouble, null, 2)})`,
+    run: () => raiseAlert(trouble),
+  }),
+  fixed: () => ({
+    code: `resolveAlert('${trouble.key}')`,
+    run: () => resolveAlert(trouble.key!),
+  }),
   unknown: ({ email }) =>
     call({ userId, email, event: 'inconnu', idempotencyKey: `order${order}:inconnu` }),
   badKey: () => ({

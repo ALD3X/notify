@@ -32,7 +32,7 @@
   font-size: 0.875rem;
 }
 
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 select,
 textarea {
   width: 100%;
@@ -65,7 +65,7 @@ textarea {
 
 /* En dessous de 16 px, l'iPhone zoome sur le champ quand on le touche. */
 @media (pointer: coarse) {
-  input:not([type='checkbox']),
+  input:not([type='checkbox'], [type='radio']),
   select,
   textarea {
     font-size: 1rem;
@@ -121,6 +121,10 @@ legend {
 .form-inline .field {
   flex: 1 1 14rem;
   max-width: 22rem;
+}
+
+p + .form-inline {
+  margin-top: 1.25rem;
 }
 
 /* Filtres et pages du journal */

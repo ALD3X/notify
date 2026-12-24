@@ -1,7 +1,7 @@
 'use client';
 
-import { Link } from '@/components/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { Tabs } from '@/components/tabs';
 import { readPeriod, withQuery } from '@/lib/period';
 
 export function AppTabs({ app }: { app: string }) {
@@ -27,13 +27,5 @@ export function AppTabs({ app }: { app: string }) {
       active: pathname === `${root}/settings`,
     },
   ];
-  return (
-    <nav className="tabs" aria-label={`Pages de ${app}`}>
-      {tabs.map(({ href, label, active }) => (
-        <Link key={href} href={href} aria-current={active ? 'page' : undefined}>
-          {label}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <Tabs label={`Pages de ${app}`} tabs={tabs} />;
 }

@@ -17,6 +17,9 @@ export function NewAppForm({ notifyUrl }: { notifyUrl: string }) {
         <p className="actions">
           <Link href={`/apps/${state.app}/new-message`} className="button">
             Écrire son premier message
+          </Link>{' '}
+          <Link href={`/apps/${state.app}/settings`} className="button secondary">
+            Configurer ses push
           </Link>
         </p>
       </Panel>

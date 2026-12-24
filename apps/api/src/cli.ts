@@ -4,21 +4,41 @@ import { hashPassword } from './admin/password.js';
 import { demo } from './demo.js';
 
 const usage = `Commandes :
-  add-user <email>       crée un accès au dashboard, ou change son mot de passe
+  add-user <email>       crée un administrateur, ou change le mot de passe d'un accès
   remove-user <email>
   demo                   remplit la base avec des données de test
 
-Les apps, leurs clés et leurs messages se gèrent dans le dashboard.`;
+Le reste se gère dans le dashboard : les apps, les autres personnes et leurs rôles.`;
+
+/** Un nouvel accès créé d'ici a tous les droits : c'est le premier, ou un dépannage. */
+async function addAdmin(db: Pool, email: string, passwordHash: string) {
+  await db.query('INSERT INTO users (email, password_hash) VALUES ($1, $2)', [
+    email,
+    passwordHash,
+  ]);
+  await db.query(
+    `WITH existing AS (
+       SELECT id FROM roles WHERE admin LIMIT 1
+     ), created AS (
+       INSERT INTO roles (name, admin)
+       SELECT 'Administrateur', true WHERE NOT EXISTS (SELECT FROM existing) RETURNING id
+     )
+     INSERT INTO user_roles (email, role_id)
+     SELECT $1, id FROM (TABLE existing UNION ALL TABLE created) AS role`,
+    [email],
+  );
+}
 
 async function run(db: Pool, cmd: string, args: string[]): Promise<string> {
   if (cmd === 'add-user' && args.length === 1) {
     const email = args[0].toLowerCase();
     const password = randomBytes(15).toString('base64url');
-    await db.query(
-      `INSERT INTO users (email, password_hash) VALUES ($1, $2)
-       ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
-      [email, await hashPassword(password)],
+    const hash = await hashPassword(password);
+    const { rowCount: known } = await db.query(
+      'UPDATE users SET password_hash = $2 WHERE email = $1',
+      [email, hash],
     );
+    if (!known) await addAdmin(db, email, hash);
     // Un nouveau mot de passe déconnecte les sessions ouvertes.
     await db.query('DELETE FROM sessions WHERE email = $1', [email]);
     await db.query('DELETE FROM login_attempts WHERE email = $1', [email]);

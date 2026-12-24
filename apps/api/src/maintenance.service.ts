@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { Pool } from 'pg';
-import { type Channel, NotifyService } from './notify.service.js';
+import { NotifyService } from './notify.service.js';
 
 const MINUTE = 60_000;
 
@@ -36,14 +36,18 @@ export class MaintenanceService
 
   /** Remet en file ce que Redis a perdu ou n'a pas pu recevoir. */
   async requeue() {
-    const { rows } = await this.db.query<{ id: string; channel: Channel }>(
-      `SELECT id, channel FROM notifications
-       WHERE status = 'queued' AND created_at < now() - interval '2 minutes'
-       ORDER BY created_at LIMIT 1000`,
-    );
     for (const channel of ['email', 'push'] as const) {
-      const ids = rows.filter((r) => r.channel === channel).map((r) => r.id);
-      if (ids.length) await this.notify.enqueue(channel, ids);
+      // Compté en premier : un message qui part entre-temps ne passe pas pour perdu.
+      const known = await this.notify.known(channel);
+      if (known === null) continue;
+      const { rows } = await this.db.query<{ lost: boolean }>(
+        `SELECT count(*) > $2 AND bool_or(
+           COALESCE(n.queued_at, n.created_at) < now() - interval '2 minutes') AS lost
+         FROM notifications n JOIN apps a ON a.id = n.app_id
+         WHERE n.channel = $1 AND n.status = 'queued' AND a.paused_at IS NULL`,
+        [channel, known],
+      );
+      if (rows[0].lost) return this.notify.enqueueWaiting();
     }
   }
 
@@ -60,5 +64,6 @@ export class MaintenanceService
     await this.db.query(
       `DELETE FROM login_attempts WHERE at < now() - interval '1 day'`,
     );
+    await this.db.query(`DELETE FROM alerts WHERE resolved_at < now() - interval '1 year'`);
   }
 }

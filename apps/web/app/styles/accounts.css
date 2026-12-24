@@ -1,0 +1,172 @@
+/* Personnes, rôles et droits */
+
+.form.wide {
+  max-width: 46rem;
+}
+
+/* Un choix à cocher, avec ce qu'il entraîne */
+
+.picks {
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.picks legend {
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  clear: both; /* la légende flotte */
+  gap: 0.75rem;
+  margin-inline: -0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pick:hover {
+  background: var(--grey-light);
+}
+
+.pick:has(:checked) {
+  background: var(--blue-light);
+}
+
+.pick input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--blue-dark);
+}
+
+.pick strong {
+  display: block;
+  font-weight: 600;
+}
+
+.pick small {
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.effect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+/* Droits par app : une ligne par app, une colonne par droit */
+
+.rights th:not(:first-child),
+.rights td {
+  width: 7rem;
+  text-align: center;
+}
+
+.rights tbody th {
+  background: none;
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rights tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.rights [data-all] > * {
+  background: var(--blue-light);
+}
+
+.rights [data-all] th {
+  font-weight: 600;
+}
+
+.rights small {
+  display: block;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.rights td {
+  vertical-align: middle;
+}
+
+.rights td:has(label) {
+  padding: 0;
+}
+
+.rights td > span {
+  color: var(--blue-grey);
+}
+
+.rights td svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Toute la case se clique, pas seulement le petit carré. */
+.rights label {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.rights label:hover {
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+
+.rights label:has(:disabled) {
+  background: none;
+  cursor: default;
+}
+
+.rights input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--blue-dark);
+}
+
+.covers {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.covers div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+}
+
+.covers dt {
+  font-weight: 600;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+@media (max-width: 40rem) {
+  .rights th,
+  .rights td {
+    padding-inline: 0.5rem;
+  }
+
+  .rights th:not(:first-child),
+  .rights td {
+    width: 4.25rem;
+    padding-inline: 0.15rem;
+    font-size: 0.8125rem;
+  }
+}

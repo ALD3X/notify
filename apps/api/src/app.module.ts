@@ -1,16 +1,35 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Inject, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import { Pool, type PoolConfig } from 'pg';
+import { AccountsController } from './admin/accounts.controller.js';
+import { AccountsService } from './admin/accounts.service.js';
 import { AdminController } from './admin/admin.controller.js';
+import { AlertingController, AlertsController } from './admin/alerts.controller.js';
 import { AppsController } from './admin/apps.controller.js';
 import { AppsService } from './admin/apps.service.js';
-import { AuthService, SessionGuard } from './admin/auth.service.js';
+import { AuthService } from './admin/auth.service.js';
+import { FirebaseController } from './admin/firebase.controller.js';
+import { HistoryService } from './admin/history.service.js';
 import { LogService } from './admin/log.service.js';
+import { LoginController } from './admin/login.controller.js';
 import { MessagesService } from './admin/messages.service.js';
+import { SendingController } from './admin/sending.controller.js';
+import { SendingService } from './admin/sending.service.js';
+import { SessionGuard } from './admin/session.js';
 import { StatsService } from './admin/stats.service.js';
+import { AlertsService } from './alerts/alerts.service.js';
+import { ChannelsService } from './alerts/channels.service.js';
+import { AlertDispatcher } from './alerts/dispatcher.service.js';
+import { RefusedCalls } from './alerts/refused-calls.interceptor.js';
+import { ReportController } from './alerts/report.controller.js';
+import { RulesService } from './alerts/rules.service.js';
+import { SettingsService } from './alerts/settings.service.js';
+import { AlertWatcher } from './alerts/watcher.service.js';
+import { WebPushService } from './alerts/web-push.service.js';
 import { ApiKeyGuard } from './api-key.guard.js';
 import { EmailProcessor } from './email.processor.js';
 import { FcmService } from './fcm.service.js';
+import { FirebaseSetupService } from './firebase-setup.service.js';
 import { HealthController } from './health.controller.js';
 import { MaintenanceService } from './maintenance.service.js';
 import { NotifyController } from './notify.controller.js';
@@ -24,8 +43,9 @@ const defaultJobOptions = {
   // 5 s, 10 s, 20 s... soit environ 40 minutes d'essais si SendGrid ou Firebase tombe
   attempts: 10,
   backoff: { type: 'exponential', delay: 5_000 },
-  removeOnComplete: 1_000,
-  removeOnFail: 5_000,
+  // Postgres garde l'historique. Un message n'est dans Redis que s'il reste à envoyer.
+  removeOnComplete: true,
+  removeOnFail: true,
 };
 
 function createPool(config?: PoolConfig) {
@@ -45,8 +65,15 @@ function createPool(config?: PoolConfig) {
   ],
   controllers: [
     NotifyController,
+    ReportController,
+    LoginController,
     AdminController,
+    AccountsController,
     AppsController,
+    SendingController,
+    FirebaseController,
+    AlertsController,
+    AlertingController,
     SendGridWebhookController,
     HealthController,
   ],
@@ -59,14 +86,26 @@ function createPool(config?: PoolConfig) {
     ApiKeyGuard,
     AuthService,
     SessionGuard,
+    AccountsService,
+    HistoryService,
     StatsService,
     LogService,
     TrackingService,
     AppsService,
     MessagesService,
+    SendingService,
     FcmService,
+    FirebaseSetupService,
     NotifyService,
     MaintenanceService,
+    AlertsService,
+    AlertDispatcher,
+    AlertWatcher,
+    RefusedCalls,
+    ChannelsService,
+    RulesService,
+    SettingsService,
+    WebPushService,
     EmailProcessor,
     PushProcessor,
   ],

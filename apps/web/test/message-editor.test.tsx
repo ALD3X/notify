@@ -53,6 +53,17 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
   });
 });
 
+test("une case décochée le reste après l'enregistrement", async () => {
+  vi.mocked(saveMessage).mockResolvedValue({ ok: true, data: null });
+  render(<MessageEditor app="boutique" sender="" message={message} />);
+  const push = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Envoyer un push' });
+  await userEvent.click(push);
+  await userEvent.click(saveButton());
+  await vi.waitFor(() => expect(saveMessage).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50)); // React vide le formulaire après coup
+  expect(push.checked).toBe(false);
+});
+
 test("n'enregistre que les canaux cochés, et seulement s'il y a un changement", async () => {
   vi.mocked(saveMessage).mockResolvedValue({ ok: true, data: null });
   const user = userEvent.setup();

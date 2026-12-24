@@ -150,13 +150,15 @@ button:hover,
   color: var(--white);
 }
 
-button.secondary {
+button.secondary,
+.button.secondary {
   border-color: var(--grey-border);
   background: var(--white);
   color: var(--blue-grey);
 }
 
-button.secondary:hover {
+button.secondary:hover,
+.button.secondary:hover {
   background: var(--blue-light);
 }
 
@@ -221,4 +223,20 @@ button:disabled:hover {
 .badge.error {
   background: var(--error-bg);
   color: var(--error);
+}
+
+/* Le plus grave se distingue de l'erreur par sa forme pleine, pas par sa teinte. */
+.badge.critical {
+  background: var(--error);
+  color: var(--white);
+}
+
+/* Lu par un lecteur d'écran, invisible sinon */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

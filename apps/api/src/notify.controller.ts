@@ -3,19 +3,26 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Post,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   IsEmail,
+  IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
+  Max,
+  Min,
 } from 'class-validator';
+import { RefusedCalls } from './alerts/refused-calls.interceptor.js';
 import { ApiKeyGuard } from './api-key.guard.js';
+import { FirebaseSetupService } from './firebase-setup.service.js';
 import { type Device, NotifyService } from './notify.service.js';
 
 export class NotifyDto {
@@ -25,6 +32,12 @@ export class NotifyDto {
   @IsString() @IsNotEmpty() idempotencyKey: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsObject() data?: Record<string, unknown>;
+  /** Durée d'intérêt du message, en secondes. Au plus 28 jours, la limite de Firebase. */
+  @IsOptional() @IsInt() @Min(1) @Max(28 * 24 * 3600) ttl?: number;
+}
+
+export class ForgetDto {
+  @IsString() @IsNotEmpty() userId: string;
 }
 
 /**
@@ -51,9 +64,13 @@ type AppRequest = { appId: string };
 @Controller()
 @UseGuards(ApiKeyGuard)
 export class NotifyController {
-  constructor(private readonly service: NotifyService) {}
+  constructor(
+    private readonly service: NotifyService,
+    private readonly firebase: FirebaseSetupService,
+  ) {}
 
   @Post('notify')
+  @UseInterceptors(RefusedCalls)
   @HttpCode(202)
   notify(@Req() req: AppRequest, @Body() dto: NotifyDto) {
     return this.service.notify(req.appId, dto);
@@ -65,10 +82,23 @@ export class NotifyController {
     return this.service.addDevice(req.appId, dto.userId, parseDevice(dto));
   }
 
+  /** Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive aux push. */
+  @Get('devices/config')
+  webPushConfig(@Req() req: AppRequest) {
+    return this.firebase.webPushConfig(req.appId);
+  }
+
   /** À appeler à la déconnexion. */
   @Delete('devices')
   @HttpCode(204)
   removeDevice(@Req() req: AppRequest, @Body() dto: DeviceDto) {
     return this.service.removeDevices(req.appId, [parseDevice(dto).id]);
+  }
+
+  /** À appeler quand un utilisateur supprime son compte. */
+  @Delete('users')
+  @HttpCode(204)
+  forgetUser(@Req() req: AppRequest, @Body() dto: ForgetDto) {
+    return this.service.forgetUser(req.appId, dto.userId);
   }
 }

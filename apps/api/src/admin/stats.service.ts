@@ -9,7 +9,9 @@ import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
 type Point = { at: string; email: number; push: number; failed: number };
 
-const SECONDS = 'extract(epoch FROM n.sent_at - n.created_at)::float8';
+/** Un message renvoyé après un échec n'attend que depuis cette nouvelle demande. */
+const SECONDS =
+  'extract(epoch FROM n.sent_at - COALESCE(n.queued_at, n.created_at))::float8';
 /** Bornes en secondes : moins de 1 s, 5 s, 30 s, 5 min, et au-delà. */
 const DELAY_STEPS = 'ARRAY[1, 5, 30, 300]::float8[]';
 
@@ -25,9 +27,9 @@ const TRACKING = `
   count(n.rejected_at)::int AS rejected,
   count(n.complained_at)::int AS complained`;
 
-// $1 et $2 = période, $3 = app (null = toutes)
+// $1 et $2 = période, $3 = apps (null = toutes)
 const PERIOD = `n.created_at >= $1 AND n.created_at < $2
-  AND ($3::text IS NULL OR n.app_id = $3)`;
+  AND ($3::text[] IS NULL OR n.app_id = ANY($3))`;
 
 @Injectable()
 export class StatsService {
@@ -38,21 +40,21 @@ export class StatsService {
     private readonly log: LogService,
   ) {}
 
-  /** Tout ce qu'affiche une page de KPI, pour une app ou pour toutes. */
-  async get(query: PeriodQuery, app: string | null = null) {
+  /** Tout ce qu'affiche une page de KPI, pour ces apps, ou pour toutes si apps est null. */
+  async get(query: PeriodQuery, apps: string[] | null) {
     const period = await resolvePeriod(this.db, query);
     const [totals, series, events, hours, delays, causes, users, queue, devices, recent] =
       await Promise.all([
-        this.totals(period, app),
-        this.series(period, app),
-        this.events(period, app),
-        this.hours(period, app),
-        this.delays(period, app),
-        this.causes(period, app),
-        this.topUsers(period, app),
-        this.queue(app),
-        this.devices(app),
-        this.log.list({ ...query, app: app ?? undefined, limit: 10 }),
+        this.totals(period, apps),
+        this.series(period, apps),
+        this.events(period, apps),
+        this.hours(period, apps),
+        this.delays(period, apps),
+        this.causes(period, apps),
+        this.topUsers(period, apps),
+        this.queue(apps),
+        this.devices(apps),
+        this.log.list({ ...query, limit: 10 }, apps),
       ]);
 
     const of = (id: string | null, current: boolean) =>
@@ -84,11 +86,11 @@ export class StatsService {
   }
 
   /** Une ligne par app et une pour l'ensemble (app = null), pour chaque période. */
-  private async totals(p: Period, app: string | null) {
+  private async totals(p: Period, apps: string[] | null) {
     const both = `(n.created_at >= $1 AND n.created_at < $2
         OR n.created_at >= $4 AND n.created_at < $5)
-      AND ($3::text IS NULL OR n.app_id = $3)`;
-    const params = [p.from, p.to, app, p.previousFrom, p.previousTo];
+      AND ($3::text[] IS NULL OR n.app_id = ANY($3))`;
+    const params = [p.from, p.to, apps, p.previousFrom, p.previousTo];
     const [totals, users] = await Promise.all([
       this.db.query<{ app: string | null; current: boolean; delivered: number }>(
         `SELECT n.app_id AS app, n.created_at >= $1 AS current, ${COUNTS},
@@ -124,7 +126,7 @@ export class StatsService {
   }
 
   /** Les points du graphique, y compris ceux sans envoi. Heures locales. */
-  private async series(p: Period, app: string | null) {
+  private async series(p: Period, apps: string[] | null) {
     const { rows } = await this.db.query<Point & { app: string }>(
       `WITH counts AS (
          SELECT n.app_id, date_trunc($4, n.created_at AT TIME ZONE $5) AS at, ${COUNTS}
@@ -141,14 +143,14 @@ export class StatsService {
          ('1 ' || $4)::interval
        ) AS b(at)
        LEFT JOIN counts c ON c.app_id = a.id AND c.at = b.at
-       WHERE $3::text IS NULL OR a.id = $3
+       WHERE $3::text[] IS NULL OR a.id = ANY($3)
        ORDER BY a.id, b.at`,
-      [p.from, p.to, app, p.bucket, timezone()],
+      [p.from, p.to, apps, p.bucket, timezone()],
     );
     return rows;
   }
 
-  private async events(p: Period, app: string | null) {
+  private async events(p: Period, apps: string[] | null) {
     const { rows } = await this.db.query(
       `WITH current AS (
          SELECT n.app_id AS app, n.event, n.channel,
@@ -165,19 +167,19 @@ export class StatsService {
          SELECT n.app_id AS app, n.event, n.channel, count(*)::int AS sent
          FROM notifications n
          WHERE n.status = 'sent' AND n.created_at >= $4 AND n.created_at < $5
-           AND ($3::text IS NULL OR n.app_id = $3)
+           AND ($3::text[] IS NULL OR n.app_id = ANY($3))
          GROUP BY 1, 2, 3
        )
        SELECT c.*, COALESCE(p.sent, 0) AS "previousSent"
        FROM current c LEFT JOIN previous p USING (app, event, channel)
        ORDER BY c.sent DESC, c.event, c.channel`,
-      [p.from, p.to, app, p.previousFrom, p.previousTo],
+      [p.from, p.to, apps, p.previousFrom, p.previousTo],
     );
     return rows;
   }
 
   /** Envois par jour de la semaine (1 = lundi) et par heure, dès une semaine de données. */
-  private async hours(p: Period, app: string | null) {
+  private async hours(p: Period, apps: string[] | null) {
     if (p.to.getTime() - p.from.getTime() < 6.9 * 86_400_000) return [];
     const { rows } = await this.db.query(
       `SELECT extract(isodow FROM local)::int AS weekday, extract(hour FROM local)::int AS hour,
@@ -187,23 +189,23 @@ export class StatsService {
          FROM notifications n WHERE n.status = 'sent' AND ${PERIOD}
        ) AS t
        GROUP BY 1, 2`,
-      [p.from, p.to, app, timezone()],
+      [p.from, p.to, apps, timezone()],
     );
     return rows;
   }
 
   /** Nombre d'envois par tranche de délai, dans l'ordre de DELAY_STEPS. */
-  private async delays(p: Period, app: string | null): Promise<number[]> {
+  private async delays(p: Period, apps: string[] | null): Promise<number[]> {
     const { rows } = await this.db.query<{ step: number; count: number }>(
       `SELECT width_bucket(${SECONDS}, ${DELAY_STEPS}) AS step, count(*)::int AS count
        FROM notifications n WHERE n.status = 'sent' AND ${PERIOD} GROUP BY 1`,
-      [p.from, p.to, app],
+      [p.from, p.to, apps],
     );
     return [0, 1, 2, 3, 4].map((s) => rows.find((r) => r.step === s)?.count ?? 0);
   }
 
   /** Une ligne par cause : une clé révoquée ne noie pas les autres problèmes. */
-  private async causes(p: Period, app: string | null) {
+  private async causes(p: Period, apps: string[] | null) {
     const { rows } = await this.db.query(
       `SELECT n.app_id AS app, n.event, n.channel, c.kind, c.cause,
          count(*)::int AS count,
@@ -217,37 +219,37 @@ export class StatsService {
        ) AS c
        WHERE ${PERIOD}
        GROUP BY 1, 2, 3, 4, 5 ORDER BY count DESC, last DESC LIMIT 12`,
-      [p.from, p.to, app],
+      [p.from, p.to, apps],
     );
     return rows;
   }
 
-  private async topUsers(p: Period, app: string | null) {
+  private async topUsers(p: Period, apps: string[] | null) {
     const { rows } = await this.db.query(
       `SELECT n.app_id AS app, n.user_id AS "userId", ${COUNTS}, max(n.created_at) AS last
        FROM notifications n WHERE n.status = 'sent' AND ${PERIOD}
        GROUP BY 1, 2 ORDER BY count(*) DESC, last DESC LIMIT 8`,
-      [p.from, p.to, app],
+      [p.from, p.to, apps],
     );
     return rows;
   }
 
   /** L'attente en ce moment, quelle que soit la période affichée. */
-  private async queue(app: string | null) {
+  private async queue(apps: string[] | null) {
     const { rows } = await this.db.query(
       `SELECT count(*)::int AS waiting, count(error)::int AS retrying,
-         min(created_at) AS oldest
-       FROM notifications WHERE status = 'queued' AND ($1::text IS NULL OR app_id = $1)`,
-      [app],
+         min(COALESCE(queued_at, created_at)) AS oldest
+       FROM notifications WHERE status = 'queued' AND ($1::text[] IS NULL OR app_id = ANY($1))`,
+      [apps],
     );
     return rows[0];
   }
 
-  private async devices(app: string | null) {
+  private async devices(apps: string[] | null) {
     const { rows } = await this.db.query(
       `SELECT count(*)::int AS total, count(DISTINCT (app_id, user_id))::int AS users
-       FROM device_tokens WHERE $1::text IS NULL OR app_id = $1`,
-      [app],
+       FROM device_tokens WHERE $1::text[] IS NULL OR app_id = ANY($1)`,
+      [apps],
     );
     return rows[0];
   }

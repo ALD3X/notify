@@ -21,6 +21,7 @@ const statuses = {
   failed: { label: 'Échec', badge: 'badge error' },
   skipped: { label: 'Non envoyé', badge: 'badge' },
   queued: { label: 'Nouvel essai en attente', badge: 'badge warning' },
+  canceled: { label: 'Annulé', badge: 'badge' },
 };
 
 export function MessageTest({ app, event, email, push, data, dirty }: Props) {

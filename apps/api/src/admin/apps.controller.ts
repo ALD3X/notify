@@ -9,12 +9,10 @@ import {
   Patch,
   Post,
   Put,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  IsBoolean,
   IsEmail,
   IsObject,
   IsOptional,
@@ -23,10 +21,12 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { FcmService } from '../fcm.service.js';
+import { AlertsService } from '../alerts/alerts.service.js';
+import { formatSender } from '../sender.js';
 import { AppsService } from './apps.service.js';
-import { type AdminRequest, SessionGuard } from './auth.service.js';
+import { HistoryService } from './history.service.js';
 import { MessagesService } from './messages.service.js';
+import { Me, Needs, type Session, SessionGuard } from './session.js';
 
 // Ces messages d'erreur s'affichent tels quels dans le dashboard.
 const FILLED = /\S/;
@@ -51,17 +51,6 @@ export class CreateKeyDto {
   @MaxLength(60, { message: 'Le nom de la clé fait 60 caractères au plus.' })
   @Matches(FILLED, { message: 'Donnez un nom à la clé.' })
   name: string;
-}
-
-export class FirebaseKeyDto {
-  /** Le contenu du fichier .json, tel quel. */
-  @IsString()
-  @MaxLength(20_000, { message: 'Ce fichier est trop gros pour être une clé Firebase.' })
-  json: string;
-
-  /** La personne a confirmé le changement de projet Firebase. */
-  @IsOptional() @IsBoolean()
-  replaceProject?: boolean;
 }
 
 export class EmailContentDto {
@@ -122,84 +111,109 @@ export class AppsController {
   constructor(
     private readonly apps: AppsService,
     private readonly messages: MessagesService,
-    private readonly fcm: FcmService,
+    private readonly alerts: AlertsService,
+    private readonly history: HistoryService,
   ) {}
 
   @Get()
-  list() {
-    return this.apps.list();
+  @Needs('session')
+  list(@Me() { access }: Session) {
+    return this.apps.list(access);
   }
 
   @Post()
-  create(@Body() dto: CreateAppDto) {
-    return this.apps.create(dto.id, dto.senderName, dto.senderEmail);
+  @Needs('write')
+  async create(@Me() me: Session, @Body() dto: CreateAppDto) {
+    const key = await this.apps.create(dto.id, dto.senderName, dto.senderEmail);
+    await this.history.record(me.email, 'app.create', { app: dto.id });
+    return key;
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.apps.get(id);
+  @Needs('read')
+  get(@Me() { access }: Session, @Param('id') id: string) {
+    return this.apps.get(id, access);
   }
 
   @Patch(':id')
+  @Needs('write')
   @HttpCode(204)
-  updateSender(@Param('id') id: string, @Body() dto: SenderDto) {
-    return this.apps.updateSender(id, dto.senderName, dto.senderEmail);
+  async updateSender(
+    @Me() me: Session,
+    @Param('id') app: string,
+    @Body() { senderName, senderEmail }: SenderDto,
+  ) {
+    await this.apps.updateSender(app, senderName, senderEmail);
+    const target = formatSender(senderName, senderEmail);
+    await this.history.record(me.email, 'app.sender', { app, target });
   }
 
   @Delete(':id')
+  @Needs('delete')
   @HttpCode(204)
-  remove(@Param('id') id: string) {
-    return this.apps.remove(id);
+  async remove(@Me() me: Session, @Param('id') app: string) {
+    await this.apps.remove(app);
+    await this.history.record(me.email, 'app.delete', { app });
   }
 
   @Post(':id/keys')
-  addKey(@Param('id') id: string, @Body() dto: CreateKeyDto) {
-    return this.apps.addKey(id, dto.name);
+  @Needs('write')
+  async addKey(@Me() me: Session, @Param('id') app: string, @Body() { name }: CreateKeyDto) {
+    const key = await this.apps.addKey(app, name);
+    await this.history.record(me.email, 'key.create', { app, target: name.trim() });
+    return key;
   }
 
   @Delete(':id/keys/:keyId')
+  @Needs('delete')
   @HttpCode(204)
-  revokeKey(
-    @Param('id') id: string,
+  async revokeKey(
+    @Me() me: Session,
+    @Param('id') app: string,
     @Param('keyId', ParseUUIDPipe) keyId: string,
   ) {
-    return this.apps.revokeKey(id, keyId);
-  }
-
-  @Put(':id/firebase')
-  saveFirebaseKey(
-    @Param('id') id: string,
-    @Body() dto: FirebaseKeyDto,
-    @Req() req: AdminRequest,
-  ) {
-    return this.fcm.save(id, dto.json, req.session.email, dto.replaceProject ?? false);
-  }
-
-  @Delete(':id/firebase')
-  @HttpCode(204)
-  removeFirebaseKey(@Param('id') id: string) {
-    return this.fcm.remove(id);
+    const target = await this.apps.revokeKey(app, keyId);
+    if (target) await this.history.record(me.email, 'key.revoke', { app, target });
   }
 
   @Put(':id/messages/:event')
+  @Needs('write')
   @HttpCode(204)
-  saveMessage(@Param() { id, event }: EventParams, @Body() dto: MessageDto) {
-    return this.messages.save(id, event, dto);
+  async saveMessage(
+    @Me() me: Session,
+    @Param() { id, event }: EventParams,
+    @Body() dto: MessageDto,
+  ) {
+    await this.messages.save(id, event, dto);
+    // Si le problème vient d'un autre message, l'alerte se rouvre dès que l'app le demande.
+    await this.alerts.fixed(id, ['unknown-event', 'blanks'], me.email);
+    await this.history.record(me.email, 'message.save', { app: id, target: event });
   }
 
   @Delete(':id/messages/:event')
+  @Needs('delete')
   @HttpCode(204)
-  removeMessage(@Param('id') id: string, @Param('event') event: string) {
-    return this.messages.remove(id, event);
+  async removeMessage(
+    @Me() me: Session,
+    @Param('id') app: string,
+    @Param('event') event: string,
+  ) {
+    const removed = await this.messages.remove(app, event);
+    if (removed) await this.history.record(me.email, 'message.delete', { app, target: event });
   }
 
   @Post(':id/messages/:event/test')
+  @Needs('write')
   @HttpCode(200)
-  test(
-    @Param('id') id: string,
+  async test(
+    @Me() me: Session,
+    @Param('id') app: string,
     @Param('event') event: string,
     @Body() dto: TestDto,
   ) {
-    return this.messages.test(id, event, dto);
+    const report = await this.messages.test(app, event, dto);
+    const detail = [dto.email, dto.userId].filter(Boolean).join(', ') || undefined;
+    await this.history.record(me.email, 'message.test', { app, target: event, detail });
+    return report;
   }
 }

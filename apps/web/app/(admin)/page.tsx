@@ -4,13 +4,17 @@ import { PageHeader, Panel } from '@/components/page';
 import { StatsView } from '@/components/stats-view';
 import { TimeChart } from '@/components/time-chart';
 import { Toolbar } from '@/components/toolbar';
-import { getStats } from '@/lib/api';
-import { bucketName, formatCount, formatDuration, formatShare } from '@/lib/format';
+import { getApps, getSession, getStats } from '@/lib/api';
+import { bucketName, formatCount, formatDuration, formatShare, plural } from '@/lib/format';
 import { comparedTo, readPeriod, withQuery } from '@/lib/period';
 
 export default async function Overview({ searchParams }: PageProps<'/'>) {
   const period = readPeriod(await searchParams);
-  const result = await getStats(period);
+  const [result, { waitingAlerts, createApps }, apps] = await Promise.all([
+    getStats(period),
+    getSession(),
+    getApps(),
+  ]);
   const header = <PageHeader title="Vue d'ensemble" />;
 
   if (!result.ok) {
@@ -27,6 +31,16 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
 
   const stats = result.data;
   if (!stats.apps.length) {
+    if (!createApps) {
+      return (
+        <>
+          {header}
+          <Panel title="Vous n'avez accès à aucune app">
+            <p>Vos rôles ne montrent rien pour l&apos;instant. Demandez à un administrateur.</p>
+          </Panel>
+        </>
+      );
+    }
     return (
       <>
         {header}
@@ -48,6 +62,12 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
   return (
     <>
       {header}
+      {waitingAlerts > 0 && (
+        <p className="waiting-alerts">
+          {plural(waitingAlerts, 'alerte attend', 'alertes attendent')} quelqu&apos;un.{' '}
+          <Link href="/alerts">{waitingAlerts < 2 ? "Voir l'alerte" : 'Voir les alertes'}</Link>
+        </p>
+      )}
       <Toolbar
         path="/"
         period={period}
@@ -71,7 +91,11 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
                       <Link href={withQuery(`/apps/${id}`, { ...period })}>{id}</Link>
                     </h3>
                     <p>
-                      <PushStatus project={firebaseProject} />
+                      {apps.find((app) => app.id === id)?.paused ? (
+                        <span className="badge warning">Envois suspendus</span>
+                      ) : (
+                        <PushStatus project={firebaseProject} />
+                      )}
                     </p>
                   </div>
                   <TimeChart

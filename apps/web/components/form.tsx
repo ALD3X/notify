@@ -1,4 +1,11 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, FormEvent, ReactNode } from 'react';
+
+/**
+ * Pour le onReset d'un formulaire dont React gère les valeurs. React vide tout formulaire
+ * après son envoi : les cases et les listes n'afficheraient plus ce qui vient d'être
+ * enregistré.
+ */
+export const keepValues = (event: FormEvent) => event.preventDefault();
 
 interface FieldProps extends ComponentProps<'input'> {
   id: string;
@@ -14,6 +21,50 @@ export function Field({ label, hint, ...input }: FieldProps) {
       <label htmlFor={input.id}>{label}</label>
       <input name={input.id} aria-describedby={hintId} {...input} />
       {hint && <p id={hintId}>{hint}</p>}
+    </div>
+  );
+}
+
+/** Un mot de passe à choisir. L'API contrôle aussi sa longueur. */
+export function NewPassword({ label, autoFocus }: { label: string; autoFocus?: boolean }) {
+  return (
+    <Field
+      id="password"
+      label={label}
+      hint="12 caractères au moins. Une phrase est plus facile à retenir."
+      type="password"
+      autoComplete="new-password"
+      minLength={12}
+      maxLength={200}
+      required
+      autoFocus={autoFocus}
+    />
+  );
+}
+
+interface SelectProps {
+  id: string;
+  label: string;
+  /** Valeur puis nom affiché. */
+  options: string[][];
+  value?: string;
+  /** Le choix vide. */
+  any?: string;
+}
+
+/** Un filtre : le choix vide ne filtre rien. */
+export function Select({ id, label, options, value = '', any = 'Tous' }: SelectProps) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} name={id} defaultValue={value}>
+        <option value="">{any}</option>
+        {options.map(([key, name]) => (
+          <option key={key} value={key}>
+            {name}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

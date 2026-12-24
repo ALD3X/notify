@@ -3,11 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { CopyBlock } from '@/components/copy-block';
-import { Field, FormError } from '@/components/form';
+import { DeleteMessage } from '@/components/delete-message';
+import { Field, FormError, keepValues } from '@/components/form';
 import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
 import { Panel } from '@/components/page';
-import { deleteMessage, saveMessage } from '@/lib/app-actions';
+import { saveMessage } from '@/lib/app-actions';
 import { notifySnippet } from '@/lib/snippet';
 import type { Content, Message } from '@/lib/types';
 import { findVariables } from '@/lib/variables';
@@ -20,11 +21,12 @@ interface Props {
   message?: Message;
   /** Événements qui ont déjà un message. */
   taken?: string[];
+  canDelete?: boolean;
 }
 
 const EMPTY: Content = { title: '', body: '' };
 
-export function MessageEditor({ app, sender, message, taken = [] }: Props) {
+export function MessageEditor({ app, sender, message, taken = [], canDelete }: Props) {
   const router = useRouter();
   const [event, setEvent] = useState(message?.event ?? '');
   const [email, setEmail] = useState(message?.email ?? EMPTY);
@@ -60,19 +62,11 @@ export function MessageEditor({ app, sender, message, taken = [] }: Props) {
     });
   }
 
-  function remove() {
-    if (!confirm(`Supprimer le message ${event} ? L'app ne pourra plus l'envoyer.`)) return;
-    startTransition(async () => {
-      const result = await deleteMessage(app, event);
-      setError(result.error);
-    });
-  }
-
   return (
     <>
       <div className="editor">
         <Panel title={message ? message.event : 'Nouveau message'}>
-          <form action={save} className="form">
+          <form action={save} onReset={keepValues} className="form">
             {!message && (
               <Field
                 id="event"
@@ -165,16 +159,7 @@ export function MessageEditor({ app, sender, message, taken = [] }: Props) {
                 Enregistrer
               </button>
               <span role="status">{saved && !dirty && 'Enregistré.'}</span>
-              {message && (
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={pending}
-                  onClick={remove}
-                >
-                  Supprimer ce message
-                </button>
-              )}
+              {message && canDelete && <DeleteMessage app={app} event={message.event} />}
             </div>
           </form>
         </Panel>

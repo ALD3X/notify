@@ -3,8 +3,10 @@ import { Pool } from 'pg';
 import { generateKey } from '../api-key.js';
 import { timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
+import { FirebaseSetupService } from '../firebase-setup.service.js';
 import type { Channel } from '../notify.service.js';
 import { formatSender, parseSender } from '../sender.js';
+import type { Access } from './access.js';
 
 export type Content = { title: string; body: string };
 
@@ -22,13 +24,17 @@ export class AppsService {
   constructor(
     private readonly db: Pool,
     private readonly fcm: FcmService,
+    private readonly firebase: FirebaseSetupService,
   ) {}
 
-  async list() {
-    const { rows } = await this.db.query<{ id: string }>(
-      'SELECT id FROM apps ORDER BY id',
+  /** Les apps que la personne peut lire, et ce qu'elle peut y faire. */
+  async list(access: Access) {
+    const { rows } = await this.db.query<{ id: string; paused: boolean }>(
+      `SELECT id, paused_at IS NOT NULL AS paused FROM apps
+       WHERE $1::text[] IS NULL OR id = ANY($1) ORDER BY id`,
+      [access.apps('read')],
     );
-    return rows;
+    return rows.map((app) => ({ ...app, rights: access.on(app.id) }));
   }
 
   /** Crée l'app et sa première clé. La clé n'est lisible qu'ici : seul son hash est gardé. */
@@ -47,11 +53,21 @@ export class AppsService {
     return { key };
   }
 
-  async get(id: string) {
-    const [apps, keys, templates, firebase] = await Promise.all([
-      this.db.query<{ email_from: string; devices: number }>(
-        `SELECT email_from,
-           (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices
+  async get(id: string, access: Access) {
+    const [apps, keys, templates, link, otherProjects] = await Promise.all([
+      this.db.query<{
+        email_from: string;
+        devices: number;
+        waiting: number;
+        pausedAt: Date | null;
+        pausedBy: string | null;
+        hourlyLimit: number | null;
+      }>(
+        `SELECT email_from, paused_at AS "pausedAt", paused_by AS "pausedBy",
+           hourly_limit AS "hourlyLimit",
+           (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices,
+           (SELECT count(*)::int FROM notifications
+            WHERE app_id = $1 AND status = 'queued') AS waiting
          FROM apps WHERE id = $1`,
         [id],
       ),
@@ -65,6 +81,7 @@ export class AppsService {
         [id],
       ),
       this.fcm.link(id),
+      this.fcm.otherProjects(id, access.apps('write')),
     ]);
     const app = apps.rows[0];
     if (!app) throw notFound(id);
@@ -84,12 +101,19 @@ export class AppsService {
       id,
       senderName: sender.name ?? '',
       senderEmail: sender.email,
-      firebase,
+      firebase: link && { ...link, ...(await this.firebase.status(id, link.project)) },
+      otherProjects,
       canSaveFirebaseKey: this.fcm.canSave,
+      dryRun: process.env.DRY_RUN === 'true',
       devices: app.devices,
+      waiting: app.waiting,
+      pausedAt: app.pausedAt,
+      pausedBy: app.pausedBy,
+      hourlyLimit: app.hourlyLimit,
       keys: keys.rows,
       messages,
       timezone: timezone(),
+      rights: access.on(id),
     };
   }
 
@@ -118,11 +142,15 @@ export class AppsService {
     return { key };
   }
 
-  /** L'effet est immédiat : le prochain appel avec cette clé reçoit une erreur 401. */
-  async revokeKey(id: string, keyId: string) {
-    await this.db.query('DELETE FROM api_keys WHERE app_id = $1 AND id = $2', [
-      id,
-      keyId,
-    ]);
+  /**
+   * L'effet est immédiat : le prochain appel avec cette clé reçoit une erreur 401.
+   * Renvoie son nom, si elle existait encore.
+   */
+  async revokeKey(id: string, keyId: string): Promise<string | undefined> {
+    const { rows } = await this.db.query<{ name: string }>(
+      'DELETE FROM api_keys WHERE app_id = $1 AND id = $2 RETURNING name',
+      [id, keyId],
+    );
+    return rows[0]?.name;
   }
 }

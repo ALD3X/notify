@@ -26,7 +26,7 @@ dashboard:
 
 api:
   # Vide = API joignable seulement depuis le cluster. À remplir si une app tourne
-  # ailleurs : seuls /notify et /devices sont alors exposés, jamais /admin.
+  # ailleurs : seuls /notify, /devices, /users et /alerts sont alors exposés, jamais /admin.
   host: ""
   replicas: 2
   resources:

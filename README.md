@@ -1,14 +1,15 @@
 # notify
 
 Un seul service pour les emails et les push de toutes tes apps, avec un dashboard pour
-suivre les envois en temps réel, donner les accès et écrire les messages.
+suivre les envois en temps réel, écrire les messages, choisir qui a accès à quoi et être
+alerté quand quelque chose ne va pas.
 
-![Les apps signalent un événement, le service envoie les emails par SendGrid et les push par Firebase, et le dashboard suit le tout](docs/principe.svg)
+![Les apps signalent un événement, le service envoie les emails par SendGrid et les push par Firebase, et le dashboard suit le tout et alerte l'équipe](docs/principe.svg)
 
 | Dossier | Contenu |
 |---|---|
 | `apps/api/` | Service Nest : API, files BullMQ, envois, migrations |
-| `apps/web/` | Dashboard Next : KPI, journal des envois, accès des apps, messages |
+| `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
 | `client/notify.ts` | Fonction à copier dans tes apps |
 | `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |
@@ -28,8 +29,8 @@ docker compose exec api node dist/cli.js add-user moi@exemple.fr # affiche le mo
 
 - Dashboard : http://localhost:3101
 - Boutique de démo : http://localhost:3102. Chaque bouton simule un appel (commande payée,
-  colis expédié, doublon, mauvaise clé...) et montre la réponse du service. Le résultat
-  apparaît dans le dashboard, app `boutique`.
+  colis expédié, doublon, 200 commandes d'un coup, paiements en panne...) et montre la réponse du
+  service. Le résultat apparaît dans le dashboard, app `boutique`.
 
 Rien ne part vraiment tant que `DRY_RUN` vaut `true` : les envois s'affichent dans
 `docker compose logs api`. Pour recevoir de vrais emails, copie `.env.example` en `.env`,
@@ -67,21 +68,14 @@ racine : Turbo recompile l'API avant de la tester.
 
 ## Tester un vrai push
 
-Pas besoin d'app mobile : la boutique de démo peut recevoir les push dans ton navigateur.
+Pas besoin d'app mobile : tu reçois les push dans ton navigateur.
 
-1. Sur [console.firebase.google.com](https://console.firebase.google.com), crée un projet.
-   Google Analytics est facultatif.
-2. Sur la page du projet, clique sur l'icône Web, donne un nom et enregistre l'application.
-   Copie le bloc `firebaseConfig`.
-3. Paramètres, Général, onglet Cloud Messaging, section Configuration Web, Certificats Web
-   Push : « Générer une paire de clés ». Copie la clé publique.
-4. Paramètres, onglet Comptes de service : « Générer une clé privée ». Un fichier `.json`
-   se télécharge.
-5. Dans le dashboard, app `boutique`, « Accès et réglages » : dépose ce fichier.
-6. Dans `.env`, mets `DRY_RUN=false`, puis lance `docker compose up -d`.
-7. Dans la [boutique de démo](http://localhost:3102), ouvre « Recevoir de vrais push dans ce
-   navigateur », colle le bloc et la clé publique, puis inscris le navigateur.
-8. Clique sur « Panier oublié » : la notification s'affiche.
+1. Dans le dashboard, app `boutique`, « Accès et réglages » : clique sur « Configurer les
+   push » et suis l'assistant, en cochant « Navigateur ». Il finit par un vrai push d'essai.
+2. Pour que les messages des apps partent aussi, mets `DRY_RUN=false` dans `.env`, puis
+   lance `docker compose up -d`.
+3. Dans la [boutique de démo](http://localhost:3102), clique sur « Recevoir de vrais push
+   dans ce navigateur », puis sur « Panier oublié » : la notification s'affiche.
 
 Si rien n'apparaît, regarde le journal du dashboard. S'il indique « Envoyé », c'est l'ordinateur
 qui la masque : vérifie ses réglages de notifications et le mode Ne pas déranger. Les boutons
@@ -124,10 +118,54 @@ notify({
 }).catch((e) => logger.error(e)); // une notif ratée ne doit pas bloquer la commande
 ```
 
-4. Pour le push, l'app mobile envoie son *Firebase Installation ID* à ton backend,
-   qui appelle `registerDevice(user.id, { fid })`. Il arrive par `onRegistered` après
-   un appel à `register()`. Une app qui a encore un ancien token peut passer
-   `{ token }`, que [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+4. **Pour le push**, configure d'abord Firebase avec l'assistant, dans « Accès et réglages ».
+   Chaque appareil se fait ensuite connaître de ton backend, qui appelle
+   `registerDevice(user.id, { fid })`, et `unregisterDevice({ fid })` à la déconnexion. Le
+   `fid` (*Firebase Installation ID*) arrive par `onRegistered`, après un appel à
+   `register()`. Une app qui a encore un ancien token peut passer `{ token }`, que
+   [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+
+5. **Quand un utilisateur supprime son compte**, appelle `forgetUser(user.id)`. Ses appareils, ses
+   adresses et le contenu de ses messages sont effacés. Les envois restent comptés dans les
+   statistiques, sous un nom qui ne mène plus à personne.
+
+**Un message qui n'a d'intérêt qu'un moment**, comme un rappel « dans 15 minutes » : ajoute
+`ttl: 900`, en secondes, à l'appel de `notify`. Si une panne le retarde au-delà, il ne part plus,
+et un téléphone éteint ne le reçoit pas en se rallumant.
+
+**Les push d'un site web**, avec Next. Installe `firebase` et copie
+`apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
+notifications.
+
+```ts
+// app/api/push/route.ts, côté serveur
+import { registerDevice, webPushConfig } from '@/lib/notify';
+
+export async function GET() {
+  return Response.json(await webPushConfig()); // les réglages donnés à l'assistant
+}
+
+export async function POST(req: Request) {
+  const { fid } = await req.json();
+  await registerDevice(await currentUserId(), { fid }); // l'utilisateur de ta session
+  return new Response(null, { status: 204 });
+}
+```
+
+```ts
+// Dans la page, au clic sur un bouton « Activer les notifications »
+import { initializeApp } from 'firebase/app';
+import { getMessaging, onRegistered, register } from 'firebase/messaging';
+
+export async function enablePush() {
+  const { firebase, vapidKey } = await fetch('/api/push').then((res) => res.json());
+  const messaging = getMessaging(initializeApp(firebase));
+  onRegistered(messaging, (fid) => {
+    fetch('/api/push', { method: 'POST', body: JSON.stringify({ fid }) });
+  });
+  await register(messaging, { vapidKey }); // demande l'autorisation
+}
+```
 
 ## Qui a accès à quoi
 
@@ -135,8 +173,137 @@ notify({
   appareils. Sans clé valide, l'API répond 401. Seule l'empreinte de la clé est enregistrée.
 - **Changer une clé sans coupure** : crée la nouvelle, déploie l'app avec, puis révoque
   l'ancienne. Le dernier appel de chaque clé est affiché, pour vérifier qu'elle ne sert plus.
-- **Une personne** se connecte au dashboard avec un compte créé par `add-user`, retiré par
-  `remove-user`. Tous les comptes ont les mêmes droits, sur toutes les apps.
+- **Une personne** voit et change dans le dashboard ce que ses rôles permettent, et rien
+  d'autre. Un rôle donne des droits sur une app, sur plusieurs, ou sur toutes, y compris les
+  prochaines. Avec plusieurs rôles, les droits s'additionnent.
+
+| Droit | Ce qu'il ouvre |
+|---|---|
+| Lire | Les statistiques, le journal, les messages et les réglages, sans aucun secret |
+| Modifier | Les messages, les réglages, les clés d'accès et les push. Suspendre ou renvoyer des envois, traiter les alertes. Sur toutes les apps, il permet aussi d'en ajouter |
+| Supprimer | Un message, une clé, ou l'app entière |
+| Administration | Tout, plus la page « Personnes et rôles », que personne d'autre ne voit |
+
+**Donner un accès** : « Personnes et rôles », « Inviter une personne ». Tu reçois un lien à lui
+transmettre, qui sert une fois et expire après 7 jours. Elle choisit elle-même son mot de
+passe : toi non plus, tu ne le connais pas. Mot de passe oublié : crée un nouveau lien depuis
+sa page.
+
+**Retirer un droit ou un accès** agit tout de suite, même sur une session ouverte. Un
+administrateur ne peut pas se retirer lui-même ses droits, il en reste donc toujours un.
+L'historique garde qui a changé quoi, et quand.
+
+**Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
+administrateur, ou change le mot de passe d'un accès existant.
+
+## Garder la main sur les envois
+
+**Une app ne retarde pas les autres.** Plus elle a de messages en attente, plus les suivants
+passent tard : pendant un envoi de 50 000 emails, le code de connexion d'une autre app part
+presque aussitôt.
+
+**Suspendre les envois** d'une app, dans « Accès et réglages » : elle continue d'en demander, le
+service les accepte, et ils attendent. À la reprise, ils partent tous. Si c'était une erreur, tu
+peux les abandonner.
+
+**La limite de sécurité** protège d'une app qui s'emballe, à cause d'une boucle par exemple.
+Au-delà de ce nombre de messages en une heure, ses envois sont suspendus et une alerte critique
+part. Rien n'est refusé ni perdu : tu décides ensuite. Par défaut, il n'y a pas de limite.
+
+**Renvoyer des échecs** une fois la cause corrigée : dans le journal, « Renvoyer » sur une ligne,
+ou « Renvoyer tous ces échecs » quand le journal d'une app est filtré sur les échecs. C'est
+possible tant que leur contenu n'est pas effacé, donc pendant `CONTENT_RETENTION_DAYS`.
+
+## Être alerté
+
+La page « Alertes » montre ce qui ne va pas, et prévient les bonnes personnes. Un problème qui
+se répète ne fait qu'une alerte.
+
+**Les niveaux**
+
+| Niveau | Dans l'API | Sens |
+|---|---|---|
+| Info | `log` | À garder en trace, sans déranger |
+| Avertissement | `warn` | À surveiller |
+| Erreur | `error` | Quelque chose ne marche plus |
+| Critique | `critical` | Plus rien ne marche |
+
+**Ce que le service repère tout seul**
+
+| Dans les envois | Niveau |
+|---|---|
+| SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
+| Des messages attendent depuis 5 minutes et rien ne part | Critique |
+| Les 5 derniers emails, ou les 5 derniers push, d'une app ont échoué | Critique |
+| SendGrid refuse l'expéditeur d'une app, ou Firebase refuse sa clé | Erreur |
+| 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
+| 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
+| 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
+| Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
+| Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
+
+| Dans ce que demande une app | Niveau |
+|---|---|
+| Elle dépasse sa limite de sécurité, ses envois sont suspendus | Critique |
+| Elle demande un message que personne n'a écrit | Erreur |
+| Ses demandes sont mal formées, donc refusées | Avertissement |
+| Un message part avec un blanc, car elle ne donne pas une de ses variables | Avertissement |
+| Elle demande 30 fois le même message pour la même personne en une heure | Avertissement |
+| Elle envoie 3 fois plus que dans son heure la plus chargée du mois, à partir de 500 messages | Avertissement |
+| Elle se tait depuis 3 heures, à un moment où elle demande des envois chaque semaine | Avertissement |
+
+Ces alertes se ferment toutes seules une fois le problème réglé, ou quand il ne revient plus
+pendant un jour, une semaine pour une erreur.
+
+**Ce qu'une app signale**, avec les mêmes fonctions que `notify` :
+
+```ts
+import { raiseAlert, resolveAlert } from '@/lib/notify';
+
+raiseAlert({
+  level: 'error',
+  key: 'paiement', // le même à chaque fois que ce problème revient
+  title: 'Les paiements échouent',
+  detail: String(error),
+}).catch((e) => logger.error(e));
+
+resolveAlert('paiement'); // quand tout est rentré dans l'ordre
+```
+
+N'y mets ni nom ni adresse d'utilisateur : une alerte part dans des boîtes mail et des salons, et
+`forgetUser` ne l'efface pas.
+
+Un script ou une tâche planifiée peut faire de même : crée-lui une app pour avoir une clé, puis
+
+```bash
+curl "$NOTIFY_URL/alerts" -H "X-Api-Key: $NOTIFY_API_KEY" -H 'Content-Type: application/json' \
+  -d '{ "level": "critical", "title": "La sauvegarde a échoué" }'
+```
+
+**Qui est prévenu** : l'onglet « Qui prévenir » contient des règles. Chacune dit à partir de
+quel niveau, sur quelles apps, quels rôles, quelles personnes ou quels salons, tout de suite ou
+seulement si personne n'a pris l'alerte en charge, et à quel rythme relancer. Une personne ne
+reçoit que les alertes des apps qu'elle peut lire, et celles du service si elle peut les lire
+toutes. Au départ, une seule règle : les erreurs, pour les administrateurs.
+
+**Comment** : l'onglet « Moyens d'alerte »
+
+- **Email** : choisis l'expéditeur. Sans lui, aucun email d'alerte ne part.
+- **Push** : chacun ajoute ses ordinateurs et ses téléphones dans « Votre compte », en cliquant
+  sur son email en haut à droite. Sur iPhone, il faut d'abord ajouter le dashboard à l'écran
+  d'accueil. Ces push ne passent pas par Firebase, et demandent que le dashboard soit en https.
+- **Teams, Slack ou webhook** : colle l'adresse que l'outil te donne. Un webhook reçoit en
+  `POST` un JSON `{ alerts: [{ id, event, app, level, title, detail, count, openedAt, resolvedAt,
+  resolvedBy, url }] }`, où `event` vaut `opened`, `raised`, `reminder` ou `resolved`.
+
+Prévois deux moyens différents pour les alertes graves : si SendGrid tombe, un email d'alerte ne
+part pas non plus. Une même destination reçoit un message par minute au plus, qui réunit toutes
+les alertes de cette minute.
+
+**Et si le service lui-même s'arrête ?** Il ne peut pas te le dire. Mets dans `HEARTBEAT_URL`
+l'adresse d'une surveillance extérieure de type « push » ou « heartbeat », comme en proposent
+Uptime Kuma ou Healthchecks. Le service l'appelle chaque minute tant qu'il va bien, et c'est elle
+qui te prévient quand l'appel ne vient plus.
 
 ## Certificats et clés
 
@@ -145,9 +312,11 @@ notify({
 | Clé d'accès au service | une ou plusieurs par app | Dashboard, « Accès et réglages » | Non, elle se révoque |
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
-| Clé Firebase (`.json`) | une par app | Dashboard, « Accès et réglages » | Non |
-| Clé de chiffrement des clés Firebase | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
-| Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase de chaque app, pas ici | Non |
+| Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
+| Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
+| Clé de chiffrement des clés Firebase et des salons d'alerte | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
+| Clé Web Push des alertes | une pour tout le service | Créée toute seule, chiffrée en base | Non |
+| Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase, sous chaque app iPhone, pas ici | Non |
 | Certificat HTTPS | un par adresse web | Créé par cert-manager | Renouvelé tout seul |
 
 **Emails.** Dans SendGrid, crée une clé limitée à « Mail Send », puis authentifie le domaine
@@ -175,29 +344,46 @@ il faut pour cela le consentement du destinataire. Sans ce consentement, vérifi
 SendGrid (Settings, Tracking) que « Open Tracking » est désactivé, car il peut l'être ou non
 selon le compte. La ligne « Ouverts » du dashboard disparaît alors.
 
-**Ajouter le push à une app**
+**Ajouter le push à une app.** Dans « Accès et réglages », « Configurer les push » ouvre un
+assistant. À partir de la clé Firebase, il :
 
-1. Console Firebase, Paramètres, onglet Comptes de service : « Générer une clé privée ».
-2. Dashboard, « Accès et réglages » : dépose le fichier `.json`. Le service le vérifie auprès
-   de Google, le chiffre, et s'en sert dès le push suivant, sans redémarrage.
-3. iPhone : dans la console Firebase, onglet Cloud Messaging, importe la clé `.p8` créée sur
-   le compte Apple Developer. Choisis une clé qui couvre la production.
+- vérifie cette clé auprès de Google, la chiffre, et s'en sert dès le push suivant, sans
+  redémarrage ;
+- enregistre l'app dans Firebase pour le navigateur, Android et l'iPhone, et te donne
+  `google-services.json` et `GoogleService-Info.plist` à mettre dans le code ;
+- ouvre la bonne page pour les deux réglages que Google et Apple réservent à leur site : la
+  clé Web Push, et la clé `.p8` à importer sous chaque app iPhone. Prends une `.p8` qui
+  couvre la production ;
+- envoie un push d'essai à ton navigateur, et suit son trajet jusqu'à la réception.
 
-**Remplacer une clé Firebase** : dépose la nouvelle au même endroit. Supprime ensuite
-l'ancienne dans Google Cloud (IAM, Comptes de service, Clés). Le dashboard affiche le début
-de l'identifiant de celle en place.
+Tu peux le rouvrir à tout moment : il reprend où tu en étais, et ne crée rien en double.
 
-**`ENCRYPTION_KEY`** chiffre ces clés en base. Crée-la avec `openssl rand -base64 32` et
-garde-la dans ton gestionnaire de mots de passe : si elle change, les clés Firebase sont à
-déposer de nouveau. Docker Compose en contient une de test, à remplacer dans `.env`.
+**Un projet Firebase par app, ou un seul ?** L'assistant sait reprendre celui d'une autre app.
+Google [conseille un projet par app](https://firebase.google.com/docs/projects/dev-workflows/general-best-practices),
+surtout si tu te sers aussi de ses statistiques, de ses comptes ou de sa base. Pour les push
+seuls, partager un projet évite de refaire les réglages.
+
+**Remplacer une clé Firebase** : rouvre l'assistant, « Changer de clé ou de projet », et dépose
+la nouvelle. Supprime ensuite l'ancienne dans Google Cloud (IAM, Comptes de service, Clés). Le
+dashboard affiche le début de l'identifiant de celle en place.
+
+**Limiter une clé Firebase.** Celle de la console donne accès à tout le projet Firebase. Une
+fois l'assistant terminé, tu peux la remplacer par celle d'un compte de service qui a pour
+seul rôle `roles/firebasecloudmessaging.admin`. Elle envoie les push, mais n'ajoute plus de
+types d'appareils.
+
+**`ENCRYPTION_KEY`** chiffre ces clés en base, ainsi que l'adresse des salons d'alerte. Crée-la
+avec `openssl rand -base64 32` et garde-la dans ton gestionnaire de mots de passe : si elle
+change, les clés Firebase, les salons et les push d'alerte sont à ajouter de nouveau. Docker
+Compose en contient une de test, à remplacer dans `.env`.
 
 Tu peux aussi garder tes clés en fichiers : `secrets/<app>.json` en local,
 `env/<environnement>/firebase/<app>.json` pour l'accp et la prod. Une clé déposée dans le
 dashboard passe avant.
 
 **Savoir si une clé pose problème** : le dashboard affiche le projet Firebase relié à
-chaque app et la cause des échecs, par exemple « clé APNs absente ou révoquée » ou le
-message renvoyé par SendGrid.
+chaque app et la cause des échecs, par exemple « compte de service Firebase révoqué ou
+supprimé » ou le message renvoyé par SendGrid.
 
 Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déjà ignorés.
 
@@ -213,7 +399,8 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
   appareil n'est pas un échec, il est compté à part.
 - **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Les
   ouvertures déclenchées par Apple Mail, sans lecture réelle, sont ignorées.
-- **Délai d'envoi** : entre l'appel de l'app et le départ du message.
+- **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un échec renvoyé, il se
+  compte depuis le renvoi.
 - **Journal** : chaque envoi, avec son état et son erreur, à retrouver par utilisateur ou
   par adresse email. L'adresse est effacée après `CONTENT_RETENTION_DAYS`. Le contenu n'est
   jamais affiché, il peut contenir un code ou un lien personnel.
@@ -277,7 +464,8 @@ runner auto-hébergé.
 
 Si une version ne démarre pas, le job échoue et l'ancienne continue de répondre.
 
-Crée enfin ton accès au dashboard :
+Crée enfin ton accès au dashboard, celui du premier administrateur. Les autres personnes
+s'invitent depuis le dashboard :
 
 ```bash
 kubectl -n notify-accp exec deploy/notify-api -- node dist/cli.js add-user moi@exemple.fr
@@ -313,9 +501,13 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 | Route | Rôle |
 |---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data? }` : un envoi par canal activé dans le message |
+| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl? }` : un envoi par canal activé dans le message |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
+| `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
+| `DELETE /users` | `{ userId }` : efface tout ce qui mène à cet utilisateur |
+| `POST /alerts` | `{ level, title, detail?, key? }` : signale un problème de l'app |
+| `POST /alerts/resolve` | `{ key }` : annonce qu'il est réglé |
 | `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |
 
 L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` servent au dashboard et ne sont
@@ -328,7 +520,8 @@ jamais exposées par le chart Helm.
 | `SENDGRID_API_URL` | `https://api.eu.sendgrid.com` pour un sous-compte UE | `https://api.sendgrid.com` |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
-| `ENCRYPTION_KEY` | Chiffre les clés Firebase déposées dans le dashboard | |
+| `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |
+| `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |
 | `CONTENT_RETENTION_DAYS` | Ensuite, le contenu des messages est effacé. Les stats restent. | `30` |

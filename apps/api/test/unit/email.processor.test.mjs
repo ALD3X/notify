@@ -18,6 +18,7 @@ const pending = {
 /** Un job et un service en mémoire. marks garde ce qui serait écrit en base. */
 function setup({ data = {}, row = pending } = {}) {
   const marks = [];
+  const alerts = [];
   const job = {
     data: { id: 'n1', ...data },
     attemptsMade: 0,
@@ -27,7 +28,8 @@ function setup({ data = {}, row = pending } = {}) {
     loadPending: async () => row,
     mark: async (...args) => marks.push(args),
   };
-  return { job, marks, run: () => new EmailProcessor(service).process(job) };
+  const found = async (problem) => alerts.push(problem);
+  return { job, marks, alerts, run: () => new EmailProcessor(service, { found }).process(job) };
 }
 
 let sendgrid;
@@ -95,4 +97,22 @@ test('sans réponse de SendGrid, un seul nouvel essai', async () => {
   await assert.rejects(run(), (e) => !(e instanceof UnrecoverableError));
   assert.equal(job.data.unconfirmed, true);
   await assert.rejects(run(), UnrecoverableError);
+});
+
+test("une clé ou un expéditeur refusé alerte, une adresse invalide non", async () => {
+  for (const [status, expected] of [
+    [401, [{ app: null, key: 'refused:email', level: 'critical' }]],
+    [403, [{ app: 'boutique', key: 'refused:email', level: 'error' }]],
+    [400, []],
+    [503, []],
+  ]) {
+    sendgrid.mock.mockImplementation(async () => new Response('détail', { status }));
+    const { alerts, run } = setup();
+    await assert.rejects(run());
+    assert.deepEqual(
+      alerts.map(({ app, key, level }) => ({ app, key, level })),
+      expected,
+      `SendGrid ${status}`,
+    );
+  }
 });

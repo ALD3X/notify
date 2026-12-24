@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from 'react';
 import { Field, FormError } from '@/components/form';
 import { NewKey } from '@/components/new-key';
 import { createKey, revokeKey } from '@/lib/app-actions';
+import type { Rights } from '@/lib/types';
 
 interface KeyRow {
   id: string;
@@ -15,11 +16,12 @@ interface KeyRow {
 
 interface Props {
   app: string;
+  rights: Rights;
   notifyUrl: string;
   keys: KeyRow[];
 }
 
-export function KeyManager({ app, notifyUrl, keys }: Props) {
+export function KeyManager({ app, rights, notifyUrl, keys }: Props) {
   const [created, create, creating] = useActionState(createKey.bind(null, app), {});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<string>();
@@ -69,14 +71,16 @@ export function KeyManager({ app, notifyUrl, keys }: Props) {
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-label={`Révoquer la clé ${key.name}`}
-                  onClick={() => setConfirming(key.id)}
-                >
-                  Révoquer
-                </button>
+                rights.delete && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-label={`Révoquer la clé ${key.name}`}
+                    onClick={() => setConfirming(key.id)}
+                  >
+                    Révoquer
+                  </button>
+                )
               )}
             </li>
           ))}
@@ -85,19 +89,21 @@ export function KeyManager({ app, notifyUrl, keys }: Props) {
       <FormError>{error}</FormError>
 
       {created.key && <NewKey value={created.key} notifyUrl={notifyUrl} />}
-      <form action={create} className="form-inline">
-        <Field
-          id="name"
-          label="Nouvelle clé"
-          placeholder="Serveur de production"
-          maxLength={60}
-          autoComplete="off"
-          required
-        />
-        <button type="submit" className="secondary" disabled={creating}>
-          Créer une clé
-        </button>
-      </form>
+      {rights.write && (
+        <form action={create} className="form-inline">
+          <Field
+            id="name"
+            label="Nouvelle clé"
+            placeholder="Serveur de production"
+            maxLength={60}
+            autoComplete="off"
+            required
+          />
+          <button type="submit" className="secondary" disabled={creating}>
+            Créer une clé
+          </button>
+        </form>
+      )}
       <FormError>{created.error}</FormError>
     </>
   );

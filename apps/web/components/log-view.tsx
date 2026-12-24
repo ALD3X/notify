@@ -1,10 +1,11 @@
 import Form from 'next/form';
 import { Link } from '@/components/link';
-import { Field } from '@/components/form';
+import { Field, Select } from '@/components/form';
 import { Panel } from '@/components/page';
+import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
 import { Toolbar } from '@/components/toolbar';
-import { getLog, type LogFilters } from '@/lib/api';
+import { getApps, getLog, type LogFilters } from '@/lib/api';
 import { type Params, readPeriod, withQuery } from '@/lib/period';
 
 const STATES = [
@@ -13,34 +14,12 @@ const STATES = [
   ['failed', 'Échecs'],
   ['skipped', 'Non envoyés'],
   ['queued', 'En attente'],
+  ['canceled', 'Annulés'],
 ];
 const CHANNELS = [
   ['email', 'Email'],
   ['push', 'Push'],
 ];
-
-interface SelectProps {
-  id: string;
-  label: string;
-  options: string[][];
-  value?: string;
-}
-
-function Select({ id, label, options, value = '' }: SelectProps) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} name={id} defaultValue={value}>
-        <option value="">Tous</option>
-        {options.map(([key, name]) => (
-          <option key={key} value={key}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 interface Props {
   path: string;
@@ -67,7 +46,8 @@ export async function LogView({ path, params, app, apps }: Props) {
   const before = text('before');
   // L'app d'une page « Journal » d'app est dans l'adresse, pas dans les filtres.
   const keep: Params = { ...filters, app: app ? undefined : filters.app };
-  const result = await getLog(period, { ...filters, before });
+  const [result, mine] = await Promise.all([getLog(period, { ...filters, before }), getApps()]);
+  const writable = mine.filter(({ rights }) => rights.write).map(({ id }) => id);
   const filtered = Object.values(keep).some(Boolean);
 
   return (
@@ -106,6 +86,7 @@ export async function LogView({ path, params, app, apps }: Props) {
               label="App"
               options={apps.map((id) => [id, id])}
               value={filters.app}
+              any="Toutes"
             />
           )}
           <Field
@@ -120,6 +101,18 @@ export async function LogView({ path, params, app, apps }: Props) {
           {filtered && <Link href={withQuery(path, { ...period })}>Effacer les filtres</Link>}
         </Form>
 
+        {result.ok && filters.app && filters.state === 'failed' && writable.includes(filters.app) && (
+          <ResendAll
+            app={filters.app}
+            filter={{
+              ...period,
+              event: filters.event,
+              channel: filters.channel,
+              search: filters.search,
+            }}
+            any={result.data.rows.length > 0}
+          />
+        )}
         {!result.ok ? (
           <p className="form-error">{result.error}</p>
         ) : result.data.rows.length === 0 ? (
@@ -130,6 +123,7 @@ export async function LogView({ path, params, app, apps }: Props) {
             timezone={result.data.timezone}
             label="Journal des envois"
             withApp={!app}
+            writable={writable}
           />
         )}
         {result.ok && (before || result.data.next) && (

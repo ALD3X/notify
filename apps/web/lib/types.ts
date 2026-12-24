@@ -1,5 +1,67 @@
 export type Channel = 'email' | 'push';
 
+export type Right = 'read' | 'write' | 'delete';
+
+/** Ce que la personne connectée peut faire d'une app, en plus de la lire. */
+export interface Rights {
+  write: boolean;
+  delete: boolean;
+}
+
+export interface App {
+  id: string;
+  /** Ses envois sont suspendus. */
+  paused: boolean;
+  rights: Rights;
+}
+
+export interface Session {
+  email: string;
+  /** Peut gérer les personnes et les rôles. */
+  admin: boolean;
+  createApps: boolean;
+  timezone: string;
+  /** Alertes ouvertes que personne n'a prises en charge. */
+  waitingAlerts: number;
+}
+
+export interface Permission extends Record<Right, boolean> {
+  /** null = toutes les apps, y compris les prochaines. */
+  app: string | null;
+}
+
+export interface RoleInput {
+  name: string;
+  /** Donne tous les droits, et la gestion des personnes et des rôles. */
+  admin: boolean;
+  permissions: Permission[];
+}
+
+export interface Role extends RoleInput {
+  id: string;
+  users: string[];
+}
+
+export interface User {
+  email: string;
+  /** Les identifiants de ses rôles. */
+  roles: string[];
+  /** Faux tant que la personne n'a pas choisi son mot de passe. */
+  active: boolean;
+  invitedUntil: string | null;
+  lastLoginAt: string | null;
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: string;
+  email: string;
+  action: string;
+  app: string | null;
+  target: string | null;
+  detail: string | null;
+}
+
 /** Une valeur du graphique. at = heure locale, AAAA-MM-JJTHH:MM. */
 export interface Point {
   at: string;
@@ -73,6 +135,9 @@ export interface TopUser {
   last: string;
 }
 
+/** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
+export type SendStatus = 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+
 /** Une ligne du journal. Le contenu du message n'y figure pas. */
 export interface Send {
   id: string;
@@ -81,10 +146,12 @@ export interface Send {
   channel: Channel;
   userId: string;
   recipient: string | null;
-  status: 'queued' | 'sent' | 'skipped' | 'failed';
+  status: SendStatus;
   error: string | null;
   attempts: number;
   createdAt: string;
+  /** Quand une personne l'a renvoyé, après un échec. */
+  queuedAt: string | null;
   sentAt: string | null;
   deliveredAt: string | null;
   openedAt: string | null;
@@ -92,6 +159,8 @@ export interface Send {
   complainedAt: string | null;
   rejectedAt: string | null;
   rejectReason: string | null;
+  /** En échec, avec un contenu qui existe encore. */
+  resendable: boolean;
 }
 
 export interface Stats {
@@ -133,13 +202,27 @@ export interface Message {
   push: Content | null;
 }
 
-/** La clé Firebase d'une app. Sa partie secrète ne sort jamais de l'API. */
+export type Platform = 'web' | 'android' | 'ios';
+
+/** L'app telle que l'assistant l'a enregistrée dans Firebase, par type d'appareil. */
+export interface FirebaseApp {
+  platform: Platform;
+  /** Le package Android ou le bundle ID. */
+  identifier: string;
+  /** Le fichier à mettre dans l'app, ou les réglages du SDK web en JSON. */
+  config: string;
+}
+
+/** Le projet Firebase d'une app. La partie secrète de sa clé ne sort jamais de l'API. */
 export interface FirebaseLink {
   project: string;
   keyId: string | null;
   /** null si la clé vient d'un fichier du serveur. */
   addedBy: string | null;
   addedAt: string | null;
+  apps: FirebaseApp[];
+  /** Clé publique, valable pour tout le projet. */
+  webPushKey: string | null;
 }
 
 export interface AppDetails {
@@ -147,12 +230,24 @@ export interface AppDetails {
   senderName: string;
   senderEmail: string;
   firebase: FirebaseLink | null;
+  /** Les projets Firebase déjà reliés à d'autres apps. */
+  otherProjects: { project: string; apps: string[] }[];
   /** Faux si l'API n'a pas de ENCRYPTION_KEY. */
   canSaveFirebaseKey: boolean;
+  /** Le service tourne en mode simulation. */
+  dryRun: boolean;
   devices: number;
+  /** Messages acceptés et pas encore partis. */
+  waiting: number;
+  pausedAt: string | null;
+  /** null : suspendue par sa limite. */
+  pausedBy: string | null;
+  /** Messages par heure. null : sans limite. */
+  hourlyLimit: number | null;
   keys: ApiKey[];
   messages: Message[];
   timezone: string;
+  rights: Rights;
 }
 
 export interface TestReport {
@@ -160,7 +255,104 @@ export interface TestReport {
   dryRun: boolean;
   results: {
     channel: Channel;
-    status: 'queued' | 'sent' | 'skipped' | 'failed';
+    status: SendStatus;
     error: string | null;
   }[];
+}
+
+/** Du moins au plus grave. */
+export type Level = 'log' | 'warn' | 'error' | 'critical';
+
+export interface Alert {
+  id: string;
+  /** null : le service de notifications lui-même. */
+  app: string | null;
+  key: string;
+  /** Signalée par l'app, et non repérée par le service. */
+  reported: boolean;
+  level: Level;
+  title: string;
+  detail: string;
+  count: number;
+  openedAt: string;
+  lastAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
+  resolvedAt: string | null;
+  /** null : fermée toute seule. */
+  resolvedBy: string | null;
+  /** Fermée faute de nouvelles : rien ne dit que ce soit réglé. */
+  forgotten: boolean;
+  /** La personne peut la prendre en charge et la résoudre. */
+  canChange: boolean;
+}
+
+export type Via = 'email' | 'push' | 'channel';
+
+export interface AlertDelivery {
+  kind: 'opened' | 'raised' | 'reminder' | 'resolved';
+  level: Level;
+  via: Via;
+  target: string;
+  createdAt: string;
+  sentAt: string | null;
+  error: string | null;
+}
+
+export interface AlertDetails extends Alert {
+  deliveries: AlertDelivery[];
+}
+
+export interface AlertRuleInput {
+  name: string;
+  active: boolean;
+  level: Level;
+  /** Toutes les apps et le service lui-même. Sinon, ceux qui suivent. */
+  everywhere: boolean;
+  service: boolean;
+  apps: string[];
+  /** Attend ce délai, au cas où quelqu'un prenne l'alerte en charge. */
+  afterMinutes: number;
+  repeatMinutes: number | null;
+  roles: string[];
+  users: string[];
+  byEmail: boolean;
+  byPush: boolean;
+  channels: string[];
+}
+
+export interface AlertRule extends AlertRuleInput {
+  id: string;
+}
+
+export type ChannelKind = 'teams' | 'slack' | 'webhook';
+
+export interface AlertChannel {
+  id: string;
+  name: string;
+  kind: ChannelKind;
+  /** La seule partie de l'adresse qui ressort de l'API. */
+  host: string;
+  lastAt: string | null;
+  lastError: string | null;
+}
+
+export interface AlertSettings {
+  senderName: string;
+  senderEmail: string;
+  dashboardUrl: string;
+}
+
+export interface Alerting {
+  rules: AlertRule[];
+  channels: AlertChannel[];
+  settings: AlertSettings;
+  /** Le service tourne en mode simulation. */
+  dryRun: boolean;
+}
+
+export interface AlertDevices {
+  /** null si l'API n'a pas de ENCRYPTION_KEY. */
+  publicKey: string | null;
+  devices: { id: string; name: string; addedAt: string }[];
 }

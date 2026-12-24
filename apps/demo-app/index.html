@@ -27,7 +27,7 @@
       header p, small, .empty { color: #435686; }
       a { color: inherit; text-decoration: underline 2px #3ea2f7; text-underline-offset: 0.2em; }
       label { display: block; font-weight: 500; }
-      input, textarea {
+      input {
         box-sizing: border-box;
         width: 100%;
         margin-top: 0.3rem;
@@ -37,10 +37,6 @@
         font: inherit;
         color: inherit;
       }
-      textarea { height: 9rem; font: 0.8125rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
-      details { margin-top: 0.75rem; }
-      summary { margin-bottom: 0.75rem; font-weight: 500; cursor: pointer; }
-      details label { margin-bottom: 0.75rem; }
       button {
         display: block;
         width: 100%;
@@ -103,6 +99,9 @@
         <button data-action="paid"><b>Commande payée</b> <small>Un email</small></button>
         <button data-action="shipped"><b>Colis expédié</b> <small>Un email et un push</small></button>
         <button data-action="cart"><b>Panier oublié</b> <small>Un push</small></button>
+        <button data-action="rush">
+          <b>200 commandes d'un coup</b> <small>Pour essayer la limite de sécurité</small>
+        </button>
         <button data-action="replay">
           <b>Rejouer le dernier envoi</b> <small>Même idempotencyKey : rien ne part en double</small>
         </button>
@@ -114,25 +113,22 @@
         <button data-action="logout">
           <b>Se déconnecter</b> <small>Retire l'appareil</small>
         </button>
-        <details>
-          <summary>Recevoir de vrais push dans ce navigateur</summary>
-          <label>
-            Bloc firebaseConfig
-            <textarea id="config" spellcheck="false" placeholder="const firebaseConfig = { … }"></textarea>
-          </label>
-          <label>
-            Clé publique Web Push
-            <input id="vapid" autocomplete="off" spellcheck="false" />
-          </label>
-          <button id="browser">
-            <b>Inscrire ce navigateur</b>
-            <small>Il remplace le faux téléphone. Les étapes Firebase sont dans le README.</small>
-          </button>
-        </details>
+        <button id="browser">
+          <b>Recevoir de vrais push dans ce navigateur</b>
+          <small>Il remplace le téléphone. Configurez d'abord les push dans le dashboard</small>
+        </button>
 
-        <h2>Erreurs</h2>
+        <h2>Alertes</h2>
+        <button data-action="trouble">
+          <b>Les paiements échouent</b> <small>Ouvre une alerte critique</small>
+        </button>
+        <button data-action="fixed">
+          <b>Les paiements remarchent</b> <small>La ferme</small>
+        </button>
+
+        <h2>Appels refusés</h2>
         <button data-action="unknown">
-          <b>Événement sans message</b> <small>Refusé : rien n'est écrit pour lui dans le dashboard</small>
+          <b>Événement sans message</b> <small>Refusé, et une alerte s'ouvre : personne ne l'a écrit dans le dashboard</small>
         </button>
         <button data-action="badKey"><b>Mauvaise clé</b> <small>Refusé : pas d'accès</small></button>
       </div>
@@ -157,17 +153,22 @@
       const format = (result) =>
         typeof result === 'string' ? result : JSON.stringify(result, null, 2);
 
-      /** Envoie un clic au serveur de la boutique, puis affiche l'appel et sa réponse. */
-      async function run(button, action, form) {
-        button.disabled = true;
-        const answer = await fetch(`/${action}`, {
+      /** Fait agir le serveur de la boutique. Renvoie l'appel qu'il a fait et sa réponse. */
+      const ask = (action, form) =>
+        fetch(`/${action}`, {
           method: 'POST',
           body: JSON.stringify({ email: document.querySelector('#email').value, ...form }),
         })
           .then((res) => res.json())
-          .catch(() => ({ code: '', error: "L'app de démo ne répond plus." }));
-        button.disabled = false;
-        show(button, answer);
+          .catch(() => ({ error: "L'app de démo ne répond plus." }));
+
+      /** Le bouton est bloqué le temps du travail, puis le résultat s'affiche. */
+      function onClick(button, work) {
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          show(button, await work().catch((e) => ({ error: e.message })));
+          button.disabled = false;
+        });
       }
 
       function show(button, answer) {
@@ -186,54 +187,38 @@
       }
 
       for (const button of document.querySelectorAll('[data-action]')) {
-        button.addEventListener('click', () => run(button, button.dataset.action));
+        onClick(button, () => ask(button.dataset.action));
       }
 
       // De vrais push : le navigateur s'inscrit chez Firebase, comme le ferait un téléphone.
-      const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
-      const config = document.querySelector('#config');
-      const vapid = document.querySelector('#vapid');
-      const browser = document.querySelector('#browser');
-      config.value = localStorage.getItem('config') ?? '';
-      vapid.value = localStorage.getItem('vapid') ?? '';
+      onClick(document.querySelector('#browser'), async () => {
+        const answer = await ask('config');
+        if (answer.error) return answer;
+        return ask('browser', { fid: await register(answer.result) });
+      });
 
-      async function register() {
-        // Lit les lignes « nom: "valeur" » du bloc collé, sans l'exécuter.
-        const options = Object.fromEntries(
-          [...config.value.matchAll(/(\w+)["']?\s*:\s*["']([^"']+)["']/g)].map((m) => [m[1], m[2]]),
-        );
-        const missing = ['apiKey', 'projectId', 'messagingSenderId', 'appId'].filter((k) => !options[k]);
-        if (missing.length) throw new Error(`Il manque ${missing.join(', ')} dans le bloc firebaseConfig.`);
-        const vapidKey = vapid.value.trim();
-        if (!vapidKey) throw new Error('Il manque la clé publique Web Push.');
-        if (Notification.permission === 'denied') {
+      async function register({ firebase, vapidKey }) {
+        if (globalThis.Notification?.permission === 'denied') {
           throw new Error("Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du navigateur, à gauche de l'adresse.");
         }
-        localStorage.setItem('config', config.value);
-        localStorage.setItem('vapid', vapidKey);
-
+        const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
         const { initializeApp } = await import(`${SDK}/firebase-app.js`);
-        const messaging = await import(`${SDK}/firebase-messaging.js`);
-        if (!(await messaging.isSupported())) {
+        const sdk = await import(`${SDK}/firebase-messaging.js`);
+        if (!(await sdk.isSupported())) {
           throw new Error('Ce navigateur ne reçoit pas les push. Essayez Chrome ou Firefox, hors navigation privée.');
         }
-        // Même configuration, même nom : le navigateur garde son identifiant d'une visite à l'autre.
-        const instance = messaging.getMessaging(initializeApp(options, Object.values(options).join()));
+        const messaging = sdk.getMessaging(initializeApp(firebase, firebase.appId));
+
+        // Repart de zéro : le projet Firebase a pu changer depuis la dernière inscription.
+        await sdk.unregister(messaging).catch(() => {});
+        const worker = await navigator.serviceWorker.getRegistration('/firebase-cloud-messaging-push-scope');
+        await (await worker?.pushManager.getSubscription())?.unsubscribe();
+
         return new Promise((resolve, reject) => {
-          messaging.onRegistered(instance, resolve); // reçoit le Firebase Installation ID
-          messaging.register(instance, { vapidKey }).catch(reject);
+          sdk.onRegistered(messaging, resolve); // reçoit le Firebase Installation ID
+          sdk.register(messaging, { vapidKey }).catch(reject);
         });
       }
-
-      browser.addEventListener('click', async () => {
-        browser.disabled = true;
-        try {
-          await run(browser, 'browser', { fid: await register() });
-        } catch (e) {
-          show(browser, { error: e.message });
-        }
-        browser.disabled = false;
-      });
     </script>
   </body>
 </html>

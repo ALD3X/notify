@@ -4,16 +4,18 @@ import { Table } from '@/components/table';
 import { getApp } from '@/lib/api';
 
 export default async function MessagesPage({ params }: PageProps<'/apps/[id]/messages'>) {
-  const { id, messages } = await getApp((await params).id);
+  const { id, messages, rights } = await getApp((await params).id);
 
   return (
     <Panel
       title="Messages"
       description="Un message par événement. L'app envoie le nom de l'événement, le service choisit le texte et les canaux."
       aside={
-        <Link href={`/apps/${id}/new-message`} className="button">
-          Ajouter un message
-        </Link>
+        rights.write && (
+          <Link href={`/apps/${id}/new-message`} className="button">
+            Ajouter un message
+          </Link>
+        )
       }
     >
       {messages.length === 0 ? (

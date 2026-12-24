@@ -69,5 +69,5 @@ spec:
 {{ include "notify.service" $c }}
 {{- with .Values.api.host }}
 ---
-{{ include "notify.ingress" (merge (dict "host" . "paths" (list (dict "path" "/notify" "to" "api") (dict "path" "/devices" "to" "api"))) $c) }}
+{{ include "notify.ingress" (merge (dict "host" . "paths" (list (dict "path" "/notify" "to" "api") (dict "path" "/devices" "to" "api") (dict "path" "/users" "to" "api") (dict "path" "/alerts" "to" "api"))) $c) }}
 {{- end }}

@@ -1,8 +1,22 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
 import { type Period, withQuery } from './period';
-import type { AppDetails, Send, Stats } from './types';
+import type {
+  Alert,
+  AlertDetails,
+  AlertDevices,
+  Alerting,
+  App,
+  AppDetails,
+  HistoryEntry,
+  Role,
+  Send,
+  Session,
+  Stats,
+  User,
+} from './types';
 
 export const API_URL = process.env.API_URL ?? 'http://localhost:3100';
 /** Adresse à donner aux apps : elles n'appellent pas forcément la même que le dashboard. */
@@ -13,7 +27,7 @@ export const SESSION_COOKIE = 'notify_session';
  * Les appels à l'API partent du serveur Next : le navigateur ne la voit jamais.
  * Renvoie null si l'API ne répond pas.
  */
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, timeout = 15_000) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) redirect('/login');
   const res = await fetch(`${API_URL}/admin${path}`, {
@@ -24,7 +38,7 @@ async function call(method: string, path: string, body?: unknown) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeout),
   }).catch(() => null);
   if (res?.status === 401) redirect('/login');
   return res;
@@ -32,19 +46,22 @@ async function call(method: string, path: string, body?: unknown) {
 
 async function get<T>(path: string): Promise<T> {
   const res = await call('GET', path);
-  if (res?.status === 404) notFound();
+  // Une adresse mal formée ou interdite se présente comme une page qui n'existe pas.
+  if (res && [400, 403, 404].includes(res.status)) notFound();
   if (!res?.ok) throw new Error(`L'API a répondu ${res?.status ?? 'trop tard'}`);
   return res.json();
 }
 
-export const getSession = () => get<{ email: string }>('/session');
-export const getApps = () => get<{ id: string }[]>('/apps');
-export const getApp = (id: string) =>
-  get<AppDetails>(`/apps/${encodeURIComponent(id)}`);
+// La navigation et la page les demandent toutes les deux : un seul appel suffit.
+export const getSession = cache(() => get<Session>('/session'));
+export const getApps = cache(() => get<App[]>('/apps'));
+export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
+export const getApp = (id: string) => get<AppDetails>(appPath(id));
 
 export type Result<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string; status?: number };
+  /** link : la page où corriger le problème, quand il y en a une. */
+  | { ok: false; error: string; status?: number; link?: string };
 
 const readError = (body: { message: string | string[] }) =>
   [body.message].flat().join(' ');
@@ -52,6 +69,7 @@ const readError = (body: { message: string | string[] }) =>
 /** Comme get, mais une période refusée donne un message à afficher. */
 async function getForPeriod<T>(path: string): Promise<Result<T>> {
   const res = await call('GET', path);
+  if (res?.status === 403) notFound();
   if (res?.status === 400) return { ok: false, error: readError(await res.json()) };
   if (!res?.ok) throw new Error(`L'API a répondu ${res?.status ?? 'trop tard'}`);
   return { ok: true, data: await res.json() };
@@ -79,13 +97,27 @@ export const getLog = (period: Period, filters: LogFilters) =>
     withQuery('/notifications', { ...period, ...filters }),
   );
 
+export const getUsers = () => get<User[]>('/users');
+export const getRoles = () => get<Role[]>('/roles');
+export const getHistory = (filters: { app?: string; email?: string; before?: string }) =>
+  get<{ rows: HistoryEntry[]; next: string | null }>(withQuery('/history', filters));
+
+export const getAlerts = (filters: { state?: string; app?: string; before?: string } = {}) =>
+  get<{ rows: Alert[]; next: string | null }>(withQuery('/alerts', filters));
+export const getAlert = (id: string) =>
+  get<AlertDetails>(`/alerts/${encodeURIComponent(id)}`);
+/** Règles, salons et réglages. Réservé aux administrateurs. */
+export const getAlerting = () => get<Alerting>('/alerting');
+export const getAlertDevices = () => get<AlertDevices>('/account/devices');
+
 /** Une modification. Le message d'erreur est prêt à afficher. */
 export async function mutate<T = null>(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
+  timeout?: number,
 ): Promise<Result<T>> {
-  const res = await call(method, path, body);
+  const res = await call(method, path, body, timeout);
   if (!res) {
     return { ok: false, error: 'Le service de notifications ne répond pas.' };
   }
@@ -97,5 +129,6 @@ export async function mutate<T = null>(
       error: `Le service de notifications a renvoyé une erreur (${res.status}).`,
     };
   }
-  return { ok: false, error: readError(JSON.parse(text)), status: res.status };
+  const answer = JSON.parse(text);
+  return { ok: false, error: readError(answer), status: res.status, link: answer.link };
 }

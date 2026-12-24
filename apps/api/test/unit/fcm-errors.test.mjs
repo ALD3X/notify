@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diagnose } from '../../dist/fcm-errors.js';
+import { diagnose, explain } from '../../dist/fcm-errors.js';
 
 test("oublie l'appareil quand l'app a été désinstallée", () => {
   for (const code of [
@@ -17,6 +17,7 @@ test('réessaie une panne passagère, pas une erreur définitive', () => {
   assert.equal(retry('app/network-timeout'), true);
   assert.equal(retry('messaging/invalid-argument'), false);
   assert.equal(retry('messaging/third-party-auth-error'), false);
+  assert.equal(retry('ENOTFOUND'), true); // le réseau, pas Firebase
   assert.equal(diagnose(undefined).retry, true); // Firebase n'a rien expliqué
 });
 
@@ -36,4 +37,17 @@ test("une clé refusée par Google n'est pas réessayée, même avec un code pas
 test('coupe les messages interminables', () => {
   const { reason } = diagnose({ code: 'messaging/invalid-argument', message: 'x'.repeat(5_000) });
   assert.equal(reason, `${'x'.repeat(300)} (messaging/invalid-argument)`);
+});
+
+test("l'assistant distingue un refus de Google d'une panne", () => {
+  for (const [error, expected] of [
+    [{ code: 400, message: 'invalid_grant: Invalid JWT Signature.' }, /^Google refuse cette clé : /],
+    [{ code: 'ENOTFOUND', message: 'getaddrinfo' }, /^Google ne répond pas/],
+    [{ code: 'app/network-timeout' }, /^Google ne répond pas/],
+    [{ code: 'messaging/installation-id-not-registered' }, /ne reconnaît pas encore/],
+  ]) {
+    const shown = explain(error, 'cette clé');
+    assert.equal(shown.getStatus(), 400);
+    assert.match(shown.message, expected);
+  }
 });

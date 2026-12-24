@@ -1,20 +1,30 @@
 'use client';
 
-import { LayoutDashboard, LogOut, Menu, Plus, ScrollText, X } from 'lucide-react';
+import {
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Plus,
+  ScrollText,
+  TriangleAlert,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import { Link } from '@/components/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { logout } from '@/lib/session-actions';
 import { readPeriod, withQuery } from '@/lib/period';
+import type { Session } from '@/lib/types';
 
 interface Props {
   apps: string[];
-  email: string;
+  session: Session;
   children: ReactNode;
 }
 
 /** Même découpage que le shell partagé de DVGroup : barre latérale, barre du haut, page. */
-export function AppShell({ apps, email, children }: Props) {
+export function AppShell({ apps, session, children }: Props) {
   const pathname = usePathname();
   // La période choisie suit d'une page à l'autre.
   const period = readPeriod(Object.fromEntries(useSearchParams()));
@@ -66,6 +76,29 @@ export function AppShell({ apps, email, children }: Props) {
               Journal
             </>,
           )}
+          {link(
+            '/alerts',
+            pathname.startsWith('/alerts'),
+            <>
+              <TriangleAlert aria-hidden />
+              Alertes
+              {session.waitingAlerts > 0 && (
+                <span className="count">
+                  {session.waitingAlerts}
+                  <span className="hidden"> en attente</span>
+                </span>
+              )}
+            </>,
+          )}
+          {session.admin &&
+            link(
+              '/admin/users',
+              pathname.startsWith('/admin/'),
+              <>
+                <UsersRound aria-hidden />
+                Personnes et rôles
+              </>,
+            )}
           <h2>Apps</h2>
           <ul>
             {apps.map((id) => (
@@ -78,19 +111,22 @@ export function AppShell({ apps, email, children }: Props) {
               </li>
             ))}
           </ul>
-          {link(
-            '/new-app',
-            pathname === '/new-app',
-            <>
-              <Plus aria-hidden />
-              Ajouter une app
-            </>,
-          )}
+          {session.createApps &&
+            link(
+              '/new-app',
+              pathname === '/new-app',
+              <>
+                <Plus aria-hidden />
+                Ajouter une app
+              </>,
+            )}
         </nav>
       </aside>
       <div>
         <header className="topbar">
-          <span className="account">{email}</span>
+          <Link href="/account" className="account">
+            {session.email}
+          </Link>
           <form action={logout}>
             <button type="submit" className="quiet">
               <LogOut aria-hidden />

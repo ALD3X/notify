@@ -2,13 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { mutate, type Result } from './api';
+import { appPath, mutate, type Result } from './api';
+import { text } from './form-data';
 import type { Content, TestReport } from './types';
 
-const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
 const messagePath = (id: string, event: string) =>
   `${appPath(id)}/messages/${encodeURIComponent(event)}`;
-const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 interface Sender {
   senderName: string;
@@ -58,6 +57,57 @@ export async function deleteApp(id: string): Promise<FormState> {
   redirect('/');
 }
 
+/** Suspend ou reprend les envois. Rien n'est perdu : les messages attendent. */
+export async function setPaused(id: string, paused: boolean): Promise<FormState> {
+  const res = await mutate('POST', `${appPath(id)}/${paused ? 'pause' : 'resume'}`);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return { saved: true };
+}
+
+/** Abandonne les messages en attente d'une app suspendue. */
+export async function discardWaiting(id: string): Promise<FormState> {
+  const res = await mutate('POST', `${appPath(id)}/discard`, undefined, 60_000);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return { saved: true };
+}
+
+export type LimitState = FormState & { input?: string };
+
+export async function saveLimit(
+  id: string,
+  _previous: LimitState,
+  form: FormData,
+): Promise<LimitState> {
+  const input = text(form, 'limit');
+  const res = await mutate('PUT', `${appPath(id)}/limit`, { limit: input ? Number(input) : null });
+  if (!res.ok) return { error: res.error, input };
+  revalidatePath(appPath(id), 'layout');
+  return { saved: true };
+}
+
+export interface ResendFilter {
+  id?: string;
+  period?: string;
+  from?: string;
+  to?: string;
+  event?: string;
+  channel?: string;
+  search?: string;
+}
+
+/** Renvoie des échecs : un seul, ou tous ceux que montre le journal filtré. */
+export async function resend(
+  id: string,
+  filter: ResendFilter,
+): Promise<{ error?: string; count?: number }> {
+  const res = await mutate<{ count: number }>('POST', `${appPath(id)}/resend`, filter, 60_000);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  return { count: res.data.count };
+}
+
 export async function createKey(
   id: string,
   _previous: NewKeyState,
@@ -76,35 +126,6 @@ export async function revokeKey(id: string, keyId: string): Promise<FormState> {
   if (!res.ok) return { error: res.error };
   revalidatePath(appPath(id), 'layout');
   return { saved: true };
-}
-
-/** confirm : la clé vient d'un autre projet Firebase, il faut confirmer le changement. */
-export type FirebaseKeyState = FormState & { confirm?: string; message?: string };
-
-export async function saveFirebaseKey(
-  id: string,
-  json: string,
-  replaceProject: boolean,
-): Promise<FirebaseKeyState> {
-  const res = await mutate<{ verified: boolean }>('PUT', `${appPath(id)}/firebase`, {
-    json,
-    replaceProject,
-  });
-  if (!res.ok) return res.status === 409 ? { confirm: res.error } : { error: res.error };
-  revalidatePath('/', 'layout'); // la vue d'ensemble affiche aussi le projet
-  return {
-    saved: true,
-    message: res.data.verified
-      ? 'Clé vérifiée et enregistrée. Elle sert dès le prochain push.'
-      : "Clé enregistrée, mais Google n'a pas pu être joint pour la vérifier.",
-  };
-}
-
-export async function removeFirebaseKey(id: string): Promise<FirebaseKeyState> {
-  const res = await mutate('DELETE', `${appPath(id)}/firebase`);
-  if (!res.ok) return { error: res.error };
-  revalidatePath('/', 'layout');
-  return { saved: true, message: 'Clé retirée.' };
 }
 
 export async function saveMessage(

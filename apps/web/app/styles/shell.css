@@ -103,8 +103,11 @@
 
 .account {
   min-width: 0;
+  padding: 0.4rem 0.6rem;
   overflow: hidden;
+  border-radius: 8px;
   color: var(--blue-grey);
+  text-decoration: none;
   text-overflow: ellipsis;
 }
 
@@ -115,6 +118,11 @@ main {
   width: min(100% - 4rem, 74rem);
   margin-inline: auto;
   padding-block: 2rem 4rem;
+}
+
+/* L'espace entre les blocs d'une page vient de la grille. */
+main > .notice {
+  margin-block: 0;
 }
 
 .page-header,

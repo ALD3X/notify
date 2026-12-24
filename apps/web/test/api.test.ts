@@ -49,6 +49,12 @@ test("un identifiant ne peut pas viser une autre adresse de l'API", async () => 
   );
 });
 
+test("une page que les droits ne montrent pas n'existe pas", async () => {
+  reply(403, { message: "Vous n'avez pas accès." });
+  await expect(getApp('boutique')).rejects.toThrow('page introuvable');
+  await expect(getStats({ period: '7' }, 'boutique')).rejects.toThrow('page introuvable');
+});
+
 test("une période refusée s'explique, une panne affiche la page d'erreur", async () => {
   reply(400, { message: ['Date invalide.', 'Un an au plus.'] });
   expect(await getStats({ period: '7' })).toEqual({

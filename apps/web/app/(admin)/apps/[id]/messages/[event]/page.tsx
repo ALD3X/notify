@@ -3,7 +3,7 @@ import { DeleteMessage } from '@/components/delete-message';
 import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
 import { Panel } from '@/components/page';
-import { getApp } from '@/lib/api';
+import { getApp, preview } from '@/lib/api';
 
 export default async function MessagePage({
   params,
@@ -15,12 +15,14 @@ export default async function MessagePage({
   const sender = app.senderName || app.senderEmail;
   const { rights } = app;
   if (!rights.write) {
+    const { email, push, link } = message;
+    const shown = await preview(id, { email, push, link, data: {} });
     return (
       <Panel
         title={message.event}
         aside={rights.delete && <DeleteMessage app={id} event={message.event} />}
       >
-        <MessagePreview {...message} sender={sender} values={{}} />
+        {shown.ok ? <MessagePreview {...shown.data} sender={sender} /> : <p>{shown.error}</p>}
       </Panel>
     );
   }

@@ -11,6 +11,8 @@ import type {
   App,
   AppDetails,
   HistoryEntry,
+  Preview,
+  PreviewInput,
   Role,
   Send,
   Session,
@@ -132,3 +134,7 @@ export async function mutate<T = null>(
   const answer = JSON.parse(text);
   return { ok: false, error: readError(answer), status: res.status, link: answer.link };
 }
+
+/** Ce que la personne recevra, par le même code que les envois. Rien ne s'enregistre. */
+export const preview = (app: string, message: PreviewInput) =>
+  mutate<Preview>('POST', `${appPath(app)}/preview`, message);

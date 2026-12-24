@@ -8,6 +8,7 @@ export const actionName: Record<string, string> = {
   'app.discard': 'Messages en attente abandonnés',
   'app.limit': 'Limite de sécurité modifiée',
   'app.hours': "Horaires d'envoi modifiés",
+  'app.style': 'Habillage des emails modifié',
   'app.send-now': 'Message prévu envoyé tout de suite',
   'app.resend': 'Messages en échec renvoyés',
   'key.create': "Clé d'accès créée",

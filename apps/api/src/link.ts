@@ -7,7 +7,7 @@ const PAGE = /^\/(?![/\\])/;
 const FIRST = new RegExp(`^\\s*${VARIABLE.source}`, 'u');
 
 /** L'adresse, si un appareil peut l'ouvrir sans danger. */
-function safe(link: string): string | null {
+export function safeLink(link: string): string | null {
   // Les navigateurs ignorent ces caractères : « java\nscript: » passerait le contrôle.
   const url = link.replace(/[\s\p{Cc}]/gu, '');
   if (PAGE.test(url)) return url;
@@ -21,9 +21,19 @@ function safe(link: string): string | null {
  */
 export function renderLink(template: string, data: Record<string, unknown>): string | null {
   const [first = ''] = FIRST.exec(template) ?? [];
-  return safe(render(first, data) + render(template.slice(first.length), data, encodeURIComponent));
+  return safeLink(render(first, data) + render(template.slice(first.length), data, encodeURIComponent));
 }
 
 /** Vrai si ce modèle peut donner une adresse. */
 export const isLink = (template: string) =>
-  safe(template.replace(FIRST, 'https://x').replace(VARIABLE, 'x')) !== null;
+  safeLink(template.replace(FIRST, 'https://x').replace(VARIABLE, 'x')) !== null;
+
+/** Vrai si ce lien mène à une page du site de l'app. */
+export const isPage = (link: string) => PAGE.test(link);
+
+/** L'adresse entière. Un email ne sait pas de quel site il vient : siteUrl le lui dit. */
+export function absoluteLink(link: string, siteUrl: string | null): string | null {
+  const url = safeLink(link);
+  if (!url || !isPage(url)) return url;
+  return siteUrl && new URL(url, siteUrl).href;
+}

@@ -2,20 +2,23 @@ import type { Pool } from 'pg';
 import { hashKey } from './api-key.js';
 import { timezone } from './config.js';
 
+/** app, événement, canal, titre, contenu, bouton */
 const templates = [
   [
     'boutique',
     'order.paid',
     'email',
     'Commande {{numero}} confirmée',
-    '<p>Bonjour {{prenom}},</p>\n<p>Merci pour votre commande {{numero}} de {{montant}}. Nous la préparons.</p>',
+    'Bonjour {{prenom}},\n\nMerci pour votre commande **{{numero}}** de {{montant}}. Nous la préparons.',
+    'Voir ma commande',
   ],
   [
     'boutique',
     'order.shipped',
     'email',
     'Commande {{numero}} expédiée',
-    '<p>Bonjour {{prenom}},</p>\n<p>Votre commande {{numero}} est en route. Livraison prévue sous 48 heures.</p>',
+    'Bonjour {{prenom}},\n\nVotre commande **{{numero}}** est en route. Livraison prévue sous 48 heures.',
+    'Suivre mon colis',
   ],
   ['boutique', 'order.shipped', 'push', 'Colis expédié', 'La commande {{numero}} est en route.'],
   ['boutique', 'cart.reminder', 'push', 'Votre panier vous attend', '{{articles}} articles sont toujours réservés.'],
@@ -25,16 +28,10 @@ const templates = [
     'invitation',
     'email',
     'Invitation : {{titre}}',
-    '<p>{{organisateur}} vous invite à « {{titre}} », le {{date}}.</p>',
+    '{{organisateur}} vous invite à « {{titre}} », le {{date}}.',
   ],
   ['colocation', 'expense.added', 'push', 'Nouvelle dépense', '{{prenom}} a ajouté {{montant}}'],
-  [
-    'colocation',
-    'rent.due',
-    'email',
-    'Loyer de {{mois}}',
-    '<p>Votre part du loyer est de {{montant}}.</p>',
-  ],
+  ['colocation', 'rent.due', 'email', 'Loyer de {{mois}}', 'Votre part du loyer est de **{{montant}}**.'],
 ];
 
 /** Les pages de demo-app où mènent ses messages. */
@@ -55,12 +52,15 @@ export async function demo(db: Pool) {
     FROM unnest(ARRAY['boutique', 'agenda', 'colocation']) AS id
     ON CONFLICT (id) DO NOTHING`);
   // La boutique de démo doit répondre même le soir. Les autres gardent les horaires habituels.
-  await db.query("UPDATE apps SET opens_at = NULL, closes_at = NULL WHERE id = 'boutique'");
-  for (const template of templates) {
+  await db.query(
+    `UPDATE apps SET opens_at = NULL, closes_at = NULL,
+       site_url = COALESCE(site_url, 'http://localhost:3102') WHERE id = 'boutique'`,
+  );
+  for (const [app, event, channel, title, body, button = null] of templates) {
     await db.query(
-      `INSERT INTO templates (app_id, event, channel, title, body)
-       VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-      template,
+      `INSERT INTO templates (app_id, event, channel, title, body, button, format)
+       VALUES ($1, $2, $3, $4, $5, $6, 'text') ON CONFLICT DO NOTHING`,
+      [app, event, channel, title, body, button],
     );
   }
   for (const link of links) {

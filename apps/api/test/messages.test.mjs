@@ -245,3 +245,128 @@ test("un lien inutilisable est refusé, ou signalé s'il vient de l'app", async 
   const left = await db.query("SELECT count(*)::int FROM notifications WHERE link IS NOT NULL");
   assert.equal(left.rows[0].count, 0, "le lien s'efface avec le reste du contenu");
 });
+
+// --- Habillage des emails ---------------------------------------------------------------
+
+/** Une image PNG réduite à son en-tête, le seul que le service lit. */
+function png(width, height) {
+  const file = Buffer.alloc(24);
+  Buffer.from('89504e470d0a1a0a', 'hex').copy(file);
+  file.writeUInt32BE(width, 16);
+  file.writeUInt32BE(height, 20);
+  return file.toString('base64');
+}
+const STYLE = { color: '#AA272B', footer: 'DVGroup', siteUrl: 'https://boutique.fr/', replyTo: 'aide@boutique.fr' };
+const dress = (style) => admin('PUT', '/apps/app1/style', { ...STYLE, ...style });
+const TEXT = { title: 'Colis {{num}}', body: 'Bonjour **{{nom}}**', format: 'text', button: 'Suivre' };
+
+test("un email en texte simple part habillé, avec le logo et l'adresse de réponse", async () => {
+  // Le bouton a besoin d'une page, et une page a besoin de son site.
+  const alone = await write('habille', { email: TEXT });
+  assert.deepEqual([alone.status, alone.body.message], [400, 'Le bouton a besoin d’une page à ouvrir.']);
+  const lost = await write('habille', { email: TEXT, link: '/colis/{{num}}' });
+  assert.deepEqual([lost.status, lost.body.link], [400, '/apps/app1/settings/style']);
+
+  const logo = png(400, 100);
+  assert.equal((await dress({ logo })).status, 204);
+  assert.equal((await write('habille', { email: TEXT, link: '/colis/{{num}}' })).status, 204);
+  const saved = (await admin('GET', '/apps/app1')).body;
+  assert.deepEqual(saved.messages.find((m) => m.event === 'habille').email, TEXT);
+  assert.deepEqual(
+    { ...saved.style, logo: Boolean(saved.style.logo) },
+    { color: '#aa272b', footer: 'DVGroup', siteUrl: 'https://boutique.fr', replyTo: 'aide@boutique.fr', logo: true },
+  );
+
+  const data = { num: 7, nom: '<Léa>' };
+  await mail('habit', { event: 'habille', data });
+  await settled('habit');
+  const [sent] = mailsTo('habit@exemple.fr');
+  assert.deepEqual(sent.reply_to, { email: 'aide@boutique.fr' });
+  assert.equal(sent.subject, 'Colis 7');
+  assert.deepEqual(sent.content.map((c) => c.type), ['text/plain', 'text/html']);
+  const [text, html] = sent.content.map((c) => c.value);
+  assert.equal(text, 'Bonjour <Léa>\n\nSuivre : https://boutique.fr/colis/7\n\n--\nDVGroup');
+  assert.match(html, /<strong>&lt;Léa&gt;<\/strong>/);
+  assert.match(html, /<img src="cid:logo" alt="app1" width="200" height="50"/);
+  assert.deepEqual(sent.attachments, [
+    { content: logo, type: 'image/png', filename: 'logo.png', disposition: 'inline', content_id: 'logo' },
+  ]);
+
+  // L'aperçu montre exactement ce qui part, à l'image près.
+  const preview = await admin('POST', '/apps/app1/preview', { email: TEXT, link: '/colis/{{num}}', data });
+  assert.equal(preview.status, 200);
+  assert.deepEqual([preview.body.email.title, preview.body.email.text, preview.body.push], ['Colis 7', text, null]);
+  assert.equal(preview.body.email.html, html.replace('cid:logo', `data:image/png;base64,${logo}`));
+});
+
+test('un nouveau logo remplace tout de suite l’ancien', async () => {
+  const last = async (userId) => {
+    await mail(userId, { event: 'habille', data: { num: 1, nom: 'x' } });
+    await settled(userId);
+    return mailsTo(`${userId}@exemple.fr`)[0];
+  };
+  await dress({ color: '#112233' }); // sans logo dans l'appel : il ne change pas
+  assert.equal((await last('logo1')).attachments.length, 1);
+  const logo = png(60, 60);
+  await dress({ logo });
+  assert.equal((await last('logo2')).attachments[0].content, logo);
+  await dress({ logo: null });
+  const bare = await last('logo3');
+  assert.equal(bare.attachments, undefined);
+  assert.match(bare.content[1].value, />app1<\/strong>/);
+});
+
+test("l'aperçu montre un habillage avant de l'enregistrer", async () => {
+  const preview = async (style) =>
+    (await admin('POST', '/apps/app1/preview', { email: TEXT, style: { ...STYLE, ...style } })).body;
+  const logo = png(100, 50);
+  const { email } = await preview({ color: '#00ff00', logo });
+  assert.match(email.html, /border-top:4px solid #00ff00/);
+  assert.ok(email.html.includes(`data:image/png;base64,${logo}`));
+  assert.doesNotMatch((await preview({ logo: null })).email.html, /<img/);
+  assert.equal((await admin('GET', '/apps/app1')).body.style.color, '#aa272b', 'rien ne s’enregistre');
+
+  // Un message à moitié écrit s'affiche quand même.
+  const draft = await admin('POST', '/apps/app1/preview', {
+    email: { title: '', body: '' },
+    push: { title: '{{a}}', body: '' },
+    link: '/x/{{a}}',
+    data: { a: 'é' },
+  });
+  assert.deepEqual(draft.body.push, { title: 'é', body: '', link: '/x/%C3%A9' });
+  assert.equal(draft.body.email.html, '');
+});
+
+test("un habillage impossible est refusé, et un lecteur n'y touche pas", async () => {
+  const refused = async (style) => {
+    const { status, body } = await dress(style);
+    assert.equal(status, 400);
+    return body.message;
+  };
+  assert.match(await refused({ logo: Buffer.from('<svg/>').toString('base64') }), /PNG ou JPEG/);
+  assert.match(await refused({ logo: Buffer.alloc(100_001).toString('base64') }), /100 Ko au plus/);
+  assert.match(String(await refused({ color: 'rouge' })), /comme #3ea2f7/);
+  assert.match(String(await refused({ siteUrl: 'https://boutique.fr/fr' })), /s'arrête avant/);
+  assert.match(String(await refused({ siteUrl: 'boutique.fr' })), /s'arrête avant/);
+  assert.match(String(await refused({ replyTo: 'aide' })), /adresse de réponse/);
+  assert.equal((await admin('PUT', '/apps/inconnue/style', STYLE)).status, 404);
+
+  const reader = await joinAs('lecteur-style@exemple.fr', await role('Lecteur du style', [on('app1', 'read')]));
+  assert.deepEqual(
+    await statuses(
+      reader('PUT', '/apps/app1/style', STYLE),
+      reader('POST', '/apps/app1/preview', { email: TEXT }),
+      reader('POST', '/apps/app2/preview', { email: TEXT }),
+    ),
+    [403, 200, 403],
+  );
+});
+
+test("un email en HTML part tel quel, avec une version texte", async () => {
+  await write('brut', { email: { title: 'Brut', body: '<h1>Bonjour</h1><p>{{nom}}</p>' } });
+  await mail('brut', { event: 'brut', data: { nom: '<Léa>' } });
+  await settled('brut');
+  const [sent] = mailsTo('brut@exemple.fr');
+  assert.equal(sent.content[1].value, '<h1>Bonjour</h1><p>&lt;Léa&gt;</p>');
+  assert.match(sent.content[0].value, /^BONJOUR\n+<Léa>$/);
+});

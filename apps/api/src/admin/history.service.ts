@@ -11,6 +11,7 @@ export const ACTIONS = [
   'app.discard',
   'app.limit',
   'app.hours',
+  'app.style',
   'app.send-now',
   'app.resend',
   'key.create',

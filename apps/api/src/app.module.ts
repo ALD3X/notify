@@ -12,6 +12,7 @@ import { FirebaseController } from './admin/firebase.controller.js';
 import { HistoryService } from './admin/history.service.js';
 import { LogService } from './admin/log.service.js';
 import { LoginController } from './admin/login.controller.js';
+import { MessagesController } from './admin/messages.controller.js';
 import { MessagesService } from './admin/messages.service.js';
 import { SendingController } from './admin/sending.controller.js';
 import { SendingService } from './admin/sending.service.js';
@@ -37,6 +38,7 @@ import { NotifyService } from './notify.service.js';
 import { PushProcessor } from './push.processor.js';
 import { SendGridWebhookController } from './sendgrid-webhook.controller.js';
 import { STATS_DB } from './stats-db.js';
+import { StyleService } from './style.service.js';
 import { TrackingService } from './tracking.service.js';
 
 const defaultJobOptions = {
@@ -70,6 +72,7 @@ function createPool(config?: PoolConfig) {
     AdminController,
     AccountsController,
     AppsController,
+    MessagesController,
     SendingController,
     FirebaseController,
     AlertsController,
@@ -93,6 +96,7 @@ function createPool(config?: PoolConfig) {
     TrackingService,
     AppsService,
     MessagesService,
+    StyleService,
     SendingService,
     FcmService,
     FirebaseSetupService,

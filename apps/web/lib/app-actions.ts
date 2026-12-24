@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { appPath, mutate, type Result } from './api';
+import { appPath, mutate, preview, type Result } from './api';
 import { text } from './form-data';
-import type { Hours, MessageInput, TestReport } from './types';
+import type { Hours, MessageInput, PreviewInput, Style, TestReport } from './types';
 
 const messagePath = (id: string, event: string) =>
   `${appPath(id)}/messages/${encodeURIComponent(event)}`;
@@ -156,6 +156,20 @@ export async function saveMessage(
   message: MessageInput,
 ): Promise<Result<null>> {
   const res = await mutate('PUT', messagePath(id, event), message);
+  if (res.ok) revalidatePath(appPath(id), 'layout');
+  return res;
+}
+
+export async function previewMessage(id: string, message: PreviewInput) {
+  return preview(id, message);
+}
+
+/** logo : le fichier en base64, null pour le retirer, absent pour le garder. */
+export async function saveStyle(
+  id: string,
+  style: Style & { logo?: string | null },
+): Promise<Result<null>> {
+  const res = await mutate('PUT', `${appPath(id)}/style`, style);
   if (res.ok) revalidatePath(appPath(id), 'layout');
   return res;
 }

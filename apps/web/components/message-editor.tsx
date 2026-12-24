@@ -1,16 +1,18 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { type ReactNode, useState, useTransition } from 'react';
 import { CopyBlock } from '@/components/copy-block';
 import { DeleteMessage } from '@/components/delete-message';
-import { Check, Field, FormError, keepValues } from '@/components/form';
+import { Check, Field, FormError, keepValues, TextArea } from '@/components/form';
+import { Link } from '@/components/link';
 import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
 import { Panel } from '@/components/page';
 import { saveMessage } from '@/lib/app-actions';
 import { notifySnippet } from '@/lib/snippet';
-import type { Content, Hours, Message, MessageInput } from '@/lib/types';
+import type { Content, EmailInput, Format, Hours, Message, MessageInput } from '@/lib/types';
+import { usePreview } from '@/lib/use-preview';
 import { findVariables } from '@/lib/variables';
 
 interface Props {
@@ -26,43 +28,64 @@ interface Props {
   canDelete?: boolean;
 }
 
-const EMPTY: Content = { title: '', body: '' };
+const NEW_EMAIL: EmailInput = { title: '', body: '', format: 'text', button: null };
+const NEW_PUSH: Content = { title: '', body: '' };
+
+/** Le brouillon, sans ce que l'API ignorerait. */
+const tidy = (email: EmailInput): EmailInput => ({
+  ...email,
+  button: (email.format === 'text' && email.button?.trim()) || null,
+});
 
 const same = (draft: MessageInput, saved: MessageInput) =>
-  Object.entries(draft).every(
-    ([key, value]) => JSON.stringify(value) === JSON.stringify(saved[key as keyof MessageInput]),
-  );
+  Object.entries(draft).every(([key, value]) => {
+    const other = saved[key as keyof MessageInput];
+    return JSON.stringify(sorted(value)) === JSON.stringify(sorted(other));
+  });
+const sorted = (value: unknown) =>
+  value && typeof value === 'object' ? Object.entries(value).sort() : value;
 
 export function MessageEditor({ app, sender, hours, message, taken = [], canDelete }: Props) {
   const router = useRouter();
   const [event, setEvent] = useState(message?.event ?? '');
-  const [email, setEmail] = useState(message?.email ?? EMPTY);
-  const [push, setPush] = useState(message?.push ?? EMPTY);
+  const [email, setEmail] = useState(message?.email ?? NEW_EMAIL);
+  const [push, setPush] = useState(message?.push ?? NEW_PUSH);
   const [emailOn, setEmailOn] = useState(!message || message.email !== null);
   const [pushOn, setPushOn] = useState(Boolean(message?.push));
   const [anytime, setAnytime] = useState(message?.anytime ?? false);
   const [link, setLink] = useState(message?.link ?? '');
   const [values, setValues] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string>();
+  const [failure, setFailure] = useState<{ error: string; link?: string }>();
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const contents = { email: emailOn ? email : null, push: pushOn ? push : null };
+  const draft: MessageInput = {
+    anytime,
+    link: link.trim() || null,
+    email: emailOn ? tidy(email) : null,
+    push: pushOn ? push : null,
+  };
+  const dirty = !message || !same(draft, message);
   const variables = findVariables(
-    ...Object.values(contents).flatMap((c) => (c ? [c.title, c.body] : [])),
+    ...[draft.email, draft.push].flatMap((c) => (c ? [c.title, c.body] : [])),
+    draft.email?.button ?? '',
     link,
   );
-  const draft: MessageInput = { anytime, link: link.trim() || null, ...contents };
-  const dirty = !message || !same(draft, message);
+  // Une variable sans valeur d'exemple reste visible telle quelle.
+  const data = Object.fromEntries(
+    variables.map((name) => [name, values[name] || `{{${name}}}`]),
+  );
+  const { anytime: _, ...content } = draft;
+  const { preview, error: previewError } = usePreview(app, { ...content, data });
 
   function save() {
     if (!message && taken.includes(event)) {
-      setError(`L'événement ${event} a déjà un message.`);
+      setFailure({ error: `L'événement ${event} a déjà un message.` });
       return;
     }
     startTransition(async () => {
       const result = await saveMessage(app, event, draft);
-      setError(result.ok ? undefined : result.error);
+      setFailure(result.ok ? undefined : result);
       setSaved(result.ok);
       if (result.ok && !message) {
         router.push(`/apps/${app}/messages/${encodeURIComponent(event)}`);
@@ -90,81 +113,16 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
                 autoFocus
               />
             )}
-            <fieldset>
-              <legend>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={emailOn}
-                    onChange={(e) => setEmailOn(e.target.checked)}
-                  />
-                  Envoyer un email
-                </label>
-              </legend>
-              {emailOn && (
-                <>
-                  <Field
-                    id="emailTitle"
-                    label="Objet"
-                    placeholder="Commande {{numero}} expédiée"
-                    maxLength={200}
-                    value={email.title}
-                    onChange={(e) => setEmail({ ...email, title: e.target.value })}
-                    required
-                  />
-                  <div className="field">
-                    <label htmlFor="emailBody">Contenu HTML</label>
-                    <textarea
-                      id="emailBody"
-                      rows={9}
-                      spellCheck={false}
-                      placeholder="<p>Bonjour {{prenom}},</p>"
-                      value={email.body}
-                      onChange={(e) => setEmail({ ...email, body: e.target.value })}
-                      required
-                    />
-                  </div>
-                </>
-              )}
-            </fieldset>
-            <fieldset>
-              <legend>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={pushOn}
-                    onChange={(e) => setPushOn(e.target.checked)}
-                  />
-                  Envoyer un push
-                </label>
-              </legend>
-              {pushOn && (
-                <>
-                  <Field
-                    id="pushTitle"
-                    label="Titre"
-                    placeholder="Colis expédié"
-                    maxLength={100}
-                    value={push.title}
-                    onChange={(e) => setPush({ ...push, title: e.target.value })}
-                    required
-                  />
-                  <Field
-                    id="pushBody"
-                    label="Texte"
-                    placeholder="La commande {{numero}} est en route."
-                    maxLength={1000}
-                    value={push.body}
-                    onChange={(e) => setPush({ ...push, body: e.target.value })}
-                    required
-                  />
-                </>
-              )}
-            </fieldset>
+            <Channel name="Envoyer un email" on={emailOn} onToggle={setEmailOn}>
+              <EmailFields email={email} onChange={setEmail} />
+            </Channel>
+            <Channel name="Envoyer un push" on={pushOn} onToggle={setPushOn}>
+              <PushFields push={push} onChange={setPush} />
+            </Channel>
             <Field
               id="link"
               label="Page à ouvrir (facultatif)"
-              hint="Quand la personne touche la notification. Une page de votre site, ou une adresse complète."
+              hint="Quand la personne touche le push, ou le bouton de l'email. Une page de votre site, ou une adresse complète."
               placeholder="/commandes/{{numero}}"
               maxLength={1000}
               value={link}
@@ -181,7 +139,10 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
                 onChange={(e) => setAnytime(e.target.checked)}
               />
             )}
-            <FormError>{error}</FormError>
+            <FormError>
+              {failure?.error}{' '}
+              {failure?.link && <Link href={failure.link}>Ouvrir ce réglage</Link>}
+            </FormError>
             <div className="submit">
               <button type="submit" disabled={pending || !dirty}>
                 Enregistrer
@@ -193,7 +154,8 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
         </Panel>
 
         <Panel title="Aperçu">
-          <MessagePreview {...contents} link={link} sender={sender} values={values} />
+          {preview && <MessagePreview {...preview} sender={sender} />}
+          <FormError>{previewError}</FormError>
           {variables.length > 0 ? (
             <div className="form values">
               <h3>Valeurs d&apos;exemple</h3>
@@ -228,9 +190,7 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
               event={event}
               email={message.email !== null}
               push={message.push !== null}
-              data={Object.fromEntries(
-                variables.map((name) => [name, values[name] || `{{${name}}}`]),
-              )}
+              data={data}
               dirty={dirty}
             />
           </Panel>
@@ -245,6 +205,113 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
           </Panel>
         </>
       )}
+    </>
+  );
+}
+
+interface ChannelProps {
+  name: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  children: ReactNode;
+}
+
+function Channel({ name, on, onToggle, children }: ChannelProps) {
+  return (
+    <fieldset>
+      <legend>
+        <label className="check">
+          <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} />
+          {name}
+        </label>
+      </legend>
+      {on && children}
+    </fieldset>
+  );
+}
+
+interface EmailFieldsProps {
+  email: EmailInput;
+  onChange: (email: EmailInput) => void;
+}
+
+function EmailFields({ email, onChange }: EmailFieldsProps) {
+  const simple = email.format === 'text';
+  return (
+    <>
+      <Field
+        id="emailTitle"
+        label="Objet"
+        placeholder="Commande {{numero}} expédiée"
+        maxLength={200}
+        value={email.title}
+        onChange={(e) => onChange({ ...email, title: e.target.value })}
+        required
+      />
+      <div className="field">
+        <label htmlFor="emailFormat">Mise en forme</label>
+        <select
+          id="emailFormat"
+          value={email.format}
+          onChange={(e) => onChange({ ...email, format: e.target.value as Format })}
+        >
+          <option value="text">Texte simple, habillé aux couleurs de l&apos;app</option>
+          <option value="html">HTML, envoyé tel quel</option>
+        </select>
+      </div>
+      <TextArea
+        id="emailBody"
+        label={simple ? 'Contenu' : 'Contenu HTML'}
+        hint={
+          simple
+            ? '**gras**, [un lien](https://boutique.fr), - pour une liste, # pour un titre.'
+            : undefined
+        }
+        className={simple ? 'prose' : undefined}
+        rows={9}
+        spellCheck={simple}
+        placeholder={simple ? 'Bonjour {{prenom}},' : '<p>Bonjour {{prenom}},</p>'}
+        value={email.body}
+        onChange={(e) => onChange({ ...email, body: e.target.value })}
+        required
+      />
+      {simple && (
+        <Field
+          id="emailButton"
+          label="Bouton (facultatif)"
+          hint="Il ouvre la page indiquée plus bas."
+          placeholder="Suivre mon colis"
+          maxLength={60}
+          value={email.button ?? ''}
+          onChange={(e) => onChange({ ...email, button: e.target.value })}
+          autoComplete="off"
+        />
+      )}
+    </>
+  );
+}
+
+function PushFields({ push, onChange }: { push: Content; onChange: (push: Content) => void }) {
+  return (
+    <>
+      <Field
+        id="pushTitle"
+        label="Titre"
+        placeholder="Colis expédié"
+        maxLength={100}
+        value={push.title}
+        onChange={(e) => onChange({ ...push, title: e.target.value })}
+        required
+      />
+      <Field
+        id="pushBody"
+        label="Texte"
+        placeholder="La commande {{numero}} est en route."
+        maxLength={1000}
+        value={push.body}
+        onChange={(e) => onChange({ ...push, body: e.target.value })}
+        required
+      />
     </>
   );
 }

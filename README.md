@@ -105,6 +105,7 @@ si tu l'as ajoutée, et `.git` si le projet est dans un dépôt.
    `NOTIFY_URL` et `NOTIFY_API_KEY`.
 2. **Onglet « Messages »** : un message par événement, en email, en push ou les deux.
    `{{numero}}` est remplacé par `data.numero`. L'aperçu et l'envoi de test sont sur la page.
+   Un email s'écrit en texte simple, et le service l'habille aux couleurs de l'app.
 3. **Dans l'app**, copie `client/notify.ts` côté serveur et appelle-le. La page du message
    donne le code exact :
 
@@ -203,6 +204,21 @@ L'historique garde qui a changé quoi, et quand.
 
 **Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
 administrateur, ou change le mot de passe d'un accès existant.
+
+## Habiller les emails
+
+« Accès et réglages », « Logo, couleur et pied de page » : ces choix valent pour tous les emails
+de l'app écrits en texte simple. Dans ce mode, `**gras**` met en gras, `[texte](adresse)` fait un
+lien, une ligne qui commence par `-` une liste, et par `#` un titre. Le bouton ouvre la page du
+message.
+
+- **L'adresse du site** complète les liens qui commencent par `/`. Donne-la avant d'ajouter un
+  bouton vers une page de ton site.
+- **Le logo** voyage dans chaque email, il s'affiche donc sans rien charger d'internet.
+- **Un email écrit en HTML** part tel quel, sans cet habillage. Pour y mettre le logo, écris
+  `<img src="cid:logo">`.
+- Chaque email part aussi en version texte, écrite par le service : les messageries sans HTML
+  l'affichent, et les filtres anti-spam l'attendent.
 
 ## Garder la main sur les envois
 

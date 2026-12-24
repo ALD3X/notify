@@ -5,6 +5,7 @@ import { timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
 import { FirebaseSetupService } from '../firebase-setup.service.js';
 import { formatSender, parseSender } from '../sender.js';
+import { StyleService } from '../style.service.js';
 import type { Access } from './access.js';
 import { MessagesService } from './messages.service.js';
 
@@ -18,6 +19,7 @@ export class AppsService {
     private readonly fcm: FcmService,
     private readonly firebase: FirebaseSetupService,
     private readonly messages: MessagesService,
+    private readonly style: StyleService,
   ) {}
 
   /** Les apps que la personne peut lire, et ce qu'elle peut y faire. */
@@ -47,9 +49,9 @@ export class AppsService {
   }
 
   async get(id: string, access: Access) {
-    const [apps, keys, messages, link, otherProjects] = await Promise.all([
+    const [style, apps, keys, messages, link, otherProjects] = await Promise.all([
+      this.style.get(id),
       this.db.query<{
-        email_from: string;
         devices: number;
         waiting: number;
         pausedAt: Date | null;
@@ -57,7 +59,7 @@ export class AppsService {
         hourlyLimit: number | null;
         hours: { from: string; to: string } | null;
       }>(
-        `SELECT email_from, paused_at AS "pausedAt", paused_by AS "pausedBy",
+        `SELECT paused_at AS "pausedAt", paused_by AS "pausedBy",
            hourly_limit AS "hourlyLimit",
            CASE WHEN opens_at IS NOT NULL THEN json_build_object(
              'from', to_char(opens_at, 'HH24:MI'), 'to', to_char(closes_at, 'HH24:MI')
@@ -80,11 +82,18 @@ export class AppsService {
     const app = apps.rows[0];
     if (!app) throw notFound(id);
 
-    const sender = parseSender(app.email_from);
+    const sender = parseSender(style.from);
     return {
       id,
       senderName: sender.name ?? '',
       senderEmail: sender.email,
+      style: {
+        color: style.color,
+        footer: style.footer,
+        siteUrl: style.siteUrl,
+        replyTo: style.replyTo,
+        logo: style.logo !== null,
+      },
       firebase: link && { ...link, ...(await this.firebase.status(id, link.project)) },
       otherProjects,
       canSaveFirebaseKey: this.fcm.canSave,

@@ -1,3 +1,4 @@
+import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { getApp, NOTIFY_URL } from '@/lib/api';
 import { formatCount, formatDateTime } from '@/lib/format';
@@ -34,7 +35,16 @@ export default async function SettingsPage({ params }: PageProps<'/apps/[id]/set
         />
       </Panel>
 
-      <Panel title="Expéditeur des emails">
+      <Panel
+        title="Expéditeur des emails"
+        aside={
+          rights.write && (
+            <Link href={`/apps/${app.id}/settings/style`} className="button secondary">
+              Logo, couleur et pied de page
+            </Link>
+          )
+        }
+      >
         {rights.write ? (
           <SenderForm app={app.id} name={app.senderName} email={app.senderEmail} />
         ) : (

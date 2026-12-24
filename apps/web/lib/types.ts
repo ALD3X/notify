@@ -209,13 +209,43 @@ export interface Content {
   body: string;
 }
 
+/** text : du texte simple, habillé par le service. html : envoyé tel quel. */
+export type Format = 'text' | 'html';
+
+export interface EmailInput extends Content {
+  format: Format;
+  /** Le texte du bouton qui ouvre la page du message. */
+  button: string | null;
+}
+
 export interface MessageInput {
   /** Part à toute heure, même en dehors des horaires de l'app. */
   anytime: boolean;
   /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
   link: string | null;
-  email: Content | null;
+  email: EmailInput | null;
   push: Content | null;
+}
+
+/** L'habillage des emails d'une app. */
+export interface Style {
+  color: string;
+  footer: string;
+  /** Complète les liens qui commencent par /. */
+  siteUrl: string | null;
+  replyTo: string | null;
+}
+
+/** Ce que la personne recevra, calculé par l'API. */
+export interface Preview {
+  email: { title: string; html: string; text: string } | null;
+  push: { title: string; body: string; link: string | null } | null;
+}
+
+export interface PreviewInput extends Omit<MessageInput, 'anytime'> {
+  data: Record<string, string>;
+  /** Un habillage pas encore enregistré. logo absent : celui en place. */
+  style?: Style & { logo?: string | null };
 }
 
 export interface Message extends MessageInput {
@@ -255,6 +285,7 @@ export interface AppDetails {
   id: string;
   senderName: string;
   senderEmail: string;
+  style: Style & { logo: boolean };
   firebase: FirebaseLink | null;
   /** Les projets Firebase déjà reliés à d'autres apps. */
   otherProjects: { project: string; apps: string[] }[];

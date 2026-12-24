@@ -1,14 +1,16 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
-import { saveMessage } from '@/lib/app-actions';
+import { previewMessage, saveMessage } from '@/lib/app-actions';
+import type { Preview } from '@/lib/types';
 import { message } from './fixtures';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/lib/app-actions', () => ({
+  previewMessage: vi.fn(),
   saveMessage: vi.fn(),
   deleteMessage: vi.fn(),
   sendTest: vi.fn(),
@@ -19,13 +21,41 @@ const fill = (label: string, value: string) =>
 const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' });
 const props = { app: 'boutique', sender: 'Ma Boutique', hours: { from: '08:00', to: '18:00' } };
 
-test("propose une valeur d'exemple par variable, et la montre dans l'aperçu", () => {
+/** L'API répond avec cet aperçu. */
+const shown = (preview: Partial<Preview>) =>
+  vi.mocked(previewMessage).mockResolvedValue({
+    ok: true,
+    data: { email: null, push: null, ...preview },
+  });
+beforeEach(() => shown({}));
+
+test("propose une valeur d'exemple par variable, et la donne à l'aperçu", async () => {
+  shown({ email: { title: 'Commande 42', html: '<p>Merci</p>', text: 'Merci' } });
   render(<MessageEditor {...props} />);
   fill('Objet', 'Commande {{numero}}');
-  fill('Contenu HTML', '<p>{{prenom}}, commande {{numero}}</p>');
+  fill('Contenu', 'Bonjour {{prenom}}');
+  fill('Bouton (facultatif)', 'Suivre {{colis}}');
+  fill('Page à ouvrir (facultatif)', '/commandes/{{numero}}');
   fill('numero', '42');
   expect(screen.getByLabelText('prenom')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Commande 42' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Commande 42' })).toBeTruthy();
+  // Un seul appel, une fois la frappe terminée.
+  expect(vi.mocked(previewMessage).mock.calls).toEqual([
+    [
+      'boutique',
+      {
+        link: '/commandes/{{numero}}',
+        email: {
+          title: 'Commande {{numero}}',
+          body: 'Bonjour {{prenom}}',
+          format: 'text',
+          button: 'Suivre {{colis}}',
+        },
+        push: null,
+        data: { numero: '42', prenom: '{{prenom}}', colis: '{{colis}}' },
+      },
+    ],
+  ]);
 });
 
 test('crée un message, sauf si son événement en a déjà un', async () => {
@@ -34,7 +64,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
   render(<MessageEditor {...props} taken={['order.paid']} />);
   fill('Événement', 'order.paid');
   fill('Objet', 'Merci');
-  fill('Contenu HTML', '<p>Merci</p>');
+  fill('Contenu', 'Merci !');
   await user.click(saveButton());
   await screen.findByText("L'événement order.paid a déjà un message.");
   expect(saveMessage).not.toHaveBeenCalled();
@@ -47,7 +77,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
   expect(saveMessage).toHaveBeenCalledWith('boutique', 'order.refunded', {
     anytime: false,
     link: null,
-    email: { title: 'Merci', body: '<p>Merci</p>' },
+    email: { title: 'Merci', body: 'Merci !', format: 'text', button: null },
     push: null,
   });
 });
@@ -78,14 +108,27 @@ test("n'enregistre que les canaux cochés, et seulement s'il y a un changement",
   });
 });
 
-test("l'aperçu montre la page que le push ouvrira", () => {
+test('un message en HTML le reste, sans bouton', async () => {
   render(<MessageEditor {...props} message={message} />);
-  fill('numero', '42');
-  expect(screen.getByText('Ouvre /commandes/42')).toBeTruthy();
-  expect(saveButton().disabled).toBe(true);
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Contenu HTML').value).toBe('<p>En route</p>');
+  expect(screen.queryByLabelText('Bouton (facultatif)')).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText('Mise en forme'), 'text');
+  expect(screen.getByLabelText('Bouton (facultatif)')).toBeTruthy();
+  expect(saveButton().disabled).toBe(false);
+});
+
+test("un refus mène au réglage qui manque", async () => {
+  vi.mocked(saveMessage).mockResolvedValue({
+    ok: false,
+    error: 'Indiquez l’adresse du site.',
+    link: '/apps/boutique/settings/style',
+  });
+  render(<MessageEditor {...props} message={message} />);
   fill('Page à ouvrir (facultatif)', '/colis/{{suivi}}');
   expect(screen.getByLabelText('suivi')).toBeTruthy();
-  expect(saveButton().disabled).toBe(false);
+  await userEvent.click(saveButton());
+  const link = await screen.findByRole('link', { name: 'Ouvrir ce réglage' });
+  expect(link.getAttribute('href')).toBe('/apps/boutique/settings/style');
 });
 
 test("un message urgent peut ignorer les horaires de l'app, si elle en a", async () => {
@@ -99,20 +142,18 @@ test("un message urgent peut ignorer les horaires de l'app, si elle en a", async
   expect(screen.queryByLabelText('Envoyer à toute heure')).toBeNull();
 });
 
-test("l'aperçu n'exécute rien : ni script du message, ni balise dans une valeur", () => {
-  const nom = '<img src=x onerror=alert(1)>';
+test("l'aperçu n'exécute rien de ce que contient l'email", () => {
+  const html = '<p>Bonjour</p><script>alert(1)</script>';
   render(
     <MessagePreview
-      email={{ title: 'Bonjour {{nom}}', body: '<p>{{nom}}</p>' }}
-      push={null}
-      link={null}
+      email={{ title: '<b>Bonjour</b>', html, text: 'Bonjour' }}
+      push={{ title: 'Colis', body: 'En route', link: '/colis/%7B%7Bnumero%7D%7D' }}
       sender="Ma Boutique"
-      values={{ nom }}
     />,
   );
   const frame = screen.getByTitle("Aperçu de l'email");
   expect(frame.getAttribute('sandbox')).toBe('');
-  expect(frame.getAttribute('srcdoc')).toContain('<p>&#60;img');
-  expect(frame.getAttribute('srcdoc')).not.toContain('<img');
-  expect(screen.getByRole('heading').textContent).toBe(`Bonjour ${nom}`); // du simple texte
+  expect(frame.getAttribute('srcdoc')).toContain(html);
+  expect(screen.getByRole('heading', { name: '<b>Bonjour</b>' })).toBeTruthy(); // du simple texte
+  expect(screen.getByText('Ouvre /colis/{{numero}}')).toBeTruthy();
 });

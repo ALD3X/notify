@@ -1,7 +1,8 @@
 'use client';
 
-import { CircleCheck, LoaderCircle, Upload } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import { useRef, useState, useTransition } from 'react';
+import { FileDrop } from '@/components/file-drop';
 import { FormError } from '@/components/form';
 import { KEYS_URL } from '@/lib/push';
 import { type KeySource, removeFirebaseKey, saveFirebaseKey } from '@/lib/push-actions';
@@ -124,15 +125,11 @@ interface KeyFormProps {
 }
 
 function KeyForm({ app, pending, error, onKey, onError }: KeyFormProps) {
-  const [over, setOver] = useState(false);
   const others = app.otherProjects.filter((o) => o.project !== app.firebase?.project);
 
-  async function read(input: HTMLInputElement) {
-    const file = input.files?.[0];
-    if (!file) return;
+  async function read(file: File) {
     if (file.size > MAX_SIZE) onError('Ce fichier est trop gros pour être une clé Firebase.');
     else onKey({ json: await file.text() });
-    input.value = ''; // le même fichier peut être déposé une seconde fois
   }
 
   return (
@@ -149,23 +146,12 @@ function KeyForm({ app, pending, error, onKey, onError }: KeyFormProps) {
         </Todo>
         <Todo title="Déposez ce fichier">
           <p>Il est vérifié, puis chiffré. Plus personne ne peut le relire.</p>
-          {/* Le champ couvre toute la zone : le navigateur gère le clic et le dépôt. */}
-          <label className="drop" data-over={over}>
-            <input
-              type="file"
-              accept=".json,application/json"
-              disabled={pending}
-              onChange={(e) => read(e.currentTarget)}
-              onDragEnter={() => setOver(true)}
-              onDragLeave={() => setOver(false)}
-              onDrop={() => setOver(false)}
-            />
-            {pending ? <LoaderCircle className="spin" aria-hidden /> : <Upload aria-hidden />}
-            <strong role="status">
-              {pending ? 'Vérification auprès de Google…' : 'Choisissez le fichier .json'}
-            </strong>
-            <span>{pending ? 'Quelques secondes' : 'ou glissez-le ici'}</span>
-          </label>
+          <FileDrop
+            accept=".json,application/json"
+            label="Choisissez le fichier .json"
+            pending={pending && 'Vérification auprès de Google…'}
+            onFile={read}
+          />
           <FormError>{error}</FormError>
         </Todo>
       </ol>

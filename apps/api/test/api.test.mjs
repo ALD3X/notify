@@ -86,7 +86,10 @@ test("un appel rejoué n'envoie qu'une fois", async () => {
       personalizations: [{ to: [{ email: 'u1@exemple.fr' }] }],
       from: { email: 'no-reply@app1.fr', name: 'app1' },
       subject: 'Colis 42',
-      content: [{ type: 'text/html', value: '<p>&lt;b&gt;Léa&lt;/b&gt;</p>' }],
+      content: [
+        { type: 'text/plain', value: '<b>Léa</b>' },
+        { type: 'text/html', value: '<p>&lt;b&gt;Léa&lt;/b&gt;</p>' },
+      ],
       categories: ['app1'],
       custom_args: { notification_id: first.body.find((r) => r.channel === 'email').id },
     },

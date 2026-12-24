@@ -12,9 +12,9 @@ import { DelayedError, Job, Queue } from 'bullmq';
 import { Pool } from 'pg';
 import { AlertsService } from './alerts/alerts.service.js';
 import { transaction } from './db.js';
+import type { Format } from './email.js';
+import { fill, missing, type Template } from './fill.js';
 import type { NotifyDto } from './notify.controller.js';
-import { renderLink } from './link.js';
-import { blanks, escapeHtml, render } from './render.js';
 import { NEXT_DUE, opening } from './schedule.js';
 
 export type Channel = 'email' | 'push';
@@ -32,9 +32,10 @@ export interface NotificationRow {
   recipient: string | null;
   title: string;
   body: string;
+  format: Format;
+  button: string | null;
   link: string | null;
   status: Status;
-  email_from: string;
   expires_at: Date | null;
 }
 
@@ -46,11 +47,7 @@ export interface Waiting {
   dueAt?: Date | null;
 }
 
-interface Template {
-  channel: Channel;
-  title: string;
-  body: string;
-  link: string | null;
+interface Planned extends Template {
   paused: boolean;
   limit: number | null;
   anytime: boolean;
@@ -100,8 +97,8 @@ export class NotifyService {
   /** urgent : un essai depuis le dashboard, qui n'attend pas l'ouverture des envois. */
   async notify(appId: string, dto: NotifyDto, urgent = false): Promise<Accepted[]> {
     const sendAt = dto.sendAt ? readDate(dto.sendAt) : null;
-    const { rows: templates } = await this.db.query<Template>(
-      `SELECT t.channel, t.title, t.body, m.link, a.paused_at IS NOT NULL AS paused,
+    const { rows: templates } = await this.db.query<Planned>(
+      `SELECT t.channel, t.title, t.body, t.format, t.button, m.link, a.paused_at IS NOT NULL AS paused,
          a.hourly_limit AS "limit", o.anytime,
          CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
        FROM templates t JOIN apps a ON a.id = t.app_id
@@ -121,7 +118,7 @@ export class NotifyService {
     if (paused) await this.refuseFlood(appId);
 
     const data = dto.data ?? {};
-    const missing = new Set<string>(); // ce qui laissera un blanc dans le message
+    const blanks = new Set<string>();
     const result: Accepted[] = [];
 
     for (const t of templates) {
@@ -129,10 +126,8 @@ export class NotifyService {
         result.push({ channel: t.channel, status: 'skipped' });
         continue;
       }
-      const names = blanks(`${t.title} ${t.body} ${t.link ?? ''}`, data);
-      const link = t.link && renderLink(t.link, data);
-      names.forEach((name) => missing.add(`« ${name} »`));
-      if (t.link && !link) missing.add('une adresse valable pour le lien');
+      missing(t, data).forEach((name) => blanks.add(name));
+      const { title, body, format, button, link } = fill(t, data);
 
       // En cas de doublon, on récupère la ligne existante au lieu d'en créer une.
       const { rows } = await this.db.query<{
@@ -144,9 +139,9 @@ export class NotifyService {
       }>(
         `INSERT INTO notifications
            (app_id, user_id, event, channel, idempotency_key, recipient, title, body, data,
-            anytime, send_at, due_at, link, expires_at, status, error)
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $14,
-           e.at,
+            anytime, send_at, due_at, format, button, link, expires_at, status, error)
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz,
+           $14, $15, $16, e.at,
            CASE WHEN $12 > e.at THEN 'canceled' ELSE 'queued' END,
            CASE WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
          FROM (SELECT GREATEST(now(), $11) + make_interval(secs => $13) AS at) AS e
@@ -166,13 +161,15 @@ export class NotifyService {
           t.channel,
           dto.idempotencyKey,
           t.channel === 'email' ? dto.email : null,
-          render(t.title, data),
-          render(t.body, data, t.channel === 'email' ? escapeHtml : undefined),
+          title,
+          body,
           JSON.stringify(data),
           t.anytime,
           sendAt,
           t.dueAt,
           dto.ttl ?? null,
+          format,
+          button,
           link,
         ],
       );
@@ -187,13 +184,13 @@ export class NotifyService {
         ...(status === 'queued' && planned && { dueAt }),
       });
     }
-    if (missing.size) {
+    if (blanks.size) {
       await this.alerts.found({
         app: appId,
         key: 'blanks',
         level: 'warn',
         title: 'Des messages partent avec des blancs',
-        detail: `Pour « ${dto.event} », il manque dans data : ${[...missing].join(', ')}. Complétez l'appel dans l'app, ou corrigez le message.`,
+        detail: `Pour « ${dto.event} », il manque dans data : ${[...blanks].join(', ')}. Complétez l'appel dans l'app, ou corrigez le message.`,
       });
     }
     if (limit && !paused) {
@@ -388,7 +385,7 @@ export class NotifyService {
   async loadPending(job: Job<{ id: string }>): Promise<NotificationRow | null> {
     const { id } = job.data;
     const { rows } = await this.db.query<NotificationRow & { next_due: Date; closed: boolean }>(
-      `SELECT n.*, a.email_from, next.due AS next_due,
+      `SELECT n.*, next.due AS next_due,
          -- Une seconde de marge : les horloges du service et de Postgres diffèrent un peu.
          next.due > now() + interval '1 second' AS closed
        FROM notifications n JOIN apps a ON a.id = n.app_id
@@ -421,7 +418,7 @@ export class NotifyService {
       ]);
       await tx.query(
         `UPDATE notifications SET user_id = $3, recipient = NULL, title = '', body = '',
-           link = NULL, data = '{}', idempotency_key = 'effacé:' || id,
+           button = NULL, link = NULL, data = '{}', idempotency_key = 'effacé:' || id,
            error = CASE WHEN status = 'queued' THEN 'Utilisateur effacé avant l''envoi' ELSE error END,
            status = CASE WHEN status = 'queued' THEN 'canceled' ELSE status END
          WHERE app_id = $1 AND user_id = $2`,

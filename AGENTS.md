@@ -41,6 +41,9 @@ envoient et enregistrent le résultat.
 
 - **Postgres fait foi, pas Redis.** Un job perdu est remis en file par `MaintenanceService` tant
   que la ligne est `queued`. Un worker ne traite donc que ce que `loadPending` lui rend.
+- **Contenu d'un message** : `fill.ts` remplit les variables à la demande de l'app, en protégeant
+  chaque valeur selon l'endroit où elle va. `email.ts` habille le texte simple (`markup.ts`) au
+  moment de l'envoi. L'aperçu du dashboard passe par les mêmes fonctions, jamais par une copie.
 - **Pas de doublon** : unicité sur (app, `idempotencyKey`, canal). SendGrid n'a pas
   d'équivalent : sans réponse de sa part, un seul nouvel essai, d'où `accepted` et `unconfirmed`
   dans le job.

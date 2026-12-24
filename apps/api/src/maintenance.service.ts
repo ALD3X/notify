@@ -56,7 +56,7 @@ export class MaintenanceService
     const days = Number(process.env.CONTENT_RETENTION_DAYS ?? 30);
     await this.db.query(
       `UPDATE notifications
-       SET recipient = NULL, title = '', body = '', link = NULL, data = '{}'
+       SET recipient = NULL, title = '', body = '', button = NULL, link = NULL, data = '{}'
        WHERE status <> 'queued' AND body <> ''
          AND created_at < now() - make_interval(days => $1)`,
       [days],

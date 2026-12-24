@@ -30,7 +30,7 @@ export const message: Message = {
   event: 'order.shipped',
   anytime: false,
   link: '/commandes/{{numero}}',
-  email: { title: 'Colis {{numero}}', body: '<p>En route</p>' },
+  email: { title: 'Colis {{numero}}', body: '<p>En route</p>', format: 'html', button: null },
   push: { title: 'Colis expédié', body: 'En route' },
 };
 
@@ -38,6 +38,7 @@ export const app: AppDetails = {
   id: 'boutique',
   senderName: 'Boutique',
   senderEmail: 'no-reply@exemple.fr',
+  style: { color: '#17223e', footer: '', siteUrl: null, replyTo: null, logo: false },
   firebase: null,
   otherProjects: [],
   canSaveFirebaseKey: true,

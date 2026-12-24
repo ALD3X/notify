@@ -6,7 +6,10 @@ export interface Mail {
   from: string;
   subject: string;
   html: string;
-  text?: string;
+  text: string;
+  replyTo?: string | null;
+  /** Affiché dans l'email sous l'adresse cid:logo. */
+  logo?: { type: string; data: string } | null;
   /** Permet de filtrer dans SendGrid : le nom de l'app. */
   category: string;
   /** Renvoyé par le webhook de suivi. */
@@ -56,10 +59,13 @@ export async function sendMail(mail: Mail): Promise<void> {
         personalizations: [{ to: [{ email: mail.to }] }],
         from: parseSender(mail.from),
         subject: mail.subject,
+        // SendGrid refuse un contenu vide, et veut le texte en premier.
         content: [
-          ...(mail.text ? [{ type: 'text/plain', value: mail.text }] : []),
+          { type: 'text/plain', value: mail.text || mail.subject },
           { type: 'text/html', value: mail.html },
         ],
+        ...(mail.replyTo && { reply_to: { email: mail.replyTo } }),
+        ...(mail.logo && { attachments: [attachment(mail.logo)] }),
         categories: [mail.category],
         ...(mail.notificationId && { custom_args: { notification_id: mail.notificationId } }),
       }),
@@ -82,6 +88,14 @@ export async function sendMail(mail: Mail): Promise<void> {
     message.includes('temporarily blocked');
   throw new SendGridError(message, busy ? 'busy' : 'refused', res.status);
 }
+
+const attachment = ({ type, data }: NonNullable<Mail['logo']>) => ({
+  content: data,
+  type,
+  filename: type === 'image/png' ? 'logo.png' : 'logo.jpg',
+  disposition: 'inline',
+  content_id: 'logo',
+});
 
 /** SendGrid détaille ses erreurs en JSON : { errors: [{ message, field }] }. */
 function reason(body: string): string {

@@ -24,7 +24,7 @@ export function AppTabs({ app }: { app: string }) {
     {
       href: `${root}/settings`,
       label: 'Accès et réglages',
-      active: pathname === `${root}/settings`,
+      active: pathname.startsWith(`${root}/settings`),
     },
   ];
   return <Tabs label={`Pages de ${app}`} tabs={tabs} />;

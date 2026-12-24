@@ -12,8 +12,21 @@ const pending = {
   recipient: 'lea@exemple.fr',
   title: 'Commande 42',
   body: '<p>Merci</p>',
-  email_from: 'Ma Boutique <no-reply@boutique.fr>',
+  format: 'html',
+  button: null,
+  link: null,
 };
+
+const style = {
+  from: 'Ma Boutique <no-reply@boutique.fr>',
+  name: 'Ma Boutique',
+  color: '#17223e',
+  footer: '',
+  siteUrl: 'https://boutique.fr',
+  replyTo: null,
+  logo: null,
+};
+const styles = { get: async () => style };
 
 /** Un job et un service en mémoire. marks garde ce qui serait écrit en base. */
 function setup({ data = {}, row = pending } = {}) {
@@ -29,7 +42,7 @@ function setup({ data = {}, row = pending } = {}) {
     mark: async (...args) => marks.push(args),
   };
   const found = async (problem) => alerts.push(problem);
-  return { job, marks, alerts, run: () => new EmailProcessor(service, { found }).process(job) };
+  return { job, marks, alerts, run: () => new EmailProcessor(service, styles, { found }).process(job) };
 }
 
 let sendgrid;

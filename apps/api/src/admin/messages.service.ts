@@ -3,11 +3,23 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { transaction } from '../db.js';
-import { isLink } from '../link.js';
+import { compose, type Format, LOGO } from '../email.js';
+import { fill } from '../fill.js';
+import { isLink, isPage } from '../link.js';
 import { type Channel, NotifyService, type Status } from '../notify.service.js';
+import { readLogo, type StyleInput, StyleService } from '../style.service.js';
 
 /** title = objet de l'email ou titre du push. */
-export type Content = { title: string; body: string };
+export interface Content {
+  title: string;
+  body: string;
+}
+
+export interface EmailInput extends Content {
+  format: Format;
+  /** Le texte du bouton qui ouvre la page du message. */
+  button: string | null;
+}
 
 /** Ce qu'une app envoie pour un événement. Un canal à null n'est pas envoyé. */
 export interface MessageInput {
@@ -15,7 +27,7 @@ export interface MessageInput {
   anytime: boolean;
   /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
   link: string | null;
-  email: Content | null;
+  email: EmailInput | null;
   push: Content | null;
 }
 
@@ -29,6 +41,8 @@ export interface TestInput {
   data?: Record<string, unknown>;
 }
 
+export type StyleDraft = StyleInput & { logo?: string | null };
+
 const CHANNELS = ['email', 'push'] as const;
 
 type TestResult = { channel: Channel; status: Status; error: string | null };
@@ -38,6 +52,7 @@ export class MessagesService {
   constructor(
     private readonly db: Pool,
     private readonly notify: NotifyService,
+    private readonly style: StyleService,
   ) {}
 
   async list(appId: string): Promise<Message[]> {
@@ -45,10 +60,13 @@ export class MessagesService {
       event: string;
       anytime: boolean;
       link: string | null;
-      contents: Partial<Record<Channel, Content>>;
+      contents: { email?: EmailInput; push?: Content };
     }>(
       `SELECT t.event, COALESCE(m.anytime, false) AS anytime, m.link,
-         json_object_agg(t.channel, json_build_object('title', t.title, 'body', t.body)) AS contents
+         json_object_agg(t.channel, CASE t.channel
+           WHEN 'email' THEN json_build_object(
+             'title', t.title, 'body', t.body, 'format', t.format, 'button', t.button)
+           ELSE json_build_object('title', t.title, 'body', t.body) END) AS contents
        FROM templates t LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
        WHERE t.app_id = $1
        GROUP BY t.event, m.app_id, m.event ORDER BY t.event`,
@@ -65,7 +83,7 @@ export class MessagesService {
   async save(appId: string, event: string, message: MessageInput) {
     const contents = CHANNELS.flatMap((channel) => {
       const content = message[channel];
-      return content ? [{ channel, ...content }] : [];
+      return content ? [{ channel, format: 'html', button: null, ...content }] : [];
     });
     if (!contents.length) {
       throw new BadRequestException('Activez au moins un canal : email ou push.');
@@ -76,6 +94,7 @@ export class MessagesService {
         'Le lien commence par / pour une page de votre site, ou par une adresse complète, comme https://boutique.fr.',
       );
     }
+    if (message.email?.button) await this.checkButton(appId, link);
     await transaction(this.db, async (tx) => {
       const { rowCount } = await tx.query(
         `INSERT INTO messages (app_id, event, anytime, link)
@@ -87,12 +106,64 @@ export class MessagesService {
       if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
       await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);
       await tx.query(
-        `INSERT INTO templates (app_id, event, channel, title, body)
-         SELECT $1, $2, t.channel, t.title, t.body
-         FROM json_to_recordset($3) AS t (channel text, title text, body text)`,
+        `INSERT INTO templates (app_id, event, channel, title, body, format, button)
+         SELECT $1, $2, t.* FROM json_to_recordset($3)
+           AS t (channel text, title text, body text, format text, button text)`,
         [appId, event, JSON.stringify(contents)],
       );
     });
+  }
+
+  /** Un bouton qui n'ouvre rien ne serait pas affiché. */
+  private async checkButton(appId: string, link: string | null) {
+    if (!link) {
+      throw new BadRequestException('Le bouton a besoin d’une page à ouvrir.');
+    }
+    if (isPage(link) && !(await this.style.get(appId)).siteUrl) {
+      throw new BadRequestException({
+        message:
+          'Un email ne sait pas à quel site appartient cette page. Indiquez l’adresse du site dans l’habillage des emails, ou une adresse complète ici.',
+        link: `/apps/${appId}/settings/style`,
+      });
+    }
+  }
+
+  /** Ce que la personne recevra, par le même code que les envois. */
+  async preview(
+    appId: string,
+    { email, push, link }: Omit<MessageInput, 'anytime'>,
+    data: Record<string, unknown>,
+    draft?: StyleDraft,
+  ) {
+    const filled = push && fill({ channel: 'push', format: 'html', button: null, link, ...push }, data);
+    return {
+      email: email && (await this.previewEmail(appId, { ...email, link }, data, draft)),
+      push: filled && { title: filled.title, body: filled.body, link: filled.link },
+    };
+  }
+
+  private async previewEmail(
+    appId: string,
+    email: EmailInput & { link: string | null },
+    data: Record<string, unknown>,
+    { logo: file, ...draft }: Partial<StyleDraft> = {},
+  ) {
+    const saved = await this.style.get(appId);
+    const logo = file === undefined ? saved.logo : file && readLogo(file);
+    const content = fill({ channel: 'email', ...email }, data);
+    const { html, text } = compose(content, { ...saved, ...draft, logo: logo || null });
+    const image =
+      logo && html.includes(LOGO)
+        ? file
+          ? { type: logo.type, data: file }
+          : await this.style.logo(appId, saved.logo!.updatedAt)
+        : null;
+    return {
+      title: content.title,
+      text,
+      // Dans un aperçu, il n'y a pas de pièce jointe à désigner.
+      html: image ? html.replaceAll(LOGO, `data:${image.type};base64,${image.data}`) : html,
+    };
   }
 
   /** Renvoie faux si le message n'existait plus. */

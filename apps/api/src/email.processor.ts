@@ -2,8 +2,10 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 import { AlertsService } from './alerts/alerts.service.js';
+import { compose, LOGO } from './email.js';
 import { type NotificationRow, NotifyService } from './notify.service.js';
 import { sendMail, SendGridError } from './sendgrid.js';
+import { StyleService } from './style.service.js';
 
 interface EmailJob {
   id: string;
@@ -19,6 +21,7 @@ export class EmailProcessor extends WorkerHost {
 
   constructor(
     private readonly service: NotifyService,
+    private readonly style: StyleService,
     private readonly alerts: AlertsService,
   ) {
     super();
@@ -44,12 +47,21 @@ export class EmailProcessor extends WorkerHost {
   }
 
   private async send(job: Job<EmailJob>, n: NotificationRow) {
+    const style = await this.style.get(n.app_id);
+    const { html, text } = compose(n, style);
+    const logo =
+      style.logo && html.includes(LOGO)
+        ? await this.style.logo(n.app_id, style.logo.updatedAt)
+        : null;
     try {
       await sendMail({
         to: n.recipient!,
-        from: n.email_from,
+        from: style.from,
+        replyTo: style.replyTo,
         subject: n.title,
-        html: n.body,
+        html,
+        text,
+        logo,
         category: n.app_id,
         notificationId: n.id,
       });

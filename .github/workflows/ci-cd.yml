@@ -1,19 +1,19 @@
 # Pull request : tests et construction des images, sans rien publier.
-# Push sur main : tests, publication des images sur GHCR, puis déploiement en accp.
+# Push sur master : tests, publication des images sur GHCR, puis déploiement en accp.
 # La prod se déploie à la main, voir deploy.yml.
 name: CI/CD
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Sur main on laisse finir, pour ne jamais couper un déploiement.
+  # Sur master on laisse finir, pour ne jamais couper un déploiement.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

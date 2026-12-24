@@ -1,5 +1,5 @@
 # Déploie les images du commit choisi dans un environnement.
-# accp : lancé par ci-cd.yml après chaque push sur main.
+# accp : lancé par ci-cd.yml après chaque push sur master.
 # prod : à la main. Onglet Actions, « Déploiement », « Run workflow ».
 name: Déploiement
 

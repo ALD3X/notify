@@ -458,9 +458,9 @@ runner auto-hébergé.
 
 **5. Déployer**
 
-- **En accp** : pousse sur `main`. GitHub teste, publie les images et déploie.
+- **En accp** : fusionne dans `master`. GitHub teste, publie les images et déploie.
 - **En prod** : onglet Actions, « Déploiement », « Run workflow », environnement `prod`. C'est
-  le dernier commit de `main` qui part : vérifie d'abord qu'il est validé en accp.
+  le dernier commit de `master` qui part : vérifie d'abord qu'il est validé en accp.
 
 Si une version ne démarre pas, le job échoue et l'ancienne continue de répondre.
 

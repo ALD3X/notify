@@ -26,6 +26,8 @@ export interface Alert extends Problem {
   resolvedAt: Date | null;
   /** null : fermée toute seule. */
   resolvedBy: string | null;
+  /** Fermée faute de nouvelles : rien ne dit que ce soit réglé. */
+  forgotten: boolean;
 }
 
 export interface AlertFilter {
@@ -41,7 +43,7 @@ const PAGE = 50;
 const COLUMNS = `a.id, a.app_id AS app, a.key, a.reported, a.level, a.title, a.detail, a.count,
   a.opened_at AS "openedAt", a.last_at AS "lastAt",
   a.acknowledged_at AS "acknowledgedAt", a.acknowledged_by AS "acknowledgedBy",
-  a.resolved_at AS "resolvedAt", a.resolved_by AS "resolvedBy"`;
+  a.resolved_at AS "resolvedAt", a.resolved_by AS "resolvedBy", a.forgotten`;
 
 /** Les apps lisibles, dans $1 : null pour toutes. Une alerte du service demande de tout lire. */
 const READABLE = '($1::text[] IS NULL OR a.app_id = ANY($1))';
@@ -107,8 +109,9 @@ export class AlertsService {
     const { rows } = await this.db.query<{ id: string }>(
       `INSERT INTO alerts AS a (app_id, key, level, title, detail, reported)
        VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (COALESCE(app_id, ''), key) WHERE resolved_at IS NULL DO UPDATE SET
-         count = a.count + EXCLUDED.reported::int, last_at = now(), title = EXCLUDED.title, detail = EXCLUDED.detail,
+       ON CONFLICT (COALESCE(app_id, ''), reported, key) WHERE resolved_at IS NULL DO UPDATE SET
+         count = a.count + EXCLUDED.reported::int, last_at = now(),
+         title = EXCLUDED.title, detail = EXCLUDED.detail,
          level = GREATEST(a.level, EXCLUDED.level),
          -- Plus grave que ce qui avait été pris en charge : à reprendre.
          acknowledged_at = CASE WHEN EXCLUDED.level > a.level THEN NULL ELSE a.acknowledged_at END,

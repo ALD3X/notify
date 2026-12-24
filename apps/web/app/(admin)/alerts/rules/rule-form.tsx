@@ -161,7 +161,7 @@ export function RuleForm({ apps, roles, users, channels, rule }: Props) {
 
       <Group
         title="Quelles personnes ?"
-        note="Chacune ne reçoit que les alertes des apps qu'elle peut lire."
+        note="Chacune ne reçoit que les alertes des apps qu'elle peut lire, et celles du service si elle peut les lire toutes."
       >
         {roles.map((role) =>
           box('roles', role.id, role.name, plural(role.users.length, 'personne', 'personnes')),

@@ -8,6 +8,10 @@ export const formatCount = (n: number) => number.format(n);
 export const plural = (n: number, one: string, many: string) =>
   `${formatCount(n)}\u00a0${n < 2 ? one : many}`;
 
+/** Un guillemet reste toujours sur la ligne du mot qu'il entoure. */
+export const keepQuotes = (text: string) =>
+  text.replaceAll('« ', '«\u00a0').replaceAll(' »', '\u00a0»');
+
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 export const formatDecimal = (n: number) => decimal.format(n);
 

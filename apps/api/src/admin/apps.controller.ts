@@ -21,6 +21,7 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { formatSender } from '../sender.js';
 import { AppsService } from './apps.service.js';
 import { HistoryService } from './history.service.js';
@@ -110,6 +111,7 @@ export class AppsController {
   constructor(
     private readonly apps: AppsService,
     private readonly messages: MessagesService,
+    private readonly alerts: AlertsService,
     private readonly history: HistoryService,
   ) {}
 
@@ -183,6 +185,8 @@ export class AppsController {
     @Body() dto: MessageDto,
   ) {
     await this.messages.save(id, event, dto);
+    // Si le problème vient d'un autre message, l'alerte se rouvre dès que l'app le demande.
+    await this.alerts.fixed(id, ['unknown-event', 'blanks'], me.email);
     await this.history.record(me.email, 'message.save', { app: id, target: event });
   }
 

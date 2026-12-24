@@ -131,6 +131,7 @@ export class WebPushService {
       method: 'POST',
       headers: headers as Record<string, string>,
       body: new Uint8Array(body),
+      redirect: 'manual', // suivre mènerait hors des adresses permises
       signal: AbortSignal.timeout(10_000),
     }).catch((e) => {
       throw new Error(`${new URL(endpoint).host} est injoignable (${e.cause?.code ?? e.name})`);

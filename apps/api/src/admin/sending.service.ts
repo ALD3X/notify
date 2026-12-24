@@ -78,16 +78,21 @@ export class SendingService {
        RETURNING n.id, n.channel`,
       [...matching(period, filter, [app]), filter.id ?? null, app],
     );
+    // Il peut y en avoir des milliers, après une longue panne : la réponse ne les attend pas.
+    this.relaunch(rows).catch((e) => this.log.error(e));
+    return rows.length;
+  }
+
+  private async relaunch(rows: { id: string; channel: Channel }[]) {
     for (const channel of ['email', 'push'] as const) {
-      const ids = rows.filter((row) => row.channel === channel).map((row) => row.id);
-      await this.notify.dropJobs(channel, ids);
-      if (ids.length) {
-        await this.notify.enqueue(
-          channel,
-          ids.map((id, rank) => ({ id, rank })),
-        );
+      const messages = rows
+        .filter((row) => row.channel === channel)
+        .map(({ id }, rank) => ({ id, rank }));
+      for (let i = 0; i < messages.length; i += 1_000) {
+        const page = messages.slice(i, i + 1_000);
+        await this.notify.dropJobs(channel, page.map(({ id }) => id));
+        await this.notify.enqueue(channel, page);
       }
     }
-    return rows.length;
   }
 }

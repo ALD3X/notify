@@ -69,6 +69,8 @@ et envoie.
 - **Les messages d'alerte ne passent pas par BullMQ** mais par `alert_deliveries`, pour partir même
   si Redis est tombé. Les push d'alerte n'utilisent pas Firebase, pour la même raison.
 - `AlertsService.found` ne lève jamais d'erreur : alerter ne doit pas gêner un envoi.
+- **Une alerte ne nomme jamais un utilisateur** : elle peut partir dans un salon, et `forgetUser` ne
+  l'efface pas.
 - `alone` (`db.ts`) réserve une tâche à un seul serveur à la fois.
 
 **Accès** : les apps ont une clé (`/notify`, `/devices`, `/alerts`), le dashboard une session (`/admin`,
@@ -93,6 +95,9 @@ le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeur
 - `apps/web/lib/history.ts` a une phrase pour chaque action de `history.service.ts` ;
 - `LEVELS` (`alerts/level.ts`), le type Postgres `alert_level`, `apps/web/lib/alerts.ts` et
   `client/notify.ts` : les mêmes niveaux, dans le même ordre ;
+- `Status` (`notify.service.ts`), la contrainte Postgres `notifications_status_check`, `CONDITIONS`
+  (`admin/log.service.ts`) et `client/notify.ts` : les mêmes états d'un envoi ;
+- `nextStep` (`apps/web/lib/alerts.ts`) reconnaît les alertes du service à leur `key` ;
 - `client/notify.ts` est recopié dans d'autres dépôts : l'API doit rester compatible avec les
   anciennes copies.
 

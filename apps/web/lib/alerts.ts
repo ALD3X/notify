@@ -1,3 +1,4 @@
+import { withQuery } from './period';
 import type {
   Alert,
   AlertDelivery,
@@ -32,12 +33,45 @@ export const deliveryName: Record<AlertDelivery['kind'], string> = {
   resolved: 'Fin',
 };
 
-/** « Résolue par Léa », « Réglée par l'app »... */
-export function endOf({ resolvedBy, reported, resolvedAt, lastAt }: Alert): string {
+/** « Résolue par Léa », « Réglée par l'app », « Fermée faute de nouvelles »... */
+export function endOf({ resolvedBy, reported, forgotten }: Alert): string {
   if (resolvedBy) return `Résolue par ${resolvedBy}`;
-  if (!reported) return 'Réglée';
-  const silence = new Date(resolvedAt!).getTime() - new Date(lastAt).getTime();
-  return silence > 86_400_000 ? 'Fermée, sans nouvelles depuis' : "Réglée, d'après l'app";
+  if (forgotten) return 'Fermée faute de nouvelles';
+  return reported ? "Réglée par l'app" : 'Réglée';
+}
+
+/** Où comprendre ou corriger un problème repéré par le service. */
+export function nextStep({ app, key, reported, canChange }: Alert) {
+  if (!app || reported) return null;
+  const page = `/apps/${encodeURIComponent(app)}`;
+  const log = (state: string) => withQuery(`${page}/log`, { period: 'today', state });
+  switch (key) {
+    case 'failures:email':
+    case 'failures:push':
+    case 'refused:email':
+    case 'refused:push':
+    case 'refused:apns':
+      return { href: log('failed'), text: 'Voir les échecs du jour dans le journal' };
+    case 'bounces':
+      return { href: log('rejected'), text: 'Voir les emails rejetés du jour dans le journal' };
+    case 'unknown-event':
+      return canChange ? { href: `${page}/new-message`, text: 'Écrire ce message' } : null;
+    case 'limit':
+    case 'paused':
+      return { href: page, text: 'Voir les envois suspendus' };
+    case 'volume':
+    case 'repeats':
+      return {
+        href: withQuery(page, { period: 'today' }),
+        text: "Voir les envois du jour et leurs destinataires",
+      };
+    case 'blanks':
+      return { href: `${page}/messages`, text: "Voir les messages de l'app" };
+    case 'silence':
+      return { href: `${page}/settings`, text: "Voir ses clés d'accès et leur dernier appel" };
+    default:
+      return null;
+  }
 }
 
 /** 15 minutes, 1 heure, 4 heures */

@@ -17,10 +17,13 @@ CREATE TABLE alerts (
   acknowledged_at timestamptz,
   acknowledged_by text,
   resolved_at     timestamptz,
-  resolved_by     text -- NULL : fermée toute seule
+  resolved_by     text, -- NULL : fermée toute seule
+  forgotten       boolean NOT NULL DEFAULT false -- fermée faute de nouvelles, peut-être pas réglée
 );
--- Un problème n'a qu'une alerte ouverte à la fois
-CREATE UNIQUE INDEX alerts_open ON alerts (COALESCE(app_id, ''), key) WHERE resolved_at IS NULL;
+-- Un problème n'a qu'une alerte ouverte à la fois. Celles que signale une app restent à part :
+-- elle ne peut pas en remplacer une du service en reprenant sa clé.
+CREATE UNIQUE INDEX alerts_open ON alerts (COALESCE(app_id, ''), reported, key)
+  WHERE resolved_at IS NULL;
 CREATE INDEX alerts_resolved ON alerts (resolved_at) WHERE resolved_at IS NOT NULL;
 
 -- Un salon Teams ou Slack, ou un autre service. Son adresse vaut un mot de passe : elle

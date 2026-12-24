@@ -12,7 +12,7 @@ import { Pool } from 'pg';
 import { AlertsService } from './alerts/alerts.service.js';
 import { transaction } from './db.js';
 import type { NotifyDto } from './notify.controller.js';
-import { render } from './render.js';
+import { blanks, render } from './render.js';
 
 export type Channel = 'email' | 'push';
 /** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
@@ -83,6 +83,7 @@ export class NotifyService {
     if (paused) await this.refuseFlood(appId);
 
     const data = dto.data ?? {};
+    const absent = new Set<string>();
     const result: { channel: Channel; id?: string; status: Status }[] = [];
 
     for (const t of templates) {
@@ -90,6 +91,7 @@ export class NotifyService {
         result.push({ channel: t.channel, status: 'skipped' });
         continue;
       }
+      blanks(`${t.title} ${t.body}`, data).forEach((name) => absent.add(name));
 
       // En cas de doublon, on récupère la ligne existante au lieu d'en créer une.
       const { rows } = await this.db.query<{ id: string; status: Status; waiting: number }>(
@@ -123,6 +125,16 @@ export class NotifyService {
         await this.enqueue(t.channel, [{ id, rank: waiting }]);
       }
       result.push({ channel: t.channel, id, status });
+    }
+    if (absent.size) {
+      const names = [...absent].map((name) => `« ${name} »`).join(', ');
+      await this.alerts.found({
+        app: appId,
+        key: 'blanks',
+        level: 'warn',
+        title: 'Des messages partent avec des blancs',
+        detail: `« ${dto.event} » utilise ${names}, que l'app ne donne pas dans data. Complétez l'appel dans l'app, ou corrigez le message.`,
+      });
     }
     if (limit && !paused) {
       // Les messages sont acceptés : un souci ici ne doit pas faire croire le contraire.

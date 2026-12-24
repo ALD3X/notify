@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { Pool } from 'pg';
-import { type Channel, NotifyService } from './notify.service.js';
+import { NotifyService } from './notify.service.js';
 
 const MINUTE = 60_000;
 
@@ -36,17 +36,18 @@ export class MaintenanceService
 
   /** Remet en file ce que Redis a perdu ou n'a pas pu recevoir. */
   async requeue() {
-    const { rows } = await this.db.query<{ channel: Channel; count: number }>(
-      `SELECT n.channel, count(*)::int AS count
-       FROM notifications n JOIN apps a ON a.id = n.app_id
-       WHERE n.status = 'queued' AND a.paused_at IS NULL
-         AND COALESCE(n.queued_at, n.created_at) < now() - interval '2 minutes'
-       GROUP BY 1`,
-    );
-    for (const { channel, count } of rows) {
-      // Redis en connaît au moins autant : ils attendent leur tour, rien n'est perdu.
+    for (const channel of ['email', 'push'] as const) {
+      // Compté en premier : un message qui part entre-temps ne passe pas pour perdu.
       const known = await this.notify.known(channel);
-      if (known !== null && known < count) return this.notify.enqueueWaiting();
+      if (known === null) continue;
+      const { rows } = await this.db.query<{ lost: boolean }>(
+        `SELECT count(*) > $2 AND bool_or(
+           COALESCE(n.queued_at, n.created_at) < now() - interval '2 minutes') AS lost
+         FROM notifications n JOIN apps a ON a.id = n.app_id
+         WHERE n.channel = $1 AND n.status = 'queued' AND a.paused_at IS NULL`,
+        [channel, known],
+      );
+      if (rows[0].lost) return this.notify.enqueueWaiting();
     }
   }
 

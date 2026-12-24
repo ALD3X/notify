@@ -8,6 +8,7 @@ import {
   Post,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   IsEmail,
@@ -19,6 +20,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { RefusedCalls } from './alerts/refused-calls.interceptor.js';
 import { ApiKeyGuard } from './api-key.guard.js';
 import { FirebaseSetupService } from './firebase-setup.service.js';
 import { type Device, NotifyService } from './notify.service.js';
@@ -68,6 +70,7 @@ export class NotifyController {
   ) {}
 
   @Post('notify')
+  @UseInterceptors(RefusedCalls)
   @HttpCode(202)
   notify(@Req() req: AppRequest, @Body() dto: NotifyDto) {
     return this.service.notify(req.appId, dto);

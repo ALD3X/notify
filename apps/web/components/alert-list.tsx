@@ -1,7 +1,7 @@
 import { AlertActions } from '@/components/alert-actions';
 import { Link } from '@/components/link';
 import { endOf, levelOf, SERVICE } from '@/lib/alerts';
-import { formatCount, formatDateTime, formatDuration } from '@/lib/format';
+import { formatCount, formatDateTime, formatDuration, keepQuotes } from '@/lib/format';
 import type { Alert } from '@/lib/types';
 
 /** Depuis quand, combien de fois, et où ça en est. */
@@ -38,12 +38,12 @@ export function AlertList({ alerts, timezone }: Props) {
             <span className={alert.resolvedAt ? 'badge' : level.badge}>{level.name}</span>
             <div>
               <h3>
-                <Link href={`/alerts/${alert.id}`}>{alert.title}</Link>
+                <Link href={`/alerts/${alert.id}`}>{keepQuotes(alert.title)}</Link>
               </h3>
               <p className="facts-line">
                 <AlertStatus alert={alert} timezone={timezone} />
               </p>
-              {alert.detail && <p className="detail">{alert.detail}</p>}
+              {alert.detail && <p className="detail">{keepQuotes(alert.detail)}</p>}
             </div>
             <AlertActions alert={alert} quiet />
           </li>

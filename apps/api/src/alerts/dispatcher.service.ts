@@ -148,6 +148,8 @@ export class AlertDispatcher implements OnApplicationBootstrap, OnModuleDestroy 
       `SELECT d.via, d.target, array_agg(d.id ORDER BY d.id) AS ids
        FROM alert_deliveries d
        WHERE d.sent_at IS NULL AND d.attempts < $1 AND d.due_at <= now()
+         -- Sans accès depuis, une personne n'apprend plus rien, pas même la fin d'une alerte.
+         AND (d.via = 'channel' OR EXISTS (SELECT FROM users u WHERE u.email = d.target))
          AND NOT EXISTS (
            SELECT FROM alert_deliveries s
            WHERE s.via = d.via AND s.target = d.target

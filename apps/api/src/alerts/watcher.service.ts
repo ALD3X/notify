@@ -16,12 +16,16 @@ import { AlertsService, type Problem } from './alerts.service.js';
 
 const MINUTE = 60_000;
 
+const USUAL = 20; // messages en trois heures, pour que leur absence veuille dire quelque chose
+
 const many: Record<Channel, string> = { email: "d'emails", push: 'de push' };
 const percent = (share: number) => `${(share * 100).toFixed(1).replace('.', ',')} %`;
 
 function duration(seconds: number) {
   const minutes = Math.round(seconds / 60);
-  return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} heures`;
+  if (minutes < 120) return `${minutes} minutes`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} heures` : `${Math.round(hours / 24)} jours`;
 }
 
 /** Ce qui se mesure à chaque passage. Ces alertes se ferment quand la mesure redevient bonne. */
@@ -31,6 +35,7 @@ const MEASURED = [
   'waiting',
   'paused',
   'volume',
+  'repeats',
   'redis',
   'bounces',
   'complaints',
@@ -41,6 +46,7 @@ const MEASURED = [
 export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('alerts');
   private timer?: NodeJS.Timeout;
+  private running?: Promise<void>;
   private readonly busiest = new Map<string, { count: number; until: number }>();
 
   constructor(
@@ -51,26 +57,37 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   onApplicationBootstrap() {
-    this.timer = setInterval(() => this.check().catch((e) => this.log.error(e)), MINUTE);
+    this.timer = setInterval(() => {
+      this.running = this.check().catch((e) => this.log.error(e));
+    }, MINUTE);
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
     clearInterval(this.timer);
+    await this.running;
   }
 
   async check() {
     await alone(this.db, LOCKS.watch, async () => {
-      const problems = (
-        await Promise.all([
-          this.failures(),
-          this.waiting(),
-          this.paused(),
-          this.volume(),
-          this.rejections(),
-          this.redis(),
-        ])
-      ).flat();
+      const results = await Promise.allSettled([
+        this.failures(),
+        this.waiting(),
+        this.paused(),
+        this.volume(),
+        this.repeats(),
+        this.silence(),
+        this.rejections(),
+        this.redis(),
+      ]);
+      const problems = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
       for (const problem of problems) await this.alerts.found(problem);
+      const broken = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
+      if (broken.length) {
+        // Les autres recherches ont servi. Mais on ne sait plus ce qui est réglé, et le signe
+        // de vie doit manquer : le service ne surveille plus tout.
+        broken.forEach((e) => this.log.error(e));
+        return;
+      }
       await this.close();
       if (!problems.some((p) => p.app === null && p.level === 'critical')) await this.heartbeat();
     });
@@ -129,7 +146,8 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private async waiting(): Promise<Problem[]> {
     const { rows } = await this.statsDb.query<{ count: number; age: number; moving: boolean }>(
       `SELECT count(*)::int AS count,
-         extract(epoch FROM now() - min(COALESCE(n.queued_at, n.created_at)))::float8 AS age,
+         -- Après une suspension, l'attente se compte depuis la reprise.
+         extract(epoch FROM now() - min(GREATEST(n.created_at, n.queued_at, a.resumed_at)))::float8 AS age,
          EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
            AND s.created_at > now() - interval '1 day') AS moving
        FROM notifications n JOIN apps a ON a.id = n.app_id
@@ -218,6 +236,57 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     return count;
   }
 
+  /**
+   * Le même message, encore et encore, à la même personne. Sans la nommer : une alerte peut
+   * sortir du dashboard, et n'est pas effacée avec cette personne.
+   */
+  private async repeats(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ app: string; event: string; count: number }>(
+      `SELECT DISTINCT ON (app_id) app_id AS app, event, count(*)::int AS count FROM notifications
+       WHERE created_at > now() - interval '1 hour'
+       GROUP BY app_id, event, channel, user_id HAVING count(*) >= 30
+       ORDER BY app_id, count(*) DESC`,
+    );
+    return rows.map(({ app, event, count }) => ({
+      app,
+      key: 'repeats',
+      level: 'warn',
+      title: 'Une même personne reçoit trop de messages',
+      detail: `« ${event} » a été demandé ${count} fois pour elle en une heure. L'app boucle peut-être, ou change d'idempotencyKey à chaque essai.`,
+    }));
+  }
+
+  /**
+   * Une app qui se tait, à une heure où elle demande toujours des envois. Elle ne peut pas le
+   * signaler elle-même : elle est arrêtée, ne joint plus le service, ou sa clé est révoquée.
+   */
+  private async silence(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ app: string; age: number }>(
+      `SELECT a.id AS app, extract(epoch FROM now() - last.at)::float8 AS age
+       FROM apps a
+       CROSS JOIN LATERAL (
+         SELECT max(n.created_at) AS at FROM notifications n WHERE n.app_id = a.id
+       ) AS last
+       WHERE last.at < now() - interval '3 hours' AND ${USUAL} <= ALL (
+         -- Le même créneau, les trois semaines précédentes
+         SELECT (
+           SELECT count(*) FROM (
+             SELECT FROM notifications n
+             WHERE n.app_id = a.id AND n.created_at <= now() - make_interval(weeks => week)
+               AND n.created_at > now() - make_interval(weeks => week, hours => 3)
+             LIMIT ${USUAL}
+           ) AS heard
+         ) FROM generate_series(1, 3) AS week)`,
+    );
+    return rows.map(({ app, age }) => ({
+      app,
+      key: 'silence',
+      level: 'warn',
+      title: "Cette app ne demande plus d'envois",
+      detail: `Rien depuis ${duration(age)}, alors qu'elle en demande chaque semaine à cette heure-ci. Vérifiez qu'elle tourne, qu'elle joint le service et que sa clé d'accès est valable.`,
+    }));
+  }
+
   /** Les emails partis mais refusés par leur destinataire, d'après le suivi de SendGrid. */
   private async rejections(): Promise<Problem[]> {
     const { rows } = await this.statsDb.query<{
@@ -294,11 +363,19 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
              AND n.channel = split_part(a.key, ':', 2)
              AND (a.app_id IS NULL OR n.app_id = a.app_id))`,
     );
+    // L'app demande de nouveau des envois.
+    await this.db.query(
+      `UPDATE alerts a SET resolved_at = now()
+       WHERE resolved_at IS NULL AND NOT reported AND key = 'silence'
+         AND EXISTS (
+           SELECT FROM notifications n WHERE n.app_id = a.app_id AND n.created_at > a.last_at)`,
+    );
     // Sans nouvelles depuis longtemps : fermée sans déranger personne.
     await this.db.query(
       `WITH forgotten AS (
-         UPDATE alerts SET resolved_at = now()
-         WHERE resolved_at IS NULL AND (reported OR key = 'refused:apns')
+         UPDATE alerts SET resolved_at = now(), forgotten = true
+         WHERE resolved_at IS NULL
+           AND (reported OR key IN ('refused:apns', 'refused:call', 'unknown-event', 'blanks', 'silence'))
            AND last_at < now() - CASE WHEN level >= 'error' THEN interval '7 days'
              ELSE interval '1 day' END
          RETURNING id

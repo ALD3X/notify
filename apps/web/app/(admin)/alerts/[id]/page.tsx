@@ -3,10 +3,9 @@ import { AlertStatus } from '@/components/alert-list';
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { Table } from '@/components/table';
-import { deliveryName, levelOf } from '@/lib/alerts';
+import { deliveryName, levelOf, nextStep } from '@/lib/alerts';
 import { getAlert, getSession } from '@/lib/api';
-import { formatExact } from '@/lib/format';
-import { withQuery } from '@/lib/period';
+import { formatExact, keepQuotes } from '@/lib/format';
 import type { AlertDelivery } from '@/lib/types';
 
 const viaName = { email: 'Email', push: 'Push', channel: 'Salon' };
@@ -28,24 +27,19 @@ export default async function AlertPage({ params }: PageProps<'/alerts/[id]'>) {
     getSession(),
   ]);
   const level = levelOf(alert.level);
-  // Une alerte du service sur une app vient de ses envois : le journal en dit plus.
-  const log = alert.app && !alert.reported && !alert.resolvedAt;
+  const next = alert.resolvedAt ? null : nextStep(alert);
 
   return (
     <>
       <Panel
-        title={alert.title}
+        title={keepQuotes(alert.title)}
         description={<AlertStatus alert={alert} timezone={timezone} />}
         aside={<span className={level.badge}>{level.name}</span>}
       >
-        {alert.detail && <p className="detail">{alert.detail}</p>}
-        {log && (
+        {alert.detail && <p className="detail">{keepQuotes(alert.detail)}</p>}
+        {next && (
           <p>
-            <Link
-              href={withQuery(`/apps/${alert.app}/log`, { period: 'today', state: 'failed' })}
-            >
-              Voir les échecs du jour dans le journal
-            </Link>
+            <Link href={next.href}>{next.text}</Link>
           </p>
         )}
         <AlertActions alert={alert} />

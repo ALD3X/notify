@@ -227,23 +227,32 @@ se répète ne fait qu'une alerte.
 | Erreur | `error` | Quelque chose ne marche plus |
 | Critique | `critical` | Plus rien ne marche |
 
-**Ce que le service repère tout seul**, en regardant chaque minute
+**Ce que le service repère tout seul**
 
-| Problème | Niveau |
+| Dans les envois | Niveau |
 |---|---|
 | SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
 | Des messages attendent depuis 5 minutes et rien ne part | Critique |
-| Une app dépasse sa limite de sécurité, ses envois sont suspendus | Critique |
 | Les 5 derniers emails, ou les 5 derniers push, d'une app ont échoué | Critique |
 | SendGrid refuse l'expéditeur d'une app, ou Firebase refuse sa clé | Erreur |
 | 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
 | 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
 | 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
 | Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
-| Une app envoie 3 fois plus que dans son heure la plus chargée du mois, à partir de 500 messages | Avertissement |
 | Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
 
-Ces alertes se ferment toutes seules une fois le problème réglé.
+| Dans ce que demande une app | Niveau |
+|---|---|
+| Elle dépasse sa limite de sécurité, ses envois sont suspendus | Critique |
+| Elle demande un message que personne n'a écrit | Erreur |
+| Ses demandes sont mal formées, donc refusées | Avertissement |
+| Un message part avec un blanc, car elle ne donne pas une de ses variables | Avertissement |
+| Elle demande 30 fois le même message pour la même personne en une heure | Avertissement |
+| Elle envoie 3 fois plus que dans son heure la plus chargée du mois, à partir de 500 messages | Avertissement |
+| Elle se tait depuis 3 heures, à un moment où elle demande des envois chaque semaine | Avertissement |
+
+Ces alertes se ferment toutes seules une fois le problème réglé, ou quand il ne revient plus
+pendant un jour, une semaine pour une erreur.
 
 **Ce qu'une app signale**, avec les mêmes fonctions que `notify` :
 
@@ -260,6 +269,9 @@ raiseAlert({
 resolveAlert('paiement'); // quand tout est rentré dans l'ordre
 ```
 
+N'y mets ni nom ni adresse d'utilisateur : une alerte part dans des boîtes mail et des salons, et
+`forgetUser` ne l'efface pas.
+
 Un script ou une tâche planifiée peut faire de même : crée-lui une app pour avoir une clé, puis
 
 ```bash
@@ -270,8 +282,8 @@ curl "$NOTIFY_URL/alerts" -H "X-Api-Key: $NOTIFY_API_KEY" -H 'Content-Type: appl
 **Qui est prévenu** : l'onglet « Qui prévenir » contient des règles. Chacune dit à partir de
 quel niveau, sur quelles apps, quels rôles, quelles personnes ou quels salons, tout de suite ou
 seulement si personne n'a pris l'alerte en charge, et à quel rythme relancer. Une personne ne
-reçoit que les alertes des apps qu'elle peut lire. Au départ, une seule règle : les erreurs,
-pour les administrateurs.
+reçoit que les alertes des apps qu'elle peut lire, et celles du service si elle peut les lire
+toutes. Au départ, une seule règle : les erreurs, pour les administrateurs.
 
 **Comment** : l'onglet « Moyens d'alerte »
 

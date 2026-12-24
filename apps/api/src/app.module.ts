@@ -20,6 +20,7 @@ import { StatsService } from './admin/stats.service.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { ChannelsService } from './alerts/channels.service.js';
 import { AlertDispatcher } from './alerts/dispatcher.service.js';
+import { RefusedCalls } from './alerts/refused-calls.interceptor.js';
 import { ReportController } from './alerts/report.controller.js';
 import { RulesService } from './alerts/rules.service.js';
 import { SettingsService } from './alerts/settings.service.js';
@@ -100,6 +101,7 @@ function createPool(config?: PoolConfig) {
     AlertsService,
     AlertDispatcher,
     AlertWatcher,
+    RefusedCalls,
     ChannelsService,
     RulesService,
     SettingsService,

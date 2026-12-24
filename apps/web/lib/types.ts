@@ -281,6 +281,8 @@ export interface Alert {
   resolvedAt: string | null;
   /** null : fermée toute seule. */
   resolvedBy: string | null;
+  /** Fermée faute de nouvelles : rien ne dit que ce soit réglé. */
+  forgotten: boolean;
   /** La personne peut la prendre en charge et la résoudre. */
   canChange: boolean;
 }

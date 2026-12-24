@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { render } from '../../dist/render.js';
+import { blanks, render } from '../../dist/render.js';
 
 test('remplace les variables, avec ou sans espaces et accents', () => {
   const data = { prénom: 'Léa', num: 42, zéro: 0 };
@@ -11,6 +11,15 @@ test('une variable absente ou nulle laisse un vide', () => {
   assert.equal(render('[{{absente}}][{{nulle}}]', { nulle: null }), '[][]');
   // Sinon, {{constructor}} afficherait du code interne de JavaScript.
   assert.equal(render('[{{constructor}}][{{toString}}]', {}), '[][]');
+});
+
+test("signale les variables que l'app a oubliées, pas celles qu'elle laisse vides", () => {
+  const data = { vide: '', nulle: null, num: 0 };
+  assert.deepEqual(blanks('{{num}} {{ prénom }} {{vide}} {{nulle}} {{toString}}', data), [
+    'prénom',
+    'toString',
+  ]);
+  assert.deepEqual(blanks('Sans variable', {}), []);
 });
 
 test('échappe les valeurs dans le HTML, mais pas ailleurs', () => {

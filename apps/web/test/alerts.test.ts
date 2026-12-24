@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { delay, describeRule, endOf, gapIn } from '@/lib/alerts';
+import { delay, describeRule, endOf, gapIn, nextStep } from '@/lib/alerts';
 import { deviceName, subscribeToAlerts } from '@/lib/alert-push';
 import type { Alert, Alerting, AlertRule } from '@/lib/types';
 
@@ -69,11 +69,23 @@ test("signale les réglages qui laisseraient une panne sans témoin", () => {
 
 test('dit comment une alerte a fini', () => {
   const alert = (more: Partial<Alert>) =>
-    ({ resolvedBy: null, reported: false, lastAt: '2026-12-20T10:00:00Z', resolvedAt: '2026-12-20T10:10:00Z', ...more }) as Alert;
+    ({ resolvedBy: null, reported: false, forgotten: false, ...more }) as Alert;
   expect(endOf(alert({ resolvedBy: 'lea@exemple.fr' }))).toBe('Résolue par lea@exemple.fr');
   expect(endOf(alert({}))).toBe('Réglée');
-  expect(endOf(alert({ reported: true }))).toBe("Réglée, d'après l'app");
-  expect(endOf(alert({ reported: true, resolvedAt: '2026-12-22T10:00:00Z' }))).toMatch(/sans nouvelles/);
+  expect(endOf(alert({ reported: true }))).toBe("Réglée par l'app");
+  expect(endOf(alert({ reported: true, forgotten: true }))).toBe('Fermée faute de nouvelles');
+});
+
+test('une alerte du service mène là où la comprendre ou la corriger', () => {
+  const step = (key: string, more: Partial<Alert> = {}) =>
+    nextStep({ app: 'boutique', key, reported: false, canChange: true, ...more } as Alert);
+  expect(step('failures:email')?.href).toBe('/apps/boutique/log?period=today&state=failed');
+  expect(step('unknown-event')?.href).toBe('/apps/boutique/new-message');
+  expect(step('unknown-event', { canChange: false })).toBeNull();
+  expect(step('silence')?.href).toBe('/apps/boutique/settings');
+  // Le service lui-même n'a pas de page, et une app nomme ses alertes comme elle veut.
+  expect(step('redis', { app: null })).toBeNull();
+  expect(step('limit', { reported: true })).toBeNull();
 });
 
 test("reconnaît l'appareil derrière les noms que les navigateurs s'empruntent", () => {

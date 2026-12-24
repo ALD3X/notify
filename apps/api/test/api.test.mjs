@@ -190,7 +190,12 @@ const keys = {};
 const send = (appId, body) =>
   request('POST', '/notify', {
     key: keys[appId],
-    body: { event: 'order.shipped', idempotencyKey: randomUUID(), ...body },
+    body: {
+      event: 'order.shipped',
+      idempotencyKey: randomUUID(),
+      data: { num: 42, prénom: 'Léa' },
+      ...body,
+    },
   });
 const addDevice = (appId, userId, fid) =>
   request('POST', '/devices', { key: keys[appId], body: { userId, fid } });
@@ -1609,7 +1614,8 @@ function browser(path) {
 }
 
 /** Le service de push du navigateur. Déchiffre comme lui, d'après la RFC 8291. */
-async function pushService(url, { headers, body }) {
+async function pushService(url, { headers, body, redirect }) {
+  assert.equal(redirect, 'manual', "suivre une redirection sortirait des adresses permises");
   const path = String(url).split('/').at(-1);
   if (path.startsWith('parti')) return new Response('', { status: 410 });
   if (path.startsWith('panne')) return new Response('indisponible', { status: 503 });
@@ -1692,6 +1698,14 @@ test("une app signale un problème, et ses répétitions n'en font qu'une alerte
   await report('app2', problem);
   const ids = (await admin('GET', '/alerts?state=resolved')).body.rows.map((a) => a.id);
   assert.ok(!(await openAlerts()).some((a) => ids.includes(a.id)), 'un nouveau problème, une nouvelle alerte');
+
+  // Une app ne remplace pas une alerte du service en reprenant sa clé.
+  await db.query(`INSERT INTO alerts (app_id, key, reported, level, title, detail)
+    VALUES ('app1', 'limit', false, 'critical', 'Envois suspendus', '')`);
+  await report('app1', { level: 'log', key: 'limit', title: 'Tout va bien' });
+  await settle('app1', 'limit');
+  const [kept] = (await openAlerts()).filter((a) => a.key === 'limit');
+  assert.deepEqual([kept.title, kept.reported], ['Envois suspendus', false]);
 
   for (const [body, message] of [
     [{ title: 'x' }, 'level vaut log, warn, error, critical'],
@@ -1834,6 +1848,22 @@ test('une alerte prévient les bonnes personnes, une seule fois, puis dit quand 
       ['resolved', 'email', 'support@exemple.fr', true],
     ],
   );
+});
+
+test("une personne dont l'accès est retiré n'apprend plus rien", async () => {
+  await clearAlerts();
+  await removeRules();
+  const support = await role('Support de passage', [on('app1', 'read')]);
+  await joinAs('passage@exemple.fr', support);
+  await addRule({ name: 'Passage', roles: [support], users: ['moi@exemple.fr'], byEmail: true });
+  const start = alertMails('moi@exemple.fr').length;
+  await report('app1', { level: 'error', key: 'court', title: 'Souci court' });
+  await eventually(() => alertMails('passage@exemple.fr').length, "l'email");
+  assert.equal((await admin('DELETE', '/users/passage@exemple.fr')).status, 204);
+  await request('POST', '/alerts/resolve', { key: keys.app1, body: { key: 'court' } });
+  await eventually(() => alertMails('moi@exemple.fr').length === start + 2, 'la fin, pour qui reste');
+  await settle();
+  assert.equal(alertMails('passage@exemple.fr').length, 1);
 });
 
 test("une règle peut attendre, puis relancer tant que personne ne s'en occupe", async () => {
@@ -2033,10 +2063,10 @@ const past = (appId, status, count, { channel = 'email', minutes = 1, ...more } 
   db.query(
     `INSERT INTO notifications (app_id, user_id, event, channel, idempotency_key, title, body, status,
        error, created_at, sent_at, delivered_at, rejected_at, complained_at)
-     SELECT $1, 'u', 'e', $2, gen_random_uuid(), '', '', $3, $4, at,
+     SELECT $1, 'u' || n, 'e', $2, gen_random_uuid(), '', '', $3, $4, at,
        CASE WHEN $3 = 'sent' THEN at END, CASE WHEN $6 = 'delivered' THEN at END,
        CASE WHEN $6 = 'rejected' THEN at END, CASE WHEN $7 THEN at END
-     FROM (SELECT now() - make_interval(secs => $5 * 60 + n) AS at FROM generate_series(1, $8) n) t`,
+     FROM (SELECT n, now() - make_interval(secs => $5 * 60 + n) AS at FROM generate_series(1, $8) n) t`,
     [appId, channel, status, more.error ?? null, minutes, more.fate ?? null, more.complained ?? false, count],
   );
 const problems = async () =>
@@ -2136,6 +2166,76 @@ test('la file arrêtée, les rejets et les plaintes se voient aussi', async () =
   await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
 });
 
+test("une demande d'envoi refusée se voit, puisque l'app ne regarde pas toujours la réponse", async () => {
+  await clearAlerts();
+  await send('app1', { userId: 'x', event: 'order.refunded' });
+  await send('app1', { userId: 'x', event: 'order.refunded' });
+  await send('app2', { userId: 'x', email: 'pas une adresse' });
+  await eventually(async () => (await openAlerts()).length === 2, 'les deux alertes');
+  const [unknown, refused] = await openAlerts();
+  assert.deepEqual(
+    [unknown.app, unknown.key, unknown.level, unknown.title],
+    ['app1', 'unknown-event', 'error', "Aucun message n'est écrit pour l'événement « order.refunded »"],
+  );
+  assert.deepEqual([refused.app, refused.key, refused.level], ['app2', 'refused:call', 'warn']);
+  assert.match(refused.detail, /Réponse donnée à l'app : email must be an email\.$/);
+  // Une clé inconnue ne désigne aucune app.
+  await request('POST', '/notify', { key: 'faux', body: {} });
+  assert.equal((await openAlerts()).length, 2);
+
+  // Écrire le message règle le problème.
+  const message = (title) => ({ email: { title, body: '<p>x</p>' } });
+  await admin('PUT', '/apps/app1/messages/order.refunded', message('Remboursement {{num}}'));
+  assert.deepEqual((await openAlerts()).map((a) => a.app), ['app2']);
+
+  // Accepté cette fois, mais avec un blanc à la place du numéro.
+  const refund = (data) => send('app1', { userId: 'x', email: 'x@exemple.fr', event: 'order.refunded', data });
+  await refund({ num: 42 });
+  assert.equal((await openAlerts()).length, 1);
+  await refund({ numero: 42 });
+  const blanks = (await openAlerts()).find((a) => a.key === 'blanks');
+  assert.match(blanks.detail, /^« order\.refunded » utilise « num », que l'app ne donne pas dans data\./);
+  await admin('PUT', '/apps/app1/messages/order.refunded', message('Remboursement'));
+  assert.deepEqual((await openAlerts()).map((a) => a.app), ['app2']);
+  await admin('DELETE', '/apps/app1/messages/order.refunded');
+
+  // L'autre se ferme faute de nouvelles, sans qu'on sache si l'app est corrigée.
+  await db.query("UPDATE alerts SET last_at = now() - interval '25 hours'");
+  await services.watcher.check();
+  assert.deepEqual(await openAlerts(), []);
+  const { rows } = (await admin('GET', '/alerts?state=resolved')).body;
+  assert.deepEqual(
+    rows.map((a) => [a.key, a.forgotten]).sort(),
+    [['blanks', false], ['refused:call', true], ['unknown-event', false]],
+  );
+});
+
+test('une app qui se tait à une heure où elle parle toujours se remarque', async () => {
+  await clearAlerts();
+  const weeks = (n) => ({ minutes: n * 7 * 24 * 60 + 60 });
+  await db.query("DELETE FROM notifications WHERE app_id = 'app2'");
+  await past('app2', 'sent', 30, weeks(1));
+  await past('app2', 'sent', 30, weeks(2));
+  await past('app2', 'sent', 19, weeks(3));
+  await services.watcher.check();
+  assert.deepEqual(await problems(), [], 'trop peu la troisième semaine pour en faire une habitude');
+  await past('app2', 'sent', 1, weeks(3));
+  await services.watcher.check();
+  assert.deepEqual(await problems(), [['app2', 'silence', 'warn']]);
+  assert.match((await openAlerts())[0].detail, /^Rien depuis 7 jours, alors qu'elle en demande chaque semaine/);
+
+  // La nuit, elle se tait toujours : ce n'est pas pour autant réglé.
+  await db.query("DELETE FROM notifications WHERE app_id = 'app2' AND created_at < now() - interval '20 days'");
+  await db.query("UPDATE alerts SET last_at = now() - interval '10 hours'");
+  await services.watcher.check();
+  assert.equal((await problems()).length, 1);
+  await send('app2', { userId: 'reveil', email: 'reveil@exemple.fr' });
+  await services.watcher.check();
+  assert.deepEqual(await problems(), []);
+  await settled('reveil');
+  await db.query("DELETE FROM notifications WHERE app_id = 'app2'");
+});
+
 test("une alerte sans nouvelles se ferme sans déranger, les plus graves attendent une semaine", async () => {
   await clearAlerts();
   await removeRules();
@@ -2167,8 +2267,22 @@ test("un signe de vie part chaque minute, sauf quand le service est en panne", a
   await past('app1', 'queued', 1, { minutes: 6 });
   await services.watcher.check();
   assert.equal(callsTo('/battement').length, 1);
-  delete process.env.HEARTBEAT_URL;
   await db.query("DELETE FROM notifications WHERE status = 'queued'");
+  await clearAlerts();
+
+  // Une recherche en erreur n'arrête pas les autres, mais ne passe pas pour une bonne santé.
+  const { rejections } = services.watcher;
+  services.watcher.rejections = async () => {
+    throw new Error('trop long');
+  };
+  await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
+  await past('app1', 'failed', 5, { error: 'x' });
+  await services.watcher.check();
+  services.watcher.rejections = rejections;
+  assert.deepEqual(await problems(), [['app1', 'failures:email', 'critical']]);
+  assert.equal(callsTo('/battement').length, 1);
+  delete process.env.HEARTBEAT_URL;
+  await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
   await clearAlerts();
 });
 
@@ -2401,6 +2515,14 @@ test('après une perte de Redis, tous les messages repartent, même par milliers
     await services.maintenance.requeue();
     services.notify.enqueueWaiting = enqueueWaiting;
     assert.equal(calls, 0);
+    // Un seul perdu, pendant que d'autres viennent d'arriver.
+    await queue.drain();
+    await db.query("DELETE FROM notifications WHERE app_id = 'app2' AND status = 'queued'");
+    await past('app2', 'queued', 1, { minutes: 5 });
+    for (let i = 0; i < 5; i++) await sendMail('app2', `recent${i}`);
+    assert.equal(await services.notify.known('email'), 5);
+    await services.maintenance.requeue();
+    assert.equal(await services.notify.known('email'), 6);
     await queue.drain();
     await db.query("DELETE FROM notifications WHERE app_id = 'app2' AND status = 'queued'");
   });
@@ -2420,6 +2542,11 @@ test("une suspension oubliée et un volume inhabituel se signalent", async () =>
   await admin('POST', '/apps/app1/resume');
   assert.deepEqual(await problems(), []);
   await settled('qui-attend');
+  // Demandé il y a trois heures, mais libre de partir depuis un instant : pas un retard.
+  await past('app1', 'queued', 1, { minutes: 180 });
+  await services.watcher.check();
+  assert.deepEqual(await problems(), []);
+  await db.query("DELETE FROM notifications WHERE status = 'queued'");
 
   // Trois fois l'heure la plus chargée du mois, et pas avant.
   await db.query("DELETE FROM notifications WHERE app_id = 'app2'");
@@ -2433,6 +2560,20 @@ test("une suspension oubliée et un volume inhabituel se signalent", async () =>
   await services.watcher.check();
   assert.deepEqual(await problems(), [['app2', 'volume', 'warn']]);
   assert.match((await openAlerts())[0].detail, /^610 en une heure, contre 200 au plus/);
+  await clearAlerts();
+
+  // Le même message, trente fois de suite à la même personne.
+  await db.query("DELETE FROM notifications WHERE app_id = 'app2'");
+  await past('app2', 'sent', 40);
+  await services.watcher.check();
+  assert.deepEqual(await problems(), []);
+  await db.query("UPDATE notifications SET user_id = 'harcelee' WHERE app_id = 'app2'");
+  await services.watcher.check();
+  assert.deepEqual(await problems(), [['app2', 'repeats', 'warn']]);
+  const [repeats] = await openAlerts();
+  assert.match(repeats.detail, /^« e » a été demandé 40 fois pour elle en une heure/);
+  assert.doesNotMatch(JSON.stringify(repeats), /harcelee/);
+  await db.query("DELETE FROM notifications WHERE app_id = 'app2'");
   await clearAlerts();
 });
 

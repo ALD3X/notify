@@ -4,6 +4,7 @@ import { escapeHtml, fillVariables } from '@/lib/variables';
 interface Props {
   email: Content | null;
   push: Content | null;
+  link: string | null;
   sender: string;
   values: Record<string, string>;
 }
@@ -11,7 +12,7 @@ interface Props {
 // Sans style dans l'email, la plupart des messageries utilisent un texte comme celui-ci.
 const BASE_STYLE = '<style>body{margin:16px;font:14px/1.5 Arial,sans-serif}</style>';
 
-export function MessagePreview({ email, push, sender, values }: Props) {
+export function MessagePreview({ email, push, link, sender, values }: Props) {
   // Comme dans l'API : les valeurs sont échappées dans le HTML, pas dans les titres.
   const escaped = Object.fromEntries(
     Object.entries(values).map(([name, value]) => [name, escapeHtml(value)]),
@@ -36,6 +37,7 @@ export function MessagePreview({ email, push, sender, values }: Props) {
         <article className="preview-push">
           <h3>{fillVariables(push.title, values) || 'Titre'}</h3>
           <p>{fillVariables(push.body, values) || 'Texte'}</p>
+          {link && <p className="hint">Ouvre {fillVariables(link, values)}</p>}
         </article>
       )}
       {!email && !push && <p>Activez au moins un canal.</p>}

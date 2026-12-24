@@ -183,6 +183,13 @@ async function perform(action: string, form: Form) {
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
 
+/** Les pages où mènent les push et les emails de la boutique. */
+function shopPage(path = '') {
+  const [, numero] = path.match(/^\/commandes\/(\d+)$/) ?? [];
+  const title = numero ? `Commande ${numero}` : path === '/panier' ? 'Votre panier' : undefined;
+  return title && file('./page.html').replaceAll('%TITLE%', title);
+}
+
 createServer(async (req, res) => {
   const reply = (status: number, type: string, body: string) =>
     res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8` }).end(body);
@@ -194,6 +201,8 @@ createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/firebase-messaging-sw.js') {
     return reply(200, 'text/javascript', file('./firebase-messaging-sw.js'));
   }
+  const page = req.method === 'GET' && shopPage(req.url);
+  if (page) return reply(200, 'text/html', page);
   const action = req.url?.slice(1) ?? '';
   if (req.method !== 'POST' || !Object.hasOwn(actions, action)) {
     return reply(404, 'text/plain', 'Introuvable');

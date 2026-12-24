@@ -13,7 +13,8 @@ import { Pool } from 'pg';
 import { AlertsService } from './alerts/alerts.service.js';
 import { transaction } from './db.js';
 import type { NotifyDto } from './notify.controller.js';
-import { blanks, render } from './render.js';
+import { renderLink } from './link.js';
+import { blanks, escapeHtml, render } from './render.js';
 import { NEXT_DUE, opening } from './schedule.js';
 
 export type Channel = 'email' | 'push';
@@ -31,6 +32,7 @@ export interface NotificationRow {
   recipient: string | null;
   title: string;
   body: string;
+  link: string | null;
   status: Status;
   email_from: string;
   expires_at: Date | null;
@@ -48,6 +50,7 @@ interface Template {
   channel: Channel;
   title: string;
   body: string;
+  link: string | null;
   paused: boolean;
   limit: number | null;
   anytime: boolean;
@@ -98,7 +101,7 @@ export class NotifyService {
   async notify(appId: string, dto: NotifyDto, urgent = false): Promise<Accepted[]> {
     const sendAt = dto.sendAt ? readDate(dto.sendAt) : null;
     const { rows: templates } = await this.db.query<Template>(
-      `SELECT t.channel, t.title, t.body, a.paused_at IS NOT NULL AS paused,
+      `SELECT t.channel, t.title, t.body, m.link, a.paused_at IS NOT NULL AS paused,
          a.hourly_limit AS "limit", o.anytime,
          CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
        FROM templates t JOIN apps a ON a.id = t.app_id
@@ -118,7 +121,7 @@ export class NotifyService {
     if (paused) await this.refuseFlood(appId);
 
     const data = dto.data ?? {};
-    const absent = new Set<string>();
+    const missing = new Set<string>(); // ce qui laissera un blanc dans le message
     const result: Accepted[] = [];
 
     for (const t of templates) {
@@ -126,7 +129,10 @@ export class NotifyService {
         result.push({ channel: t.channel, status: 'skipped' });
         continue;
       }
-      blanks(`${t.title} ${t.body}`, data).forEach((name) => absent.add(name));
+      const names = blanks(`${t.title} ${t.body} ${t.link ?? ''}`, data);
+      const link = t.link && renderLink(t.link, data);
+      names.forEach((name) => missing.add(`« ${name} »`));
+      if (t.link && !link) missing.add('une adresse valable pour le lien');
 
       // En cas de doublon, on récupère la ligne existante au lieu d'en créer une.
       const { rows } = await this.db.query<{
@@ -138,8 +144,9 @@ export class NotifyService {
       }>(
         `INSERT INTO notifications
            (app_id, user_id, event, channel, idempotency_key, recipient, title, body, data,
-            anytime, send_at, due_at, expires_at, status, error)
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, e.at,
+            anytime, send_at, due_at, link, expires_at, status, error)
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $14,
+           e.at,
            CASE WHEN $12 > e.at THEN 'canceled' ELSE 'queued' END,
            CASE WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
          FROM (SELECT GREATEST(now(), $11) + make_interval(secs => $13) AS at) AS e
@@ -160,12 +167,13 @@ export class NotifyService {
           dto.idempotencyKey,
           t.channel === 'email' ? dto.email : null,
           render(t.title, data),
-          render(t.body, data, t.channel === 'email'),
+          render(t.body, data, t.channel === 'email' ? escapeHtml : undefined),
           JSON.stringify(data),
           t.anytime,
           sendAt,
           t.dueAt,
           dto.ttl ?? null,
+          link,
         ],
       );
       const { id, status, dueAt, planned, waiting } = rows[0];
@@ -179,14 +187,13 @@ export class NotifyService {
         ...(status === 'queued' && planned && { dueAt }),
       });
     }
-    if (absent.size) {
-      const names = [...absent].map((name) => `« ${name} »`).join(', ');
+    if (missing.size) {
       await this.alerts.found({
         app: appId,
         key: 'blanks',
         level: 'warn',
         title: 'Des messages partent avec des blancs',
-        detail: `« ${dto.event} » utilise ${names}, que l'app ne donne pas dans data. Complétez l'appel dans l'app, ou corrigez le message.`,
+        detail: `Pour « ${dto.event} », il manque dans data : ${[...missing].join(', ')}. Complétez l'appel dans l'app, ou corrigez le message.`,
       });
     }
     if (limit && !paused) {
@@ -414,7 +421,7 @@ export class NotifyService {
       ]);
       await tx.query(
         `UPDATE notifications SET user_id = $3, recipient = NULL, title = '', body = '',
-           data = '{}', idempotency_key = 'effacé:' || id,
+           link = NULL, data = '{}', idempotency_key = 'effacé:' || id,
            error = CASE WHEN status = 'queued' THEN 'Utilisateur effacé avant l''envoi' ELSE error END,
            status = CASE WHEN status = 'queued' THEN 'canceled' ELSE status END
          WHERE app_id = $1 AND user_id = $2`,

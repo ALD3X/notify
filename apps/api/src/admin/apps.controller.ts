@@ -79,6 +79,9 @@ export class MessageDto {
   @IsOptional() @IsBoolean()
   anytime?: boolean;
 
+  @IsOptional() @MaxLength(1_000, { message: 'Le lien fait 1 000 caractères au plus.' })
+  link?: string | null;
+
   @IsOptional() @ValidateNested() @Type(() => EmailContentDto)
   email?: EmailContentDto | null;
 
@@ -188,8 +191,8 @@ export class AppsController {
     @Param() { id, event }: EventParams,
     @Body() dto: MessageDto,
   ) {
-    const { anytime = false, email = null, push = null } = dto;
-    await this.messages.save(id, event, { anytime, email, push });
+    const { anytime = false, link = null, email = null, push = null } = dto;
+    await this.messages.save(id, event, { anytime, link, email, push });
     // Si le problème vient d'un autre message, l'alerte se rouvre dès que l'app le demande.
     await this.alerts.fixed(id, ['unknown-event', 'blanks'], me.email);
     await this.history.record(me.email, 'message.save', { app: id, target: event });

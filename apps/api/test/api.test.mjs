@@ -1877,7 +1877,7 @@ test("une demande d'envoi refusée se voit, puisque l'app ne regarde pas toujour
   assert.equal((await openAlerts()).length, 1);
   await refund({ numero: 42 });
   const blanks = (await openAlerts()).find((a) => a.key === 'blanks');
-  assert.match(blanks.detail, /^« order\.refunded » utilise « num », que l'app ne donne pas dans data\./);
+  assert.match(blanks.detail, /^Pour « order\.refunded », il manque dans data : « num »\./);
   await admin('PUT', '/apps/app1/messages/order.refunded', message('Remboursement'));
   assert.deepEqual((await openAlerts()).map((a) => a.app), ['app2']);
   await admin('DELETE', '/apps/app1/messages/order.refunded');

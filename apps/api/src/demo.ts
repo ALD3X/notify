@@ -37,6 +37,13 @@ const templates = [
   ],
 ];
 
+/** Les pages de demo-app où mènent ses messages. */
+const links = [
+  ['order.paid', '/commandes/{{numero}}'],
+  ['order.shipped', '/commandes/{{numero}}'],
+  ['cart.reminder', '/panier'],
+];
+
 /** Trois apps fictives et six mois d'historique, pour essayer le dashboard. */
 export async function demo(db: Pool) {
   if (process.env.DRY_RUN !== 'true') {
@@ -54,6 +61,13 @@ export async function demo(db: Pool) {
       `INSERT INTO templates (app_id, event, channel, title, body)
        VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
       template,
+    );
+  }
+  for (const link of links) {
+    await db.query(
+      `INSERT INTO messages (app_id, event, link) VALUES ('boutique', $1, $2)
+       ON CONFLICT (app_id, event) DO UPDATE SET link = COALESCE(messages.link, EXCLUDED.link)`,
+      link,
     );
   }
   // Définie dans docker-compose.yml seulement : c'est la clé de demo-app.

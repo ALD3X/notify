@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { transaction } from '../db.js';
+import { isLink } from '../link.js';
 import { type Channel, NotifyService, type Status } from '../notify.service.js';
 
 /** title = objet de l'email ou titre du push. */
@@ -12,6 +13,8 @@ export type Content = { title: string; body: string };
 export interface MessageInput {
   /** Part à toute heure, même en dehors des horaires de l'app. */
   anytime: boolean;
+  /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
+  link: string | null;
   email: Content | null;
   push: Content | null;
 }
@@ -41,9 +44,10 @@ export class MessagesService {
     const { rows } = await this.db.query<{
       event: string;
       anytime: boolean;
+      link: string | null;
       contents: Partial<Record<Channel, Content>>;
     }>(
-      `SELECT t.event, COALESCE(m.anytime, false) AS anytime,
+      `SELECT t.event, COALESCE(m.anytime, false) AS anytime, m.link,
          json_object_agg(t.channel, json_build_object('title', t.title, 'body', t.body)) AS contents
        FROM templates t LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
        WHERE t.app_id = $1
@@ -66,11 +70,19 @@ export class MessagesService {
     if (!contents.length) {
       throw new BadRequestException('Activez au moins un canal : email ou push.');
     }
+    const link = message.link?.trim() || null;
+    if (link && !isLink(link)) {
+      throw new BadRequestException(
+        'Le lien commence par / pour une page de votre site, ou par une adresse complète, comme https://boutique.fr.',
+      );
+    }
     await transaction(this.db, async (tx) => {
       const { rowCount } = await tx.query(
-        `INSERT INTO messages (app_id, event, anytime) SELECT id, $2, $3 FROM apps WHERE id = $1
-         ON CONFLICT (app_id, event) DO UPDATE SET anytime = EXCLUDED.anytime`,
-        [appId, event, message.anytime],
+        `INSERT INTO messages (app_id, event, anytime, link)
+         SELECT id, $2, $3, $4 FROM apps WHERE id = $1
+         ON CONFLICT (app_id, event)
+           DO UPDATE SET anytime = EXCLUDED.anytime, link = EXCLUDED.link`,
+        [appId, event, message.anytime, link],
       );
       if (!rowCount) throw new NotFoundException(`L'app « ${appId} » n'existe pas.`);
       await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);

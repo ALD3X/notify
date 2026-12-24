@@ -6,8 +6,14 @@ self.addEventListener('push', (event) => {
   );
 });
 
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(pages().then(([page]) => page?.focus()));
+});
+
+const pages = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
 /** L'assistant sait ainsi que le push est arrivé, même si l'ordinateur ne l'affiche pas. */
 async function tellPages() {
-  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  for (const page of pages) page.postMessage({ pushReceived: true });
+  for (const page of await pages()) page.postMessage({ pushReceived: true });
 }

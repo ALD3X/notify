@@ -129,6 +129,10 @@ notify({
    adresses et le contenu de ses messages sont effacés. Les envois restent comptés dans les
    statistiques, sous un nom qui ne mène plus à personne.
 
+**Ouvrir la bonne page** quand la personne touche la notification : remplis « Page à ouvrir » dans
+le message, par exemple `/commandes/{{numero}}`. L'adresse arrive dans `data.link` : une app
+mobile ouvre l'écran correspondant, et sur le web, `firebase-messaging-sw.js` s'en charge.
+
 **Un message pour plus tard**, comme le rappel d'un rendez-vous : ajoute `sendAt`, une date, à
 l'appel de `notify`. S'il n'a plus lieu d'être, `cancelNotification(idempotencyKey)` l'annule tant
 qu'il n'est pas parti.
@@ -139,7 +143,7 @@ ne le reçoit pas en se rallumant.
 
 **Les push d'un site web**, avec Next. Installe `firebase` et copie
 `apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
-notifications.
+notifications, et ouvre leur page au clic.
 
 ```ts
 // app/api/push/route.ts, côté serveur

@@ -57,7 +57,7 @@ export class PushProcessor extends WorkerHost {
           ...(isFid ? { fid: id } : { token: id }),
           notification: { title: n.title, body: n.body },
           // Identifiants pour ouvrir le bon écran (FCM n'accepte que des chaînes).
-          data: { event: n.event, notificationId: n.id },
+          data: { event: n.event, notificationId: n.id, ...(n.link && { link: n.link }) },
           ...expiry(n.expires_at),
         })),
       );

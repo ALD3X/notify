@@ -10,7 +10,7 @@ import { MessageTest } from '@/components/message-test';
 import { Panel } from '@/components/page';
 import { saveMessage } from '@/lib/app-actions';
 import { notifySnippet } from '@/lib/snippet';
-import type { Content, Hours, Message } from '@/lib/types';
+import type { Content, Hours, Message, MessageInput } from '@/lib/types';
 import { findVariables } from '@/lib/variables';
 
 interface Props {
@@ -28,6 +28,11 @@ interface Props {
 
 const EMPTY: Content = { title: '', body: '' };
 
+const same = (draft: MessageInput, saved: MessageInput) =>
+  Object.entries(draft).every(
+    ([key, value]) => JSON.stringify(value) === JSON.stringify(saved[key as keyof MessageInput]),
+  );
+
 export function MessageEditor({ app, sender, hours, message, taken = [], canDelete }: Props) {
   const router = useRouter();
   const [event, setEvent] = useState(message?.event ?? '');
@@ -36,6 +41,7 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
   const [emailOn, setEmailOn] = useState(!message || message.email !== null);
   const [pushOn, setPushOn] = useState(Boolean(message?.push));
   const [anytime, setAnytime] = useState(message?.anytime ?? false);
+  const [link, setLink] = useState(message?.link ?? '');
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -44,12 +50,10 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
   const contents = { email: emailOn ? email : null, push: pushOn ? push : null };
   const variables = findVariables(
     ...Object.values(contents).flatMap((c) => (c ? [c.title, c.body] : [])),
+    link,
   );
-  const draft = { anytime, ...contents };
-  const dirty =
-    !message ||
-    JSON.stringify(draft) !==
-      JSON.stringify({ anytime: message.anytime, email: message.email, push: message.push });
+  const draft: MessageInput = { anytime, link: link.trim() || null, ...contents };
+  const dirty = !message || !same(draft, message);
 
   function save() {
     if (!message && taken.includes(event)) {
@@ -157,6 +161,17 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
                 </>
               )}
             </fieldset>
+            <Field
+              id="link"
+              label="Page à ouvrir (facultatif)"
+              hint="Quand la personne touche la notification. Une page de votre site, ou une adresse complète."
+              placeholder="/commandes/{{numero}}"
+              maxLength={1000}
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
             {hours && (
               <Check
                 id="anytime"
@@ -178,7 +193,7 @@ export function MessageEditor({ app, sender, hours, message, taken = [], canDele
         </Panel>
 
         <Panel title="Aperçu">
-          <MessagePreview {...contents} sender={sender} values={values} />
+          <MessagePreview {...contents} link={link} sender={sender} values={values} />
           {variables.length > 0 ? (
             <div className="form values">
               <h3>Valeurs d&apos;exemple</h3>

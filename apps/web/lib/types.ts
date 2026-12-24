@@ -212,6 +212,8 @@ export interface Content {
 export interface MessageInput {
   /** Part à toute heure, même en dehors des horaires de l'app. */
   anytime: boolean;
+  /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
+  link: string | null;
   email: Content | null;
   push: Content | null;
 }

@@ -46,6 +46,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
   );
   expect(saveMessage).toHaveBeenCalledWith('boutique', 'order.refunded', {
     anytime: false,
+    link: null,
     email: { title: 'Merci', body: '<p>Merci</p>' },
     push: null,
   });
@@ -71,9 +72,20 @@ test("n'enregistre que les canaux cochés, et seulement s'il y a un changement",
   await user.click(saveButton());
   expect(saveMessage).toHaveBeenCalledWith('boutique', 'order.shipped', {
     anytime: false,
+    link: message.link,
     email: message.email,
     push: null,
   });
+});
+
+test("l'aperçu montre la page que le push ouvrira", () => {
+  render(<MessageEditor {...props} message={message} />);
+  fill('numero', '42');
+  expect(screen.getByText('Ouvre /commandes/42')).toBeTruthy();
+  expect(saveButton().disabled).toBe(true);
+  fill('Page à ouvrir (facultatif)', '/colis/{{suivi}}');
+  expect(screen.getByLabelText('suivi')).toBeTruthy();
+  expect(saveButton().disabled).toBe(false);
 });
 
 test("un message urgent peut ignorer les horaires de l'app, si elle en a", async () => {
@@ -93,6 +105,7 @@ test("l'aperçu n'exécute rien : ni script du message, ni balise dans une valeu
     <MessagePreview
       email={{ title: 'Bonjour {{nom}}', body: '<p>{{nom}}</p>' }}
       push={null}
+      link={null}
       sender="Ma Boutique"
       values={{ nom }}
     />,

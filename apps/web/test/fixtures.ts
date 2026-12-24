@@ -29,6 +29,7 @@ export const send: Send = {
 export const message: Message = {
   event: 'order.shipped',
   anytime: false,
+  link: '/commandes/{{numero}}',
   email: { title: 'Colis {{numero}}', body: '<p>En route</p>' },
   push: { title: 'Colis expédié', body: 'En route' },
 };

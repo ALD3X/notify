@@ -184,7 +184,8 @@ test("un message facultatif a besoin d'un nom, celui que voient les personnes", 
   await userEvent.click(saveButton());
   expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({ label: 'Suivi de colis' });
   rerender(<MessageEditor {...props} canUnsubscribe={false} message={message} />);
-  expect(screen.getByText(/l'email part sans lien pour se désinscrire/)).toBeTruthy();
+  // L'enregistrement précédent peut finir juste après : le texte arrive alors avec lui.
+  expect(await screen.findByText(/l'email part sans lien pour se désinscrire/)).toBeTruthy();
   await userEvent.click(screen.getByLabelText('Les personnes peuvent refuser ce message'));
   expect(screen.queryByLabelText('Nom affiché aux personnes')).toBeNull();
 });

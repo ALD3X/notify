@@ -69,10 +69,12 @@ metadata:
   name: {{ $fullname }}
   labels:
     {{- include "notify.labels" . | nindent 4 }}
-  {{- with .root.Values.ingress.clusterIssuer }}
   annotations:
+    # Des pièces jointes : nginx s'arrête sinon à 1 Mo. Un autre contrôleur ignore cette ligne.
+    nginx.ingress.kubernetes.io/proxy-body-size: 8m
+    {{- with .root.Values.ingress.clusterIssuer }}
     cert-manager.io/cluster-issuer: {{ . }}
-  {{- end }}
+    {{- end }}
 spec:
   {{- with .root.Values.ingress.className }}
   ingressClassName: {{ . }}

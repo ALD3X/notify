@@ -29,10 +29,11 @@ done
 
 kube() { kubectl --namespace "notify-$env" "$@"; }
 current=$(kube get secret notify --ignore-not-found -o jsonpath='{.data.ENCRYPTION_KEY}' | base64 -d)
-if [ -n "$current" ] && [ "$current" != "$(value ENCRYPTION_KEY)" ]; then
-  echo "ENCRYPTION_KEY n'est pas celle du cluster. La remplacer rendrait illisibles les clés" >&2
-  echo "Firebase déposées dans le dashboard. Remets l'ancienne dans $file, ou, pour la" >&2
-  echo "changer vraiment, supprime d'abord le secret notify du cluster." >&2
+if [ -n "$current" ] && [ "$current" != "$(value ENCRYPTION_KEY)" ] &&
+  [ "$current" != "$(value ENCRYPTION_KEY_OLD)" ]; then
+  echo "ENCRYPTION_KEY n'est pas celle du cluster. La remplacer rendrait illisible tout ce qui" >&2
+  echo "a été déposé dans le dashboard. Remets l'ancienne dans $file, ou, pour la changer" >&2
+  echo "vraiment, mets l'ancienne dans ENCRYPTION_KEY_OLD." >&2
   exit 1
 fi
 

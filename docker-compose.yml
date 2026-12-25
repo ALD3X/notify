@@ -42,6 +42,8 @@ services:
       SMTP_URL: ${SMTP_URL:-}
       # Clé de test. Mets la tienne dans .env avant de déposer une vraie clé Firebase.
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-Y2xlLWRlLXRlc3QtcG91ci1lc3NhaXMtZW4tbG9jYWw=}
+      ENCRYPTION_KEY_OLD: ${ENCRYPTION_KEY_OLD:-}
+      METRICS_PORT: ${METRICS_PORT:-}
       TIMEZONE: ${TIMEZONE:-Europe/Paris}
       CONTENT_RETENTION_DAYS: ${CONTENT_RETENTION_DAYS:-30}
       HEARTBEAT_URL: ${HEARTBEAT_URL:-}

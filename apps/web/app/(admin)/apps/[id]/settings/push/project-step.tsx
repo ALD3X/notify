@@ -6,6 +6,7 @@ import { Step } from '@/components/assistant-step';
 import { type KeySource, removeFirebaseKey, saveFirebaseKey } from '@/lib/push-actions';
 import { KeyForm, type KeyState } from './key-form';
 import { KeyOrigin } from './key-origin';
+import { ProjectChange } from './project-change';
 import { RemoveKey } from './remove-key';
 import type { StepProps } from './step';
 
@@ -61,22 +62,12 @@ export function ProjectStep({ app, onNext }: StepProps) {
       pending={pending && Boolean(firebase)}
     >
       {state.confirm ? (
-        <div className="notice" role="alert">
-          <p>{state.confirm}</p>
-          <div className="confirm">
-            <button
-              type="button"
-              className="danger"
-              disabled={pending}
-              onClick={() => save(source.current!, true)}
-            >
-              Changer de projet
-            </button>
-            <button type="button" className="secondary" onClick={cancel}>
-              Annuler
-            </button>
-          </div>
-        </div>
+        <ProjectChange
+          question={state.confirm}
+          pending={pending}
+          onConfirm={() => save(source.current!, true)}
+          onCancel={cancel}
+        />
       ) : firebase ? (
         <>
           <div className="linked" role="status">

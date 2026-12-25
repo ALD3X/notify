@@ -1,22 +1,10 @@
 'use client';
 
-import {
-  CircleCheck,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Plus,
-  ScrollText,
-  Settings2,
-  TriangleAlert,
-  X,
-} from 'lucide-react';
-import { Link } from '@/components/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { Menu, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { logout } from '@/lib/session-actions';
-import { plural } from '@/lib/format';
-import { readPeriod, withQuery } from '@/lib/period';
+import { Link } from '@/components/link';
+import { Navigation } from '@/components/navigation';
+import { Topbar } from '@/components/topbar';
 import type { Session } from '@/lib/types';
 
 interface Props {
@@ -27,20 +15,7 @@ interface Props {
 
 /** Même découpage que le shell partagé de DVGroup : barre latérale, barre du haut, page. */
 export function AppShell({ apps, session, children }: Props) {
-  const pathname = usePathname();
-  // La période choisie suit d'une page à l'autre.
-  const period = readPeriod(Object.fromEntries(useSearchParams()));
   const [open, setOpen] = useState(false); // sur petit écran seulement
-
-  const link = (href: string, active: boolean, content: ReactNode) => (
-    <Link
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      onClick={() => setOpen(false)}
-    >
-      {content}
-    </Link>
-  );
 
   return (
     <div className="shell">
@@ -61,87 +36,10 @@ export function AppShell({ apps, session, children }: Props) {
             Menu
           </button>
         </div>
-        <nav id="navigation" aria-label="Navigation principale">
-          {link(
-            withQuery('/', period),
-            pathname === '/',
-            <>
-              <LayoutDashboard aria-hidden />
-              Vue d&apos;ensemble
-            </>,
-          )}
-          {link(
-            withQuery('/log', period),
-            pathname === '/log',
-            <>
-              <ScrollText aria-hidden />
-              Journal
-            </>,
-          )}
-          {link(
-            '/alerts',
-            pathname.startsWith('/alerts'),
-            <>
-              <TriangleAlert aria-hidden />
-              Alertes
-              {session.waitingAlerts > 0 && (
-                <span className="count">
-                  {session.waitingAlerts}
-                  <span className="hidden"> en attente</span>
-                </span>
-              )}
-            </>,
-          )}
-          {session.admin &&
-            link(
-              '/admin/users',
-              pathname.startsWith('/admin/'),
-              <>
-                <Settings2 aria-hidden />
-                Administration
-              </>,
-            )}
-          <h2>Apps</h2>
-          <ul>
-            {apps.map((id) => (
-              <li key={id}>
-                {link(
-                  withQuery(`/apps/${id}`, period),
-                  pathname === `/apps/${id}` || pathname.startsWith(`/apps/${id}/`),
-                  id,
-                )}
-              </li>
-            ))}
-          </ul>
-          {session.createApps &&
-            link(
-              '/new-app',
-              pathname === '/new-app',
-              <>
-                <Plus aria-hidden />
-                Ajouter une app
-              </>,
-            )}
-        </nav>
+        <Navigation apps={apps} session={session} onNavigate={() => setOpen(false)} />
       </aside>
       <div>
-        <header className="topbar">
-          <Link href="/alerts" className="state" data-alert={session.waitingAlerts > 0 || undefined}>
-            {session.waitingAlerts > 0 ? <TriangleAlert aria-hidden /> : <CircleCheck aria-hidden />}
-            {session.waitingAlerts > 0
-              ? `${plural(session.waitingAlerts, 'alerte attend', 'alertes attendent')} quelqu'un`
-              : 'Aucune alerte en attente'}
-          </Link>
-          <Link href="/account" className="account">
-            {session.email}
-          </Link>
-          <form action={logout}>
-            <button type="submit" className="quiet">
-              <LogOut aria-hidden />
-              <span>Se déconnecter</span>
-            </button>
-          </form>
-        </header>
+        <Topbar email={session.email} waitingAlerts={session.waitingAlerts} />
         <main>{children}</main>
       </div>
     </div>

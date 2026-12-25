@@ -4,9 +4,9 @@ import { Globe, Smartphone, TabletSmartphone } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { Choice } from '@/components/assistant-choice';
 import { Step } from '@/components/assistant-step';
-import { Field } from '@/components/form';
 import { findApp } from '@/lib/push';
 import { type Devices, registerDevices } from '@/lib/push-actions';
+import { MobileChoice } from './mobile-choice';
 import type { StepProps } from './step';
 
 type Props = Omit<StepProps, 'onNext'> & { onNext: (devices: Devices) => void };
@@ -54,52 +54,30 @@ export function DevicesStep({ app, onBack, onNext }: Props) {
           checked={web}
           onChange={(checked) => setDevices({ ...devices, web: checked })}
         />
-        <Choice
+        <MobileChoice
+          id="android"
           icon={Smartphone}
           name="App Android"
-          checked={android !== undefined}
-          onChange={(checked) =>
-            setDevices({ ...devices, android: checked ? (saved.android ?? '') : undefined })
+          label="Nom du package"
+          hint={
+            <>
+              <code>applicationId</code>, dans <code>build.gradle</code>.
+            </>
           }
-        >
-          <Field
-            id="android"
-            label="Nom du package"
-            hint={
-              <>
-                <code>applicationId</code>, dans <code>build.gradle</code>.
-              </>
-            }
-            placeholder="fr.entreprise.app"
-            value={android}
-            onChange={(e) => setDevices({ ...devices, android: e.target.value.trim() })}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-          />
-        </Choice>
-        <Choice
+          value={android}
+          saved={saved.android}
+          onChange={(value) => setDevices({ ...devices, android: value })}
+        />
+        <MobileChoice
+          id="ios"
           icon={TabletSmartphone}
           name="App iPhone et iPad"
-          checked={ios !== undefined}
-          onChange={(checked) =>
-            setDevices({ ...devices, ios: checked ? (saved.ios ?? '') : undefined })
-          }
-        >
-          <Field
-            id="ios"
-            label="Bundle ID"
-            hint="Dans Xcode, onglet Signing & Capabilities."
-            placeholder="fr.entreprise.app"
-            value={ios}
-            onChange={(e) => setDevices({ ...devices, ios: e.target.value.trim() })}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-          />
-        </Choice>
+          label="Bundle ID"
+          hint="Dans Xcode, onglet Signing & Capabilities."
+          value={ios}
+          saved={saved.ios}
+          onChange={(value) => setDevices({ ...devices, ios: value })}
+        />
       </div>
     </Step>
   );

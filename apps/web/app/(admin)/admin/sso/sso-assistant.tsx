@@ -3,15 +3,14 @@
 import { useEffect, useState } from 'react';
 import { Assistant } from '@/components/assistant';
 import { useAssistant } from '@/components/use-assistant';
-import { formatDay } from '@/lib/microsoft';
 import { type Outcome, type ProviderId, providerOf } from '@/lib/sso-providers';
 import type { Sso } from '@/lib/types';
 import { PasswordsStep } from './passwords-step';
+import { progress, type StepId } from './progress';
 import { ProviderStep } from './provider-step';
 import { SettingsStep } from './settings-step';
+import { SsoButtons } from './sso-buttons';
 import { TrialStep } from './trial-step';
-
-type StepId = 'provider' | 'settings' | 'trial' | 'passwords';
 
 interface Props {
   sso: Sso;
@@ -43,51 +42,12 @@ export function SsoAssistant({ sso, email, callback, outcome }: Props) {
 
   return (
     <>
-      <div className="submit">
-        {!ready && (
-          <button type="button" onClick={() => open(draft ? 'trial' : 'provider')}>
-            {draft ? 'Terminer la configuration' : 'Configurer la connexion'}
-          </button>
-        )}
-        {link && (
-          <button type="button" className={ready ? undefined : 'secondary'} onClick={() => open('settings')}>
-            Modifier
-          </button>
-        )}
-        {ready && (
-          <button type="button" className="secondary" onClick={() => open('passwords')}>
-            Régler les mots de passe
-          </button>
-        )}
-      </div>
+      <SsoButtons sso={sso} onOpen={open} />
 
       <Assistant
         title="Compte de l'entreprise"
         subject="Pour toutes les personnes invitées"
-        steps={[
-          {
-            id: 'provider',
-            label: 'Fournisseur',
-            detail: link?.name,
-            done: link !== null,
-            locked: false,
-          },
-          {
-            id: 'settings',
-            label: 'Réglages',
-            detail: link?.expiresOn ? `Jusqu'au ${formatDay(link.expiresOn)}` : undefined,
-            done: link !== null,
-            locked: !link && step === 'provider',
-          },
-          { id: 'trial', label: 'Essai', done: ready, locked: !link },
-          {
-            id: 'passwords',
-            label: 'Mots de passe',
-            detail: ready ? (live.required ? 'Désactivés' : 'Acceptés aussi') : undefined,
-            done: ready && live.required,
-            locked: !ready,
-          },
-        ]}
+        steps={progress(sso, step)}
         assistant={assistant}
       >
         {step === 'provider' && (

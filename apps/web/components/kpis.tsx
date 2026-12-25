@@ -1,9 +1,10 @@
-import { formatCount, formatDecimal, formatDuration, formatShare, plural } from '@/lib/format';
-import { formatMoment } from '@/lib/format-date';
-import type { Stats } from '@/lib/types';
 import { Delta } from '@/components/delta';
 import { Tile } from '@/components/kpi-tile';
+import { QueueTile } from '@/components/queue-tile';
 import { deliveryOf, sentOf, successOf, untrackedOf } from '@/components/rates';
+import { SentTile } from '@/components/sent-tile';
+import { formatCount, formatDecimal, formatDuration, formatShare, plural } from '@/lib/format';
+import type { Stats } from '@/lib/types';
 
 export function Kpis({ totals, previous, queue, tracking, timezone }: Stats) {
   const sent = sentOf(totals);
@@ -11,29 +12,10 @@ export function Kpis({ totals, previous, queue, tracking, timezone }: Stats) {
   const pushes = (totals?.push ?? 0) + (totals?.skipped ?? 0);
   const settled = (totals?.delivered ?? 0) + (totals?.rejected ?? 0);
   const pending = totals ? totals.email - untrackedOf(totals) - settled : 0;
-  const waitingFor = queue.oldest
-    ? (Date.now() - new Date(queue.oldest).getTime()) / 1_000
-    : null;
 
   return (
     <dl className="kpis">
-      <Tile
-        label="Messages envoyés"
-        value={formatCount(sent)}
-        delta={<Delta now={sent} before={sentOf(previous)} />}
-        lead
-      >
-        {sent > 0 && (
-          <span className="share" aria-hidden>
-            <i className="key-email" style={{ flexGrow: totals!.email }} />
-            <i className="key-push" style={{ flexGrow: totals!.push }} />
-          </span>
-        )}
-        <span className="legend">
-          <span className="key-email">{plural(totals?.email ?? 0, 'email', 'emails')}</span>
-          <span className="key-push">{formatCount(totals?.push ?? 0)} push</span>
-        </span>
-      </Tile>
+      <SentTile totals={totals} previous={previous} />
       <Tile
         label="Taux de réussite"
         value={formatShare(sent, sent + failed)}
@@ -93,14 +75,7 @@ export function Kpis({ totals, previous, queue, tracking, timezone }: Stats) {
           {pushes > 0 && <>{formatShare(totals?.skipped ?? 0, pushes)} des push demandés</>}
         </Tile>
       )}
-      <Tile label="En attente en ce moment" value={formatCount(queue.waiting)}>
-        {waitingFor === null
-          ? 'Tout est parti'
-          : `Le plus ancien attend depuis ${formatDuration(waitingFor)}`}
-        {queue.retrying > 0 && `, ${formatCount(queue.retrying)} en nouvel essai`}
-        {queue.next &&
-          `. ${plural(queue.planned, 'message prévu', 'messages prévus')}, à partir du ${formatMoment(queue.next, timezone)}`}
-      </Tile>
+      <QueueTile queue={queue} timezone={timezone} />
     </dl>
   );
 }

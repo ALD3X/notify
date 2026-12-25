@@ -4,14 +4,12 @@ import { useState, useTransition } from 'react';
 import { Todo } from '@/components/assistant-choice';
 import { Step } from '@/components/assistant-step';
 import { CopyBlock } from '@/components/copy-block';
-import { Field } from '@/components/form';
 import { saveSso } from '@/lib/sso-actions';
 import { issuerOf, type ProviderId, tenantOf } from '@/lib/sso-providers';
 import type { SsoLink } from '@/lib/types';
 import { GUIDES } from './guides';
-
-const GUID = '00000000-0000-0000-0000-000000000000';
-const RAW = { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false } as const;
+import { SecretFields } from './secret-fields';
+import { type FieldLink, IdentifierFields, type SettingName } from './settings-fields';
 
 interface Props {
   provider: ProviderId;
@@ -23,6 +21,7 @@ interface Props {
   onNext: (changed: boolean) => void;
 }
 
+/** Ce qu'un administrateur recopie de chez le fournisseur. */
 export function SettingsStep({ provider, link, callback, onBack, onNext }: Props) {
   const guide = GUIDES[provider];
   const [input, setInput] = useState({
@@ -37,7 +36,7 @@ export function SettingsStep({ provider, link, callback, onBack, onNext }: Props
   const issuer = issuerOf(provider, input.address);
   const known = link?.issuer === issuer && link.clientId === input.clientId;
 
-  const field = (name: keyof typeof input) => ({
+  const field = (name: SettingName): FieldLink => ({
     id: name,
     value: input[name],
     onChange: (e: { target: { value: string } }) =>
@@ -84,69 +83,10 @@ export function SettingsStep({ provider, link, callback, onBack, onNext }: Props
           <CopyBlock label="Adresse de retour" text={callback} />
         </Todo>
         <Todo title={provider === 'microsoft' ? 'Copiez ses deux identifiants' : 'Copiez son identifiant'}>
-          <Field
-            label={guide.client}
-            placeholder={provider === 'microsoft' ? GUID : undefined}
-            {...RAW}
-            {...field('clientId')}
-            required
-          />
-          {provider === 'microsoft' && (
-            <Field
-              label="ID de l'annuaire (locataire)"
-              placeholder={GUID}
-              {...RAW}
-              {...field('address')}
-              required
-            />
-          )}
-          {provider === 'other' && (
-            <>
-              <Field
-                label="Adresse du fournisseur (issuer)"
-                placeholder="https://connexion.entreprise.fr"
-                type="url"
-                {...RAW}
-                {...field('address')}
-                required
-              />
-              <Field
-                label="Son nom, sur le bouton de connexion"
-                placeholder="Okta"
-                maxLength={40}
-                {...field('name')}
-                required
-              />
-            </>
-          )}
+          <IdentifierFields provider={provider} field={field} />
         </Todo>
         <Todo title="Copiez son secret client">
-          <p>{guide.secret}</p>
-          <Field
-            label="Valeur du secret"
-            hint={
-              known
-                ? 'Laissez vide pour garder le secret actuel.'
-                : 'Il sera chiffré. Plus personne ne pourra le relire.'
-            }
-            type="password"
-            {...RAW}
-            {...field('secret')}
-            required={!known}
-          />
-          {provider !== 'google' && (
-            <Field
-              label="Date d'expiration"
-              hint={
-                provider === 'microsoft'
-                  ? 'Affichée à côté de la valeur. Une alerte vous préviendra 30 jours avant.'
-                  : 'Laissez vide si ce secret n’expire pas. Sinon, une alerte vous préviendra 30 jours avant.'
-              }
-              type="date"
-              {...field('expiresOn')}
-              required={provider === 'microsoft'}
-            />
-          )}
+          <SecretFields provider={provider} field={field} known={known} />
         </Todo>
       </ol>
     </Step>

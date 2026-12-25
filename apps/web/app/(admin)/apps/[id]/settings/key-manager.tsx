@@ -6,20 +6,13 @@ import { NewKey } from '@/components/new-key';
 import { createKey, revokeKey } from '@/lib/app-actions';
 import type { Rights } from '@/lib/types';
 import { useFormAction } from '@/lib/use-form-action';
-
-interface KeyRow {
-  id: string;
-  name: string;
-  hint: string;
-  created: string;
-  lastUsed: string | null;
-}
+import { AccessKey, type AccessKeyInfo } from './access-key';
 
 interface Props {
   app: string;
   rights: Rights;
   notifyUrl: string;
-  keys: KeyRow[];
+  keys: AccessKeyInfo[];
 }
 
 export function KeyManager({ app, rights, notifyUrl, keys }: Props) {
@@ -42,48 +35,16 @@ export function KeyManager({ app, rights, notifyUrl, keys }: Props) {
         <p>Aucune clé : cette app ne peut rien envoyer.</p>
       ) : (
         <ul className="keys">
-          {keys.map((key) => (
-            <li key={key.id}>
-              <div>
-                <strong>{key.name}</strong>
-                {key.hint && <code>{key.hint}…</code>}
-                <p>
-                  Créée le {key.created}.{' '}
-                  {key.lastUsed ? `Dernier appel le ${key.lastUsed}.` : 'Jamais utilisée.'}
-                </p>
-              </div>
-              {confirming === key.id ? (
-                <div className="confirm">
-                  <p>Les appels avec cette clé seront refusés tout de suite.</p>
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={revoking}
-                    onClick={() => revoke(key.id)}
-                  >
-                    Révoquer la clé
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setConfirming(null)}
-                  >
-                    Annuler
-                  </button>
-                </div>
-              ) : (
-                rights.delete && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    aria-label={`Révoquer la clé ${key.name}`}
-                    onClick={() => setConfirming(key.id)}
-                  >
-                    Révoquer
-                  </button>
-                )
-              )}
-            </li>
+          {keys.map((row) => (
+            <AccessKey
+              key={row.id}
+              row={row}
+              canRevoke={rights.delete}
+              confirming={confirming === row.id}
+              revoking={revoking}
+              onAsk={setConfirming}
+              onRevoke={revoke}
+            />
           ))}
         </ul>
       )}

@@ -1,5 +1,6 @@
 export * from './access';
 export * from './stats';
+export * from './totals';
 export * from './sends';
 export * from './messages';
 export * from './preview';

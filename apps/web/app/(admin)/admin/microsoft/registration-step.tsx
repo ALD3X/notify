@@ -7,6 +7,7 @@ import { Field } from '@/components/form';
 import { ENTRA_URL } from '@/lib/microsoft';
 import { saveRegistration } from '@/lib/microsoft-actions';
 import type { MicrosoftLink, RegistrationInput } from '@/lib/types';
+import { SecretTodo } from './secret-todo';
 
 const GUID = '00000000-0000-0000-0000-000000000000';
 const RAW = { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false } as const;
@@ -86,27 +87,7 @@ export function RegistrationStep({ link, onNext }: Props) {
             required
           />
         </Todo>
-        <Todo title={link ? 'Créez un nouveau secret client' : 'Créez un secret client'}>
-          <p>
-            Dans Certificats et secrets. Copiez tout de suite sa <strong>Valeur</strong> :
-            Microsoft ne la montre qu&apos;une fois.
-          </p>
-          <Field
-            label="Valeur du secret"
-            hint={known ? 'Laissez vide pour garder le secret actuel.' : 'Il sera chiffré. Plus personne ne pourra le relire.'}
-            type="password"
-            {...RAW}
-            {...field('secret')}
-            required={!known}
-          />
-          <Field
-            label="Date d'expiration"
-            hint="Affichée à côté de la valeur. Le dashboard vous préviendra 30 jours avant."
-            type="date"
-            {...field('expiresOn')}
-            required
-          />
-        </Todo>
+        <SecretTodo renew={link !== null} known={known} field={field} />
       </ol>
     </Step>
   );

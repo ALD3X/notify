@@ -4,7 +4,7 @@ import { Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAssistant } from '@/components/use-assistant';
 
-interface StepInfo<Id extends string> {
+export interface StepInfo<Id extends string> {
   id: Id;
   label: string;
   /** Ce qu'elle a donné. */

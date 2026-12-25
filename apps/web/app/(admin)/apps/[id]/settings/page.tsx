@@ -1,4 +1,3 @@
-import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { getApp, getSession } from '@/lib/api';
 import { NOTIFY_URL } from '@/lib/api-call';
@@ -8,10 +7,10 @@ import { DeleteApp } from './delete-app';
 import { HoursForm } from './hours-form';
 import { KeyManager } from './key-manager';
 import { LimitForm } from './limit-form';
-import { PushPanel } from './push/push-panel';
-import { SenderForm } from './sender-form';
-import { SendersForm } from './senders-form';
+import { MicrosoftPanel } from './microsoft-panel';
 import { PauseButton } from './pause-button';
+import { PushPanel } from './push/push-panel';
+import { SenderPanel } from './sender-panel';
 
 export default async function SettingsPage({ params }: PageProps<'/apps/[id]/settings'>) {
   const [app, { admin }] = await Promise.all([getApp((await params).id), getSession()]);
@@ -38,53 +37,9 @@ export default async function SettingsPage({ params }: PageProps<'/apps/[id]/set
         />
       </Panel>
 
-      <Panel
-        title="Expéditeur des emails"
-        aside={
-          rights.write && (
-            <Link href={`/apps/${app.id}/settings/style`} className="button secondary">
-              Logo, couleur et pied de page
-            </Link>
-          )
-        }
-      >
-        {rights.write ? (
-          <SenderForm
-            id={app.id}
-            senderName={app.senderName}
-            senderEmail={app.senderEmail}
-            provider={app.provider}
-            microsoft={app.microsoft}
-          />
-        ) : (
-          <p>
-            {app.senderName} <code>{app.senderEmail}</code>
-            {app.provider === 'microsoft' && ', par Microsoft 365'}
-          </p>
-        )}
-      </Panel>
+      <SenderPanel app={app} />
 
-      {(app.microsoft || app.senders.length > 0 || admin) && (
-        <Panel
-          id="microsoft"
-          title="Adresses Microsoft 365"
-          description="Les boîtes depuis lesquelles cette app peut écrire : une adresse partagée, ou celle de la personne qui envoie l'email. Toute autre adresse est refusée."
-        >
-          {!app.microsoft ? (
-            <p>
-              Le service n&apos;est pas encore relié à Microsoft 365.{' '}
-              {admin && <Link href="/admin/microsoft">Le relier</Link>}
-            </p>
-          ) : admin ? (
-            <SendersForm app={app.id} senders={app.senders} />
-          ) : (
-            <>
-              <p>{app.senders.join(', ') || 'Aucune adresse pour le moment.'}</p>
-              <p className="hint">Seul un administrateur peut changer cette liste.</p>
-            </>
-          )}
-        </Panel>
-      )}
+      <MicrosoftPanel app={app} admin={admin} />
 
       <Panel
         title="Horaires d'envoi"

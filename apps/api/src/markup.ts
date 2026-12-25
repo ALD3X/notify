@@ -1,3 +1,5 @@
+// Le « texte simple » des emails. Il connaît **le gras**, [un lien](https://exemple.fr), les
+// listes (- un point) et les titres (# un titre). Tout le reste s'affiche tel quel.
 import { renderLink } from './link.js';
 import { inline, LINK_OR_VARIABLE, read, type Writer } from './markup-read.js';
 import { escapeHtml, render } from './render.js';

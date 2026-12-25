@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 
-export const BURST = 4; // le nombre d'envois que Microsoft accepte en même temps pour une boîte
+const BURST = 4; // le nombre d'envois que Microsoft accepte en même temps pour une boîte
 
 /** Microsoft limite le rythme de chaque boîte : chacune sert un email à la fois. */
 @Injectable()

@@ -33,17 +33,14 @@ export class PushProcessor extends WorkerHost {
     if (!n) return;
     const attempt = job.attemptsMade + 1;
 
-    const devices =
-      job.data.devices ?? (await this.devices.devicesOf(n.app_id, n.user_id));
+    const devices = job.data.devices ?? (await this.devices.devicesOf(n.app_id, n.user_id));
     if (!devices.length) {
       await this.statuses.mark(n.id, 'skipped', attempt, 'Aucun appareil enregistré');
       return;
     }
 
     if (process.env.DRY_RUN === 'true') {
-      this.log.log(
-        `[DRY_RUN] ${n.app_id} → ${devices.length} appareil(s) : ${n.title}`,
-      );
+      this.log.log(`[DRY_RUN] ${n.app_id} → ${devices.length} appareil(s) : ${n.title}`);
       await this.statuses.mark(n.id, 'sent', attempt);
       return;
     }

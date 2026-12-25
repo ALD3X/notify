@@ -1,4 +1,4 @@
-import { CLIENT_ID, SECRET, TENANT } from '../microsoft.mjs';
+import { CLIENT_ID, SECRET, TENANT } from '../microsoft-registration.mjs';
 
 export const registration = { tenant: TENANT, clientId: CLIENT_ID, secret: SECRET };
 export const mail = {

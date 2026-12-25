@@ -5,7 +5,7 @@ import { missing } from '../fill.js';
 import type { Recipient } from './accepted.js';
 import type { Planned } from './plan.js';
 
-export const MAX_WAITING = 100_000; // d'une app suspendue. Ensuite, l'API refuse
+const MAX_WAITING = 100_000; // d'une app suspendue. Ensuite, l'API refuse
 
 /** Protège des envois en masse que personne n'a voulus. */
 @Injectable()

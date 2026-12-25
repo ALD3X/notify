@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { transaction } from '../db.js';
 
 /** Une règle ne montre à personne une app que ses rôles lui cachent. */
-export const CAN_READ = `EXISTS (
+const CAN_READ = `EXISTS (
   SELECT FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
   LEFT JOIN permissions pe ON pe.role_id = ro.id
   WHERE ur.email = p.email

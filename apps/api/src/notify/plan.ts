@@ -20,7 +20,7 @@ export interface Planned extends Template {
 /** Ce qu'une demande dit pour toutes les personnes. */
 export type CommonInput = Pick<NotifyDto, 'event' | 'from' | 'ttl' | 'sendAt' | 'attachments'>;
 
-export const YEAR = 366 * 86_400_000;
+const YEAR = 366 * 86_400_000;
 
 export function readDate(iso: string): Date {
   const date = new Date(iso);

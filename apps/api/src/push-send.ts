@@ -3,7 +3,7 @@ import { diagnose, type Diagnosis } from './fcm-errors.js';
 import type { Device, NotificationRow } from './notify/notification.js';
 
 /** Un appareil qui n'a pas reçu le push, et pourquoi. */
-export type PushFailure = { device: Device } & Diagnosis;
+type PushFailure = { device: Device } & Diagnosis;
 
 /** Envoie le push à ces appareils, et dit lesquels ne l'ont pas eu. */
 export async function sendToDevices(messaging: Messaging, n: NotificationRow, devices: Device[]) {

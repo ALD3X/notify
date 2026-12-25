@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { requestToken } from '../../dist/microsoft/token.js';
-import { fakeMicrosoft, OBJECT_ID } from '../microsoft.mjs';
+import { OBJECT_ID } from '../microsoft-registration.mjs';
+import { fakeMicrosoft } from '../microsoft.mjs';
 import { registration } from './microsoft-mail.mjs';
 
 let microsoft;

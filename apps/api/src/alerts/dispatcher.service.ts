@@ -9,7 +9,7 @@ import { alone, LOCKS } from '../db.js';
 import { AlertDelivery } from './delivery.service.js';
 import { AlertPlanner } from './planner.service.js';
 
-export const EVERY = 15_000;
+const EVERY = 15_000;
 
 /**
  * Prévient les bonnes personnes. Les règles sont comparées aux alertes ouvertes à chaque

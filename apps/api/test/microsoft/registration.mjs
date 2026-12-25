@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CLIENT_ID, OBJECT_ID, SECRET, TENANT } from '../microsoft.mjs';
+import { CLIENT_ID, OBJECT_ID, SECRET, TENANT } from '../microsoft-registration.mjs';
 import {
   admin,
   clearAlerts,

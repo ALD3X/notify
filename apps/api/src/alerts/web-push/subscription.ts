@@ -17,7 +17,7 @@ export const DAY = 24 * 3600;
  * Les services de push des navigateurs. L'adresse vient du navigateur de la personne : sans
  * cette liste, elle pourrait faire appeler n'importe quelle adresse du réseau par l'API.
  */
-export const PUSH_SERVICES = ['googleapis.com', 'google.com', 'mozilla.com', 'apple.com', 'windows.com'];
+const PUSH_SERVICES = ['googleapis.com', 'google.com', 'mozilla.com', 'apple.com', 'windows.com'];
 
 export const isPushService = (endpoint: string): boolean => {
   const url = URL.parse(endpoint);

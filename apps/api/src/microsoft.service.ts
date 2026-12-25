@@ -9,7 +9,7 @@ import { type Registration, requestToken, type Token } from './microsoft/token.j
 import { MailboxTurns } from './microsoft/turns.service.js';
 import { escapeHtml } from './render.js';
 
-export const EARLY = 5 * 60; // secondes : un jeton se renouvelle un peu avant sa fin
+const EARLY = 5 * 60; // secondes : un jeton se renouvelle un peu avant sa fin
 
 /** SQL : le message (alias n) de l'app (alias a) passe par Microsoft 365. */
 export const BY_MICROSOFT =

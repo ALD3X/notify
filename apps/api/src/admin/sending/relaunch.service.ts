@@ -6,7 +6,7 @@ import { NEXT_DUE, PLANNED } from '../../schedule.js';
 import { type LogFilter, MATCHES, matching, RESENDABLE } from '../log-matching.js';
 import { resolvePeriod } from '../period.js';
 
-export type Moved = { id: string; channel: Channel; dueAt: Date };
+type Moved = { id: string; channel: Channel; dueAt: Date };
 
 /** Fait partir des messages à une autre date que prévu. */
 @Injectable()

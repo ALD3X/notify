@@ -1,0 +1,15 @@
+{{- $c := dict "root" $ "name" "api" "port" 3100 -}}
+{{- if and .Values.metrics.enabled .Values.metrics.podMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}-api
+  labels:
+    {{- include "notify.labels" $c | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "notify.selector" $c | nindent 6 }}
+  podMetricsEndpoints:
+    - port: metrics
+{{- end }}

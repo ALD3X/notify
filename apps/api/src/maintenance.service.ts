@@ -7,7 +7,7 @@ import { RekeyService } from './rekey.service.js';
 import { MINUTE } from './time.js';
 
 /** Le temps qu'une mise à jour remplace les anciens serveurs, qui n'ont pas la nouvelle clé. */
-export const REKEY_AFTER = 5 * MINUTE;
+const REKEY_AFTER = 5 * MINUTE;
 
 @Injectable()
 export class MaintenanceService

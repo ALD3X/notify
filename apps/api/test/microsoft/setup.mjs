@@ -1,5 +1,6 @@
 import { after } from 'node:test';
-import { CLIENT_ID, fakeMicrosoft, SECRET, TENANT } from '../microsoft.mjs';
+import { CLIENT_ID, SECRET, TENANT } from '../microsoft-registration.mjs';
+import { fakeMicrosoft } from '../microsoft.mjs';
 import { admin, send, start } from '../service.mjs';
 
 export const microsoft = await fakeMicrosoft();

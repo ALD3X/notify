@@ -45,6 +45,9 @@ export function nextStep({ app, key, reported, canChange }: Alert, admin = false
   if (admin && !app && ['refused:microsoft', 'microsoft-key'].includes(key)) {
     return { href: '/admin/microsoft', text: 'Changer le secret de Microsoft 365' };
   }
+  if (admin && !app && ['sso', 'sso-key'].includes(key)) {
+    return { href: '/admin/sso', text: "Corriger la connexion d'entreprise" };
+  }
   if (!app || reported) return null;
   const page = `/apps/${encodeURIComponent(app)}`;
   const log = (state: string) => withQuery(`${page}/log`, { period: 'today', state });

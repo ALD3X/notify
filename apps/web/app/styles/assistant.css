@@ -362,6 +362,7 @@
 }
 
 .todo .drop,
+.todo .copy-block,
 .todo .field {
   margin-top: 0.75rem;
 }

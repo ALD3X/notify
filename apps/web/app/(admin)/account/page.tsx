@@ -54,7 +54,14 @@ export default async function AccountPage() {
         </Panel>
       ) : (
         <Panel title="Connexion">
-          <p>Vous vous connectez avec {sso}, sans mot de passe propre à ce dashboard.</p>
+          {sso ? (
+            <p>Vous vous connectez avec {sso}, sans mot de passe propre à ce dashboard.</p>
+          ) : (
+            <p>
+              Vous n&apos;avez pas de mot de passe, et le compte de l&apos;entreprise n&apos;ouvre
+              plus ce dashboard. Demandez un lien à un administrateur avant de vous déconnecter.
+            </p>
+          )}
         </Panel>
       )}
     </>

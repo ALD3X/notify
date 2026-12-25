@@ -109,3 +109,19 @@ test('un refus ramène à la connexion, qui dit pourquoi', async () => {
   await expect(back()).rejects.toThrow('redirection /login?refus=down');
   expect(jar.set).not.toHaveBeenCalled();
 });
+
+test("un essai ramène l'administrateur à l'assistant, sans ouvrir d'autre session", async () => {
+  jar.get.mockReturnValue({ value: JSON.stringify({ ...flow, trial: true }) });
+  for (const [answer, outcome] of [
+    [Response.json({ mine: true }), 'ok'],
+    [Response.json({ mine: false }), 'other_account'],
+    [Response.json({ message: 'secret', code: 'secret' }, { status: 403 }), 'secret'],
+    [new Response('panne', { status: 502 }), 'down'],
+  ] as const) {
+    api.mockResolvedValue(answer);
+    await expect(back()).rejects.toThrow(`redirection /admin/sso?essai=${outcome}`);
+  }
+  expect(String(api.mock.lastCall![0])).toMatch(/\/admin\/sso\/trial\/finish$/);
+  expect(sent().flow).toEqual(flow);
+  expect(jar.set).not.toHaveBeenCalled();
+});

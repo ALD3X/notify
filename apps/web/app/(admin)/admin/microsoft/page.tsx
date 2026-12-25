@@ -1,10 +1,9 @@
-import type { ReactNode } from 'react';
+import { Fact, SecretLife } from '@/components/facts';
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { Table } from '@/components/table';
 import { appPath, getMicrosoft, getSession } from '@/lib/api';
-import { formatDateTime, plural } from '@/lib/format';
-import { daysLeft, formatDay } from '@/lib/microsoft';
+import { formatDateTime } from '@/lib/format';
 import type { MicrosoftLink } from '@/lib/types';
 import { MicrosoftAssistant } from './microsoft-assistant';
 import { RemoveRegistration } from './remove-registration';
@@ -75,7 +74,6 @@ export default async function MicrosoftPage() {
 }
 
 function Registration({ link, timezone }: { link: MicrosoftLink; timezone: string }) {
-  const days = daysLeft(link.expiresOn, timezone);
   return (
     <dl className="facts">
       <Fact name="Annuaire">
@@ -85,15 +83,7 @@ function Registration({ link, timezone }: { link: MicrosoftLink; timezone: strin
         <code>{link.clientId}</code>
       </Fact>
       <Fact name="Secret client">
-        {days > 30 ? (
-          <>Valable jusqu&apos;au {formatDay(link.expiresOn)}</>
-        ) : (
-          <span className={days > 7 ? 'badge warning' : 'badge error'}>
-            {days > 0
-              ? `Expire dans ${plural(days, 'jour', 'jours')}`
-              : `Expiré depuis le ${formatDay(link.expiresOn)}`}
-          </span>
-        )}
+        <SecretLife expiresOn={link.expiresOn} timezone={timezone} />
         <p>
           Déposé le {formatDateTime(link.savedAt, timezone)} par {link.savedBy}.
         </p>
@@ -116,12 +106,3 @@ function Registration({ link, timezone }: { link: MicrosoftLink; timezone: strin
     </dl>
   );
 }
-
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div>
-    <dt>{name}</dt>
-    <dd>
-      <div>{children}</div>
-    </dd>
-  </div>
-);

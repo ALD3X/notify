@@ -96,7 +96,7 @@ test("les rôles cochés montrent aussitôt ce qu'ils permettent ensemble", asyn
 
 test("une invitation refusée garde ce qui a été saisi", async () => {
   vi.mocked(invite).mockResolvedValue({ error: 'Cette personne a déjà un accès.' });
-  render(<InviteForm roles={roles} timezone="Europe/Paris" />);
+  render(<InviteForm roles={roles} timezone="Europe/Paris" sso={null} passwords />);
   await userEvent.type(screen.getByLabelText('Email'), 'lea@exemple.fr');
   await userEvent.click(box(/^Support/));
   await click("Créer le lien d'invitation");
@@ -113,7 +113,7 @@ test("l'invitation donne un lien à transmettre", async () => {
       expiresAt: '2026-12-31T10:00:00Z',
     },
   });
-  render(<InviteForm roles={roles} timezone="Europe/Paris" />);
+  render(<InviteForm roles={roles} timezone="Europe/Paris" sso={null} passwords />);
   await userEvent.type(screen.getByLabelText('Email'), 'lea@exemple.fr');
   await userEvent.click(box(/^Support/));
   await click("Créer le lien d'invitation");
@@ -123,13 +123,33 @@ test("l'invitation donne un lien à transmettre", async () => {
   expect(vi.mocked(invite).mock.calls[0][0]).toEqual(['r2']);
 });
 
+test("si l'entreprise impose son compte, l'invitation n'a pas de lien à transmettre", async () => {
+  vi.mocked(invite).mockResolvedValue({
+    link: {
+      email: 'lea@exemple.fr',
+      url: 'https://notifications.exemple.fr/invitation#jeton',
+      expiresAt: '2026-12-31T10:00:00Z',
+    },
+  });
+  render(<InviteForm roles={roles} timezone="Europe/Paris" sso="Microsoft" passwords={false} />);
+  await userEvent.type(screen.getByLabelText('Email'), 'lea@exemple.fr');
+  await userEvent.click(box(/^Support/));
+  await click("Donner l'accès");
+  expect(await screen.findByText(/peut entrer avec son compte Microsoft/)).toBeTruthy();
+  expect(screen.getByLabelText('Adresse à transmettre').textContent).toBe(
+    'https://notifications.exemple.fr',
+  );
+  expect(document.body.textContent).not.toContain('jeton');
+});
+
 test("la page d'invitation lit le jeton du lien et montre à qui il s'adresse", async () => {
   location.hash = '#jeton-du-lien';
   vi.mocked(readInvitation).mockResolvedValue({ email: 'lea@exemple.fr' });
   vi.mocked(acceptInvitation).mockResolvedValue({ error: 'Trop court.' });
-  render(<InvitationForm />);
+  render(<InvitationForm sso="Microsoft" />);
   expect(await screen.findByDisplayValue('lea@exemple.fr')).toBeTruthy();
   expect(readInvitation).toHaveBeenCalledWith('jeton-du-lien');
+  expect(screen.getByRole('link', { name: 'Se connecter avec Microsoft' })).toBeTruthy();
   await userEvent.type(screen.getByLabelText('Mot de passe'), 'un mot de passe assez long');
   await click('Enregistrer et se connecter');
   expect(vi.mocked(acceptInvitation).mock.calls[0][0]).toBe('jeton-du-lien');
@@ -138,7 +158,7 @@ test("la page d'invitation lit le jeton du lien et montre à qui il s'adresse", 
 
 test('un lien expiré mène à la connexion', async () => {
   vi.mocked(readInvitation).mockResolvedValue({ error: 'Ce lien a expiré.' });
-  render(<InvitationForm />);
+  render(<InvitationForm sso={null} />);
   expect((await screen.findByRole('alert')).textContent).toBe('Ce lien a expiré.');
   expect(screen.getByRole('link', { name: 'Se connecter' })).toBeTruthy();
 });

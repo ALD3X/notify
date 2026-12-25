@@ -424,7 +424,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
       `WITH forgotten AS (
          UPDATE alerts SET resolved_at = now(), forgotten = true
          WHERE resolved_at IS NULL
-           AND (reported OR key IN ('refused:apns', 'refused:call', 'unknown-event', 'blanks', 'silence'))
+           AND (reported OR key IN ('refused:apns', 'refused:call', 'unknown-event', 'blanks', 'silence', 'sso'))
            AND last_at < now() - CASE WHEN level >= 'error' THEN interval '7 days'
              ELSE interval '1 day' END
          RETURNING id

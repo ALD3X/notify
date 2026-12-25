@@ -19,6 +19,7 @@ import { type LogFilter, LogService, STATES } from './log.service.js';
 import { NewPasswordDto } from './login.controller.js';
 import { PeriodQuery } from './period.js';
 import { Me, Needs, refusal, type Session, SessionGuard } from './session.js';
+import { SsoService } from './sso.service.js';
 import { StatsService } from './stats.service.js';
 
 export class ChangePasswordDto extends NewPasswordDto {
@@ -52,6 +53,7 @@ function readable(access: Access, app?: string): string[] | null {
 export class AdminController {
   constructor(
     private readonly auth: AuthService,
+    private readonly sso: SsoService,
     private readonly stats: StatsService,
     private readonly log: LogService,
     private readonly history: HistoryService,
@@ -65,9 +67,13 @@ export class AdminController {
   }
 
   @Get('session')
-  async session(@Me() { email, access }: Session) {
+  async session(@Me() { email, password, access }: Session) {
+    const { sso, passwords } = this.sso.options();
     return {
       email,
+      sso,
+      passwords,
+      password: password && passwords,
       admin: access.admin,
       createApps: access.can('write'),
       timezone: timezone(),

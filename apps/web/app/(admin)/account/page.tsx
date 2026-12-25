@@ -9,11 +9,12 @@ import { PasswordForm } from './password-form';
 export const metadata: Metadata = { title: 'Votre compte' };
 
 export default async function AccountPage() {
-  const [apps, { email, admin, timezone }, { publicKey, devices }] = await Promise.all([
+  const [apps, session, { publicKey, devices }] = await Promise.all([
     getApps(),
     getSession(),
     getAlertDevices(),
   ]);
+  const { email, admin, timezone, sso, password } = session;
   return (
     <>
       <PageHeader title="Votre compte" description={email} />
@@ -44,12 +45,18 @@ export default async function AccountPage() {
           />
         </Panel>
       )}
-      <Panel
-        title="Mot de passe"
-        description="En changer déconnecte vos autres appareils, pas celui-ci."
-      >
-        <PasswordForm email={email} />
-      </Panel>
+      {password ? (
+        <Panel
+          title="Mot de passe"
+          description="En changer déconnecte vos autres appareils, pas celui-ci."
+        >
+          <PasswordForm email={email} />
+        </Panel>
+      ) : (
+        <Panel title="Connexion">
+          <p>Vous vous connectez avec {sso}, sans mot de passe propre à ce dashboard.</p>
+        </Panel>
+      )}
     </>
   );
 }

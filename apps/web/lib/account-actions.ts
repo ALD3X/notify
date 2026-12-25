@@ -1,10 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { mutate, type Result } from './api';
 import { text } from './form-data';
+import { origin } from './origin';
 import type { RoleInput } from './types';
 
 const userPath = (email: string) => `/users/${encodeURIComponent(email)}`;
@@ -27,10 +27,7 @@ async function newLink(
   email: string,
   { token, expiresAt }: { token: string; expiresAt: string },
 ): Promise<NewLink> {
-  const sent = await headers();
-  const host = sent.get('x-forwarded-host') ?? sent.get('host');
-  const protocol = sent.get('x-forwarded-proto')?.split(',')[0] ?? 'http';
-  return { email, url: `${protocol}://${host}/invitation#${token}`, expiresAt };
+  return { email, url: `${await origin()}/invitation#${token}`, expiresAt };
 }
 
 export interface InviteState {

@@ -11,6 +11,7 @@ import type {
   App,
   AppDetails,
   HistoryEntry,
+  LoginOptions,
   MessagesFile,
   Preview,
   PreviewInput,
@@ -141,6 +142,12 @@ export async function mutate<T = null>(
   const answer = JSON.parse(text);
   return { ok: false, error: readError(answer), status: res.status, link: answer.link };
 }
+
+/** Sans réponse de l'API, la page de connexion propose le mot de passe, qui dira pourquoi. */
+export const getLoginOptions = (): Promise<LoginOptions> =>
+  fetch(`${API_URL}/admin/login`, { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`${res.status}`))))
+    .catch(() => ({ sso: null, passwords: true }));
 
 /** Ce que la personne recevra, par le même code que les envois. Rien ne s'enregistre. */
 export const preview = (app: string, message: PreviewInput) =>

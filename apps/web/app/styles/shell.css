@@ -338,8 +338,24 @@ main > .notice {
   color: var(--blue-grey);
 }
 
-.login .form {
+.login .panel > p.form-error {
+  margin-top: 1rem;
+  color: var(--error);
+}
+
+.login .form,
+.sso,
+.login .panel > p.or {
   margin-top: 1.5rem;
+}
+
+.sso {
+  width: 100%;
+}
+
+.login .or + .form,
+.or + .sso {
+  margin-top: 0.75rem;
 }
 
 .message {

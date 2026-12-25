@@ -16,8 +16,18 @@ export interface App {
   rights: Rights;
 }
 
-export interface Session {
+/** Ce que propose la page de connexion. */
+export interface LoginOptions {
+  /** Le nom du compte d'entreprise, comme Microsoft. null s'il n'y en a pas. */
+  sso: string | null;
+  /** Faux si l'entreprise impose son compte. */
+  passwords: boolean;
+}
+
+export interface Session extends LoginOptions {
   email: string;
+  /** Cette personne se sert d'un mot de passe. */
+  password: boolean;
   /** Peut gérer les personnes et les rôles. */
   admin: boolean;
   createApps: boolean;
@@ -47,8 +57,10 @@ export interface User {
   email: string;
   /** Les identifiants de ses rôles. */
   roles: string[];
-  /** Faux tant que la personne n'a pas choisi son mot de passe. */
+  /** Faux tant que la personne n'est jamais venue. */
   active: boolean;
+  /** Se connecte avec le compte de l'entreprise. */
+  sso: boolean;
   invitedUntil: string | null;
   lastLoginAt: string | null;
 }

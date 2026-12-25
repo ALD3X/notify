@@ -95,11 +95,12 @@ export class AlertsService {
     if (rowCount) this.dispatcher.wake();
   }
 
-  /** Une action de cette personne vient de régler ces problèmes. */
-  async fixed(app: string, keys: string[], email: string) {
+  /** Ces problèmes viennent d'être réglés, par une action de cette personne ou tout seuls. */
+  async fixed(app: string | null, keys: string[], email: string | null) {
     const { rowCount } = await this.db.query(
       `UPDATE alerts SET resolved_at = now(), resolved_by = $3
-       WHERE app_id = $1 AND key = ANY($2) AND NOT reported AND resolved_at IS NULL`,
+       WHERE app_id IS NOT DISTINCT FROM $1 AND key = ANY($2) AND NOT reported
+         AND resolved_at IS NULL`,
       [app, keys, email],
     );
     if (rowCount) this.dispatcher.wake();

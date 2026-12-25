@@ -1,35 +1,14 @@
 'use server';
 
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { API_URL, mutate, SESSION_COOKIE } from './api';
+import { mutate, SESSION_COOKIE } from './api';
+import { openSession, post } from './session';
 
 const NO_ANSWER = 'Le service de notifications ne répond pas.';
 
-/** Les appels faits sans être connecté. */
-const post = (path: string, body: unknown) =>
-  fetch(`${API_URL}/admin${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-
 const failure = (res: Response) =>
   `Le service de notifications a renvoyé une erreur (${res.status}).`;
-
-async function openSession(res: Response): Promise<never> {
-  const { token, maxAge } = await res.json();
-  const protocol = (await headers()).get('x-forwarded-proto');
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: protocol?.startsWith('https') ?? false, // http seulement en local
-    sameSite: 'lax',
-    path: '/',
-    maxAge,
-  });
-  redirect('/');
-}
 
 export type LoginState = { error: string; email: string } | null;
 

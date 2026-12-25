@@ -241,6 +241,41 @@ L'historique garde qui a changé quoi, et quand.
 **Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
 administrateur, ou change le mot de passe d'un accès existant.
 
+## Se connecter avec le compte de l'entreprise
+
+Facultatif. Le dashboard peut accepter le compte Microsoft ou Google de l'entreprise, ou celui de tout
+autre fournisseur OpenID Connect : plus de mot de passe à retenir, et la double authentification de
+l'entreprise s'applique. Seules les personnes invitées entrent, avec les droits de leurs rôles.
+
+1. **Déclare le dashboard chez le fournisseur**, avec cette adresse de retour, de type web :
+   `https://<adresse du dashboard>/login/sso/callback`
+   - Microsoft, dans [Entra](https://entra.microsoft.com) : « App registrations », « New
+     registration », puis « Single tenant only ». L'adresse de retour s'ajoute ensuite dans
+     « Authentication », et la clé se crée dans « Certificates & secrets ».
+   - Google, dans [Google Auth Platform](https://console.cloud.google.com/auth/clients) : « Create
+     client », de type « Web application ». Dans « Audience », choisis « Internal ».
+2. **Donne ces réglages à l'API**, dans `.env` ou `env/<environnement>/api.env`, puis redémarre-la :
+
+   | Variable | Microsoft | Google |
+   |---|---|---|
+   | `OIDC_ISSUER` | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` | `https://accounts.google.com` |
+   | `OIDC_CLIENT_ID` | Application (client) ID | Client ID |
+   | `OIDC_CLIENT_SECRET` | La colonne « Value » de la clé, affichée une seule fois | Client secret |
+
+3. **Invite chaque personne à l'adresse de ce compte.** Elle n'a plus besoin du lien d'invitation.
+
+L'adresse ne sert qu'à la première connexion : la personne est ensuite reconnue à son identifiant chez
+le fournisseur. Si son adresse passe un jour à quelqu'un d'autre, il n'hérite pas de son accès.
+
+**N'accepter que ce compte** : vérifie d'abord que tu entres avec, puis mets `OIDC_ONLY=true`. Plus
+aucun mot de passe ne marche. Pour un dépannage, retire cette variable et lance `add-user`.
+
+**Quand quelqu'un quitte l'entreprise**, il ne peut plus se connecter une fois son compte fermé, et sa
+session dure un jour au plus. Retire aussi son accès, surtout s'il a gardé un mot de passe.
+
+**Chez Microsoft, la clé expire**, au bout de deux ans au plus : note la date. Une fois passée, personne
+n'entre plus avec ce compte. Une alerte prévient les administrateurs.
+
 ## Habiller les emails
 
 « Accès et réglages », « Logo, couleur et pied de page » : ces choix valent pour tous les emails
@@ -334,7 +369,7 @@ se répète ne fait qu'une alerte.
 
 **Ce que le service repère tout seul**
 
-| Dans les envois | Niveau |
+| Dans les envois et le service | Niveau |
 |---|---|
 | SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
 | Des messages attendent depuis 5 minutes et rien ne part | Critique |
@@ -346,6 +381,7 @@ se répète ne fait qu'une alerte.
 | SendGrid ne marche plus, les emails partent par le serveur de secours | Erreur |
 | Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
 | Le serveur d'email de secours ne répond pas | Avertissement |
+| La connexion avec le compte de l'entreprise ne marche plus | Erreur |
 | Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
 
 | Dans ce que demande une app | Niveau |
@@ -418,6 +454,7 @@ qui te prévient quand l'appel ne vient plus.
 | Clé d'accès au service | une ou plusieurs par app | Dashboard, « Accès et réglages » | Non, elle se révoque |
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
 | Serveur d'email de secours | un pour tout le service | Variable `SMTP_URL` | Selon ce serveur |
+| Clé de connexion avec le compte de l'entreprise | une pour tout le service | Variable `OIDC_CLIENT_SECRET` | Au bout de 2 ans au plus chez Microsoft |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
 | Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
 | Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
@@ -650,6 +687,9 @@ ne sont jamais exposées par le chart Helm.
 | `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |
 | `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |
 | `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Connexion au dashboard avec le compte de l'entreprise | |
+| `OIDC_NAME` | Le nom de ce compte, sur le bouton de connexion | Microsoft ou Google, selon `OIDC_ISSUER` |
+| `OIDC_ONLY` | `true` : les mots de passe ne marchent plus | `false` |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |
 | `CONTENT_RETENTION_DAYS` | Ensuite, le contenu des messages est effacé. Les stats restent. | `30` |

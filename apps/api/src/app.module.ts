@@ -19,6 +19,7 @@ import { MessagesService } from './admin/messages.service.js';
 import { SendingController } from './admin/sending.controller.js';
 import { SendingService } from './admin/sending.service.js';
 import { SessionGuard } from './admin/session.js';
+import { SsoService } from './admin/sso.service.js';
 import { StatsService } from './admin/stats.service.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { ChannelsService } from './alerts/channels.service.js';
@@ -104,6 +105,7 @@ function createPool(config?: PoolConfig) {
     },
     ApiKeyGuard,
     AuthService,
+    SsoService,
     SessionGuard,
     AccountsService,
     HistoryService,

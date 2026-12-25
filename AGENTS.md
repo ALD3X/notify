@@ -97,6 +97,9 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
 - Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
+- **Compte de l'entreprise** (`sso.service.ts`) : l'adresse email ne relie une personne à son accès
+  qu'à sa première connexion, si le fournisseur en répond (`companyEmail`). Ensuite, seul compte
+  `users.sso_subject`. `test/provider.mjs` est un faux fournisseur, pour les tests.
 - Tout changement s'inscrit dans l'historique (`HistoryService.record`), jamais avec un secret.
 
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,

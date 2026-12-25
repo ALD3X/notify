@@ -36,6 +36,7 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | BullMQ | 6.9 | Files `email` et `push`, nouveaux essais espacés, tour de passage entre les apps |
 | firebase-admin | 14.7 | Envoie les push des apps |
 | web-push | 4.0 | Chiffre et signe les push d'alerte, envoyés aux navigateurs sans passer par Firebase |
+| openid-client | 6.9 | Connexion avec le compte de l'entreprise |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
 | `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase et les adresses des salons, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 

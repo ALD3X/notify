@@ -970,9 +970,12 @@ test("l'assistant explique ce qui bloque chez Google", async () => {
 test("aucune route de l'administration n'est ouverte à une personne sans rôle", async () => {
   const nobody = await role('Rien', []);
   const call = await joinAs('personne@exemple.fr', nobody);
-  // Ouvertes à toute personne connectée, qui n'y trouve que ce que ses droits montrent.
+  // Celles de la connexion, et celles où chacun ne trouve que ce que ses droits montrent.
   const open = [
+    'GET /admin/login',
     'POST /admin/login',
+    'POST /admin/sso/start',
+    'POST /admin/sso/finish',
     'POST /admin/invitation',
     'POST /admin/invitation/accept',
     'POST /admin/logout',

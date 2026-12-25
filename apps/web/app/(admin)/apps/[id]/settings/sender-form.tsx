@@ -1,8 +1,8 @@
 'use client';
 
-import { useActionState } from 'react';
 import { FormError, SenderFields } from '@/components/form';
 import { updateSender } from '@/lib/app-actions';
+import { useFormAction } from '@/lib/use-form-action';
 
 interface Props {
   app: string;
@@ -11,7 +11,7 @@ interface Props {
 }
 
 export function SenderForm({ app, name, email }: Props) {
-  const [state, action, pending] = useActionState(updateSender.bind(null, app), {});
+  const [state, action, pending] = useFormAction((form) => updateSender(app, form), {});
   return (
     <form action={action} className="form">
       <SenderFields

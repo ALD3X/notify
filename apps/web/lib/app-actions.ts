@@ -43,11 +43,7 @@ export async function createApp(
   return { key: res.data.key, app: input.id };
 }
 
-export async function updateSender(
-  id: string,
-  _previous: SenderState,
-  form: FormData,
-): Promise<SenderState> {
+export async function updateSender(id: string, form: FormData): Promise<SenderState> {
   const input = readSender(form);
   const res = await mutate('PATCH', appPath(id), input);
   if (!res.ok) return { error: res.error, input };
@@ -80,11 +76,7 @@ export async function discardWaiting(id: string): Promise<FormState> {
 
 export type LimitState = FormState & { input?: string };
 
-export async function saveLimit(
-  id: string,
-  _previous: LimitState,
-  form: FormData,
-): Promise<LimitState> {
+export async function saveLimit(id: string, form: FormData): Promise<LimitState> {
   const input = text(form, 'limit');
   const res = await mutate('PUT', `${appPath(id)}/limit`, { limit: input ? Number(input) : null });
   if (!res.ok) return { error: res.error, input };
@@ -94,11 +86,7 @@ export async function saveLimit(
 
 export type HoursState = FormState & { input?: Hours | null };
 
-export async function saveHours(
-  id: string,
-  _previous: HoursState,
-  form: FormData,
-): Promise<HoursState> {
+export async function saveHours(id: string, form: FormData): Promise<HoursState> {
   const input = form.has('always') ? null : { from: text(form, 'from'), to: text(form, 'to') };
   const res = await mutate('PUT', `${appPath(id)}/hours`, input ?? { from: null, to: null });
   if (!res.ok) return { error: res.error, input };
@@ -135,11 +123,7 @@ export async function resend(
   return { count: res.data.count };
 }
 
-export async function createKey(
-  id: string,
-  _previous: NewKeyState,
-  form: FormData,
-): Promise<NewKeyState> {
+export async function createKey(id: string, form: FormData): Promise<NewKeyState> {
   const res = await mutate<{ key: string }>('POST', `${appPath(id)}/keys`, {
     name: text(form, 'name'),
   });

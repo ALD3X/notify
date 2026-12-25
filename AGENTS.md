@@ -112,9 +112,10 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
 écritures dans les Server Actions `lib/*-actions.ts`. Seul le push d'essai appelle Google depuis
 le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeurs a besoin de
-`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré. La page
-publique des préférences est un formulaire HTML ordinaire, sans Server Action : elle doit marcher
-sans JavaScript.
+`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré. Une action
+qui a besoin d'autre chose que ses champs passe par `useFormAction`, jamais par `action.bind(...)`,
+qui peut faire tourner Next en boucle. La page publique des préférences est un formulaire HTML
+ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
 

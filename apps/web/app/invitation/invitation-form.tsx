@@ -1,16 +1,17 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SsoLink } from '@/app/login/sso-link';
 import { Field, FormError, NewPassword } from '@/components/form';
 import { Link } from '@/components/link';
 import { acceptInvitation, type Invited, readInvitation } from '@/lib/session-actions';
+import { useFormAction } from '@/lib/use-form-action';
 
 /** sso : le nom du compte d'entreprise, s'il peut remplacer le mot de passe. */
 export function InvitationForm({ sso }: { sso: string | null }) {
   const [token, setToken] = useState('');
   const [invited, setInvited] = useState<Invited>();
-  const [state, action, pending] = useActionState(acceptInvitation.bind(null, token), {});
+  const [state, action, pending] = useFormAction((form) => acceptInvitation(token, form), {});
 
   // Le jeton est après le # de l'adresse : seul le navigateur le connaît.
   useEffect(() => {

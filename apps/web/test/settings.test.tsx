@@ -58,7 +58,7 @@ test("les horaires d'envoi s'effacent quand l'app envoie à toute heure", async 
   await userEvent.click(screen.getByLabelText('Envoyer à toute heure'));
   expect(screen.queryByLabelText('De')).toBeNull();
   await click('Enregistrer');
-  const form = vi.mocked(saveHours).mock.lastCall?.[2];
+  const form = vi.mocked(saveHours).mock.lastCall?.[1];
   expect([form?.has('always'), form?.has('from')]).toEqual([true, false]);
   expect(await screen.findByText('Enregistré.')).toBeTruthy();
   // React vide le formulaire après coup : la case doit rester cochée.

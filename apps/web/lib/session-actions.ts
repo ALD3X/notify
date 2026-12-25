@@ -44,11 +44,7 @@ export async function readInvitation(token: string): Promise<Invited> {
 }
 
 /** Enregistre le mot de passe choisi et connecte la personne. */
-export async function acceptInvitation(
-  token: string,
-  _previous: { error?: string },
-  form: FormData,
-): Promise<{ error?: string }> {
+export async function acceptInvitation(token: string, form: FormData): Promise<{ error?: string }> {
   const res = await post('/invitation/accept', { token, password: form.get('password') });
   if (!res) return { error: NO_ANSWER };
   if (res.status >= 500) return { error: failure(res) };

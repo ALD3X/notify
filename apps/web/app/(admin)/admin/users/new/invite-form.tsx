@@ -1,10 +1,11 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useState } from 'react';
 import { Field, FormError, keepValues } from '@/components/form';
 import { Link } from '@/components/link';
 import { invite } from '@/lib/account-actions';
 import type { LoginOptions, Role } from '@/lib/types';
+import { useFormAction } from '@/lib/use-form-action';
 import { AccessLink } from '../access-link';
 import { RolePicker } from '../role-picker';
 
@@ -15,7 +16,7 @@ interface Props extends LoginOptions {
 
 export function InviteForm({ roles, timezone, sso, passwords }: Props) {
   const [chosen, setChosen] = useState<string[]>([]);
-  const [state, action, pending] = useActionState(invite.bind(null, chosen), {});
+  const [state, action, pending] = useFormAction((form) => invite(chosen, form), {});
 
   if (state.link) {
     return (

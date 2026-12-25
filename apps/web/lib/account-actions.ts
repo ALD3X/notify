@@ -35,11 +35,7 @@ export interface InviteState {
   link?: NewLink;
 }
 
-export async function invite(
-  roles: string[],
-  _previous: InviteState,
-  form: FormData,
-): Promise<InviteState> {
+export async function invite(roles: string[], form: FormData): Promise<InviteState> {
   const email = text(form, 'email');
   const res = await mutate<{ token: string; expiresAt: string }>('POST', '/users', {
     email,

@@ -1,14 +1,15 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useState } from 'react';
 import { Check, Field, FormError, keepValues } from '@/components/form';
 import { saveHours } from '@/lib/app-actions';
 import type { Hours } from '@/lib/types';
+import { useFormAction } from '@/lib/use-form-action';
 
 const USUAL: Hours = { from: '08:00', to: '18:00' };
 
 export function HoursForm({ app, hours }: { app: string; hours: Hours | null }) {
-  const [state, action, pending] = useActionState(saveHours.bind(null, app), {});
+  const [state, action, pending] = useFormAction((form) => saveHours(app, form), {});
   const [always, setAlways] = useState(!hours);
   const [{ from, to }, setHours] = useState(hours ?? USUAL);
   return (

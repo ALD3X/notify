@@ -28,12 +28,12 @@ test("le lien d'invitation reprend l'adresse du dashboard, et cache son jeton au
     'x-forwarded-host': 'notifications.exemple.fr',
     'x-forwarded-proto': 'https',
   });
-  const { link } = await invite(['r1'], {}, form);
+  const { link } = await invite(['r1'], form);
   expect(mutate).toHaveBeenCalledWith('POST', '/users', { email: 'lea@exemple.fr', roles: ['r1'] });
   expect(link?.url).toBe('https://notifications.exemple.fr/invitation#jeton');
 
   request.headers = new Headers({ host: 'localhost:3101' });
-  expect((await invite([], {}, form)).link?.url).toBe('http://localhost:3101/invitation#jeton');
+  expect((await invite([], form)).link?.url).toBe('http://localhost:3101/invitation#jeton');
 });
 
 test("une adresse ne peut pas viser une autre route de l'API", async () => {

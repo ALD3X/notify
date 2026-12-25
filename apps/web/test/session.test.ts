@@ -75,7 +75,7 @@ test("choisir son mot de passe connecte la personne invitée", async () => {
   const form = new FormData();
   form.set('password', 'un mot de passe assez long');
   fetchMock.mockResolvedValue(Response.json({ token: 'session', maxAge: 600 }));
-  await expect(acceptInvitation('jeton-du-lien', {}, form)).rejects.toThrow('redirection /');
+  await expect(acceptInvitation('jeton-du-lien', form)).rejects.toThrow('redirection /');
   expect(jar.set.mock.lastCall?.slice(0, 2)).toEqual(['notify_session', 'session']);
 });
 
@@ -85,7 +85,7 @@ test("un lien qui ne marche plus s'explique, sans rien ouvrir", async () => {
   refuse(404, 'Ce lien a déjà servi.');
   expect(await readInvitation('x')).toEqual({ error: 'Ce lien a déjà servi.' });
   refuse(400, ['Choisissez 12 caractères au moins.']);
-  expect(await acceptInvitation('x', {}, new FormData())).toEqual({
+  expect(await acceptInvitation('x', new FormData())).toEqual({
     error: 'Choisissez 12 caractères au moins.',
   });
   fetchMock.mockRejectedValue(new TypeError('fetch failed'));

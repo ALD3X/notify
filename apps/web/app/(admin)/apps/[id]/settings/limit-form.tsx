@@ -1,11 +1,11 @@
 'use client';
 
-import { useActionState } from 'react';
 import { Field, FormError } from '@/components/form';
 import { saveLimit } from '@/lib/app-actions';
+import { useFormAction } from '@/lib/use-form-action';
 
 export function LimitForm({ app, limit }: { app: string; limit: number | null }) {
-  const [state, action, pending] = useActionState(saveLimit.bind(null, app), {});
+  const [state, action, pending] = useFormAction((form) => saveLimit(app, form), {});
   return (
     <form action={action} className="form">
       <Field

@@ -32,6 +32,11 @@ export class NotifyDto {
   /** Unique par événement métier, ex. "order42:shipped" */
   @IsString() @IsNotEmpty() idempotencyKey: string;
   @IsOptional() @IsEmail() email?: string;
+  /**
+   * La boîte Microsoft 365 qui écrit : celle de la personne connectée, ou une adresse partagée.
+   * Sans elle, l'expéditeur de l'app.
+   */
+  @IsOptional() @IsEmail() from?: string;
   @IsOptional() @IsObject() data?: Record<string, unknown>;
   /** Durée d'intérêt du message, en secondes. Au plus 28 jours, la limite de Firebase. */
   @IsOptional() @IsInt() @Min(1) @Max(28 * 24 * 3600) ttl?: number;

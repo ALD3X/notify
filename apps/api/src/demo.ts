@@ -20,6 +20,13 @@ const templates = [
     'Bonjour {{prenom}},\n\nVotre commande **{{numero}}** est en route. Livraison prévue sous 48 heures.',
     'Suivre mon colis',
   ],
+  [
+    'boutique',
+    'invoice.sent',
+    'email',
+    'Votre facture, commande {{numero}}',
+    'Bonjour {{prenom}},\n\nVoici la facture de votre commande **{{numero}}**. Une question\u00a0? Répondez simplement à cet email.',
+  ],
   ['boutique', 'order.shipped', 'push', 'Colis expédié', 'La commande {{numero}} est en route.'],
   ['boutique', 'cart.reminder', 'push', 'Votre panier vous attend', '{{articles}} articles sont toujours réservés.'],
   ['boutique', 'order.paid', 'inbox', 'Commande confirmée', 'Nous préparons la commande {{numero}}.'],
@@ -54,9 +61,12 @@ export async function demo(db: Pool) {
     FROM unnest(ARRAY['boutique', 'agenda', 'colocation']) AS id
     ON CONFLICT (id) DO NOTHING`);
   // La boutique de démo doit répondre même le soir. Les autres gardent les horaires habituels.
+  // Ses vendeurs écrivent aux clients depuis leur propre boîte.
   await db.query(
     `UPDATE apps SET opens_at = NULL, closes_at = NULL,
-       site_url = COALESCE(site_url, 'http://localhost:3102') WHERE id = 'boutique'`,
+       site_url = COALESCE(site_url, 'http://localhost:3102'),
+       senders = CASE WHEN senders = '{}' THEN '{@boutique.exemple.fr}' ELSE senders END
+     WHERE id = 'boutique'`,
   );
   for (const [app, event, channel, title, body, button = null] of templates) {
     await db.query(
@@ -93,6 +103,7 @@ export async function demo(db: Pool) {
     `WITH events (app, event, channel, per_day, fail_rate, error) AS (VALUES
       ('boutique', 'order.paid', 'email', 42, 0.003, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
       ('boutique', 'order.shipped', 'email', 34, 0.003, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
+      ('boutique', 'invoice.sent', 'email', 6, 0.003, 'Microsoft 365 ne trouve pas cette boîte (ErrorInvalidUser)'),
       ('boutique', 'order.shipped', 'push', 26, 0.004, 'The registration token is not a valid FCM registration token (messaging/invalid-argument)'),
       ('boutique', 'order.paid', 'inbox', 42, 0, NULL),
       ('boutique', 'order.shipped', 'inbox', 34, 0, NULL),
@@ -135,17 +146,19 @@ export async function demo(db: Pool) {
         ELSE 5 + random() * 90 END AS delay
       FROM draws WHERE at < now()
     ),
-    -- Le devenir de chaque email parti, comme SendGrid le raconterait
+    -- Le devenir de chaque email parti, comme SendGrid le raconterait. Microsoft ne dit rien.
     tracked AS (
       SELECT *, at + make_interval(secs => delay) AS sent_at,
-        CASE WHEN status = 'sent' AND channel = 'email' THEN random() END AS fate,
+        CASE WHEN event = 'invoice.sent' THEN 'microsoft' END AS via,
+        CASE WHEN status = 'sent' AND channel = 'email' AND event <> 'invoice.sent'
+          THEN random() END AS fate,
         make_interval(secs => 60 + power(random(), 3) * 40000) AS until_open
       FROM messages
     )
     INSERT INTO notifications
       (app_id, user_id, event, channel, idempotency_key, recipient, title, body, status, error,
        attempts, created_at, sent_at, delivered_at, opened_at, clicked_at, rejected_at, reject_reason,
-       read_at)
+       read_at, via, sender)
     SELECT app, user_id, event, channel, 'demo:' || gen_random_uuid(),
       CASE WHEN channel = 'email' AND day < 30 THEN user_id || '@exemple.fr' END, '', '', status,
       CASE status
@@ -161,7 +174,10 @@ export async function demo(db: Pool) {
       CASE WHEN fate < 0.012 THEN sent_at + interval '4 seconds' END,
       CASE WHEN fate < 0.007 THEN 'Invalid Address' WHEN fate < 0.009 THEN 'Mailbox Unavailable'
         WHEN fate < 0.012 THEN 'Bounced Address' END,
-      CASE WHEN channel = 'inbox' AND at + until_open < now() AND random() < 0.7 THEN at + until_open END
+      CASE WHEN channel = 'inbox' AND at + until_open < now() AND random() < 0.7 THEN at + until_open END,
+      CASE WHEN status = 'sent' THEN via END,
+      CASE WHEN via IS NOT NULL AND day < 30 THEN
+        CASE WHEN random() < 0.6 THEN 'lea' ELSE 'paul' END || '@boutique.exemple.fr' END
     FROM tracked`,
     [timezone()],
   );

@@ -56,7 +56,8 @@ export class MaintenanceService
     const days = Number(process.env.CONTENT_RETENTION_DAYS ?? 30);
     await this.db.query(
       `UPDATE notifications
-       SET recipient = NULL, title = '', body = '', button = NULL, link = NULL, data = '{}'
+       SET recipient = NULL, sender = NULL, title = '', body = '', button = NULL, link = NULL,
+         data = '{}'
        WHERE status <> 'queued' AND body <> ''
          AND created_at < now() - make_interval(days => $1)`,
       [days],
@@ -66,5 +67,7 @@ export class MaintenanceService
       `DELETE FROM login_attempts WHERE at < now() - interval '1 day'`,
     );
     await this.db.query(`DELETE FROM alerts WHERE resolved_at < now() - interval '1 year'`);
+    // Des adresses de personnes, dont le rythme ne dit plus rien.
+    await this.db.query('DELETE FROM mailboxes WHERE next_at < now()');
   }
 }

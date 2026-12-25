@@ -1,10 +1,16 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Pool } from 'pg';
 import { generateKey } from '../api-key.js';
 import { publicUrl, timezone } from '../config.js';
 import { FcmService } from '../fcm.service.js';
 import { FirebaseSetupService } from '../firebase-setup.service.js';
-import { formatSender, parseSender } from '../sender.js';
+import type { Provider } from '../notify.service.js';
+import { allows, formatSender, parseSender } from '../sender.js';
 import { StyleService } from '../style.service.js';
 import type { Access } from './access.js';
 import { MessagesService } from './messages.service.js';
@@ -58,8 +64,12 @@ export class AppsService {
         pausedBy: string | null;
         hourlyLimit: number | null;
         hours: { from: string; to: string } | null;
+        provider: Provider;
+        senders: string[];
+        microsoft: boolean;
       }>(
         `SELECT paused_at AS "pausedAt", paused_by AS "pausedBy",
+           email_provider AS provider, senders, EXISTS (SELECT FROM microsoft) AS microsoft,
            hourly_limit AS "hourlyLimit",
            CASE WHEN opens_at IS NOT NULL THEN json_build_object(
              'from', to_char(opens_at, 'HH24:MI'), 'to', to_char(closes_at, 'HH24:MI')
@@ -87,6 +97,9 @@ export class AppsService {
       id,
       senderName: sender.name ?? '',
       senderEmail: sender.email,
+      provider: app.provider,
+      senders: app.senders,
+      microsoft: app.microsoft,
       style: {
         color: style.color,
         footer: style.footer,
@@ -112,12 +125,45 @@ export class AppsService {
     };
   }
 
-  async updateSender(id: string, senderName: string, senderEmail: string) {
-    const { rowCount } = await this.db.query(
-      'UPDATE apps SET email_from = $2 WHERE id = $1',
-      [id, formatSender(senderName, senderEmail)],
+  /** provider : absent, il ne change pas. */
+  async updateSender(id: string, name: string, email: string, provider?: Provider) {
+    const { rows } = await this.db.query<{ provider: Provider; senders: string[] }>(
+      'SELECT email_provider AS provider, senders FROM apps WHERE id = $1',
+      [id],
     );
-    if (!rowCount) throw notFound(id);
+    if (!rows[0]) throw notFound(id);
+    const by = provider ?? rows[0].provider;
+    if (by === 'microsoft' && !allows(rows[0].senders, email.toLowerCase())) {
+      throw new BadRequestException(
+        `Cette app ne peut pas écrire depuis ${email} par Microsoft 365 : un administrateur doit d'abord lui ouvrir cette adresse.`,
+      );
+    }
+    await this.db.query('UPDATE apps SET email_from = $2, email_provider = $3 WHERE id = $1', [
+      id,
+      formatSender(name, email),
+      by,
+    ]);
+  }
+
+  /**
+   * Les adresses depuis lesquelles l'app peut écrire par Microsoft 365. Chaque envoi les relit :
+   * une adresse retirée ne sert plus, même pour les emails qui attendent.
+   */
+  async saveSenders(id: string, input: string[]): Promise<string[]> {
+    const senders = [...new Set(input.map((sender) => sender.toLowerCase()))];
+    const style = await this.style.get(id);
+    const own = parseSender(style.from).email;
+    const { rowCount } = await this.db.query(
+      `UPDATE apps SET senders = $2
+       WHERE id = $1 AND (email_provider <> 'microsoft' OR $3)`,
+      [id, senders, allows(senders, own.toLowerCase())],
+    );
+    if (!rowCount) {
+      throw new ConflictException(
+        `Cette app envoie ses emails depuis ${own} par Microsoft 365. Changez d'abord son expéditeur.`,
+      );
+    }
+    return senders;
   }
 
   /** Efface aussi ses clés, ses messages, ses appareils et son historique. */

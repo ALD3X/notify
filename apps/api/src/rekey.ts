@@ -1,5 +1,4 @@
 import type { Pool } from 'pg';
-import { totpOwner } from './admin/two-factor.service.js';
 import { SecretBox } from './secret-box.js';
 
 /** Chaque secret gardé en base : sa table, sa clé, sa colonne, et le nom qui le scelle. */
@@ -9,8 +8,6 @@ const SECRETS: [name: string, table: string, id: string, column: string, owner: 
   ["secret de la connexion d'entreprise", 'sso', 'state', 'secret', 'compte entreprise'],
   ["salon d'alerte", 'alert_channels', 'id', 'url', (id) => id],
   ['clé Web Push des alertes', 'settings', 'only_row', 'push_private_key', 'web-push'],
-  ['double authentification', 'users', 'email', 'totp_secret', totpOwner],
-  ['double authentification en cours', 'users', 'email', 'totp_pending', totpOwner],
 ];
 
 export interface Rekeyed {

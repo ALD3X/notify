@@ -627,11 +627,6 @@ test("aucune route de l'administration n'est ouverte à une personne sans rôle"
   const open = [
     'GET /admin/login',
     'POST /admin/login',
-    'POST /admin/login/code',
-    'POST /admin/account/two-factor/start',
-    'POST /admin/account/two-factor/confirm',
-    'POST /admin/account/two-factor/codes',
-    'POST /admin/account/two-factor/remove',
     'POST /admin/sso/start',
     'POST /admin/sso/finish',
     'POST /admin/invitation',

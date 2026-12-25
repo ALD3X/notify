@@ -77,12 +77,6 @@ run(built, 'server.js', {
 });
 await ready(`${DASHBOARD}/login`);
 
-// Imposée par défaut aux administrateurs : ces tests se connectent sans téléphone.
-const settings = new pg.Client({ connectionString: database.href });
-await settings.connect();
-await settings.query("UPDATE settings SET two_factor = 'optional'");
-await settings.end();
-
 const email = 'admin@exemple.fr';
 const password = cli(['add-user', email]).split('\n').at(-1)!;
 const state: State = { email, password, mails: [], provider: provider.url };

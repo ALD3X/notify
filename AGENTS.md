@@ -121,9 +121,6 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
 - **Chaque route de `/admin` annonce le droit qu'elle exige** avec `@Needs` : `read`, `write` ou
   `delete` sur l'app de l'adresse, `admin`, ou `session`. Sans lui, `SessionGuard` la ferme à
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
-- **Double authentification** (`two-factor.service.ts`) : une personne à qui elle est imposée et qui
-  ne l'a pas activée n'atteint que les routes marquées `@Enrolling(true)`. Les tests la rendent
-  facultative (`settings.two_factor`).
 - **Rôles par groupe** : `user_roles.by_group` les distingue de ceux donnés à la main. Seule une
   connexion les change (`syncRoles`).
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.

@@ -32,7 +32,7 @@ export function PasswordsStep({ link, linked, onBack, onDone }: Props) {
 
   return (
     <Step
-      title={'Gardez-vous les mots de passe\u00a0?'}
+      title={'Gardez-vous les comptes locaux\u00a0?'}
       onBack={onBack}
       onSubmit={submit}
       pending={pending}
@@ -44,8 +44,8 @@ export function PasswordsStep({ link, linked, onBack, onDone }: Props) {
         <Choice
           group="required"
           icon={KeyRound}
-          name={`${name} ou un mot de passe`}
-          description={`Si ${name} est en panne, vos administrateurs entrent encore.`}
+          name={`${name} ou un compte local`}
+          description={`La page de connexion laisse le choix. Si ${name} est en panne, vos administrateurs entrent encore avec leur mot de passe.`}
           checked={!required}
           onChange={() => setRequired(false)}
         />

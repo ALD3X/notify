@@ -62,7 +62,7 @@ test("s'ouvre là où la configuration en est", async () => {
     [none, 'Configurer la connexion', 'Quel compte utilisent vos collègues\u00a0?'],
     [draft, 'Terminer la configuration', 'Connectez-vous pour essayer'],
     [live, 'Modifier', 'Inscrivez le dashboard chez Microsoft'],
-    [live, 'Régler les mots de passe', 'Gardez-vous les mots de passe\u00a0?'],
+    [live, 'Régler les mots de passe', 'Gardez-vous les comptes locaux\u00a0?'],
   ] as const) {
     const { unmount } = render(view(sso));
     await click(button);

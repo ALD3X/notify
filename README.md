@@ -262,7 +262,10 @@ envoie les emails : chacune n'a que ses propres droits.
 L'adresse ne sert qu'à la première connexion : la personne est ensuite reconnue à son identifiant chez
 le fournisseur. Si son adresse passe un jour à quelqu'un d'autre, il n'hérite pas de son accès.
 
-**N'accepter que ce compte** : dernière étape de l'assistant. Plus aucun mot de passe ne marche. Il faut
+**Compte de l'entreprise ou compte local** : par défaut, la page de connexion laisse le choix. Un compte
+local, c'est l'email et le mot de passe propres au dashboard.
+
+**N'accepter que le compte de l'entreprise** : dernière étape de l'assistant. Plus aucun mot de passe ne marche. Il faut
 d'abord être entré soi-même avec ce compte. S'il ne marche plus un jour, lance `allow-passwords`, puis
 `add-user <email>` si tu n'as pas de mot de passe.
 

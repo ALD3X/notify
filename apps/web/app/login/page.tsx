@@ -1,4 +1,6 @@
+import { KeyRound } from 'lucide-react';
 import type { Metadata } from 'next';
+import { Link } from '@/components/link';
 import { getLoginOptions } from '@/lib/api';
 import { LoginForm } from './login-form';
 import { SsoLink } from './sso-link';
@@ -17,8 +19,10 @@ const refusals: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
-  const [{ sso, passwords }, { refus }] = await Promise.all([getLoginOptions(), searchParams]);
+  const [{ sso, passwords }, { refus, compte }] = await Promise.all([getLoginOptions(), searchParams]);
   const refusal = typeof refus === 'string' && Object.hasOwn(refusals, refus) && refusals[refus];
+  // Une adresse, et pas un état du navigateur : le choix marche ainsi sans JavaScript.
+  const local = passwords && (!sso || compte === 'local');
   return (
     <main className="login">
       <div className="brand">
@@ -33,9 +37,26 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
             {refusal}
           </p>
         )}
-        {sso && <SsoLink name={sso} />}
-        {sso && passwords && <p className="or">ou avec un mot de passe</p>}
-        {passwords && <LoginForm secondary={sso !== null} />}
+        {local ? (
+          <>
+            <LoginForm />
+            {sso && (
+              <p className="other-way">
+                <Link href="/login">Se connecter autrement</Link>
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="ways">
+            {sso && <SsoLink name={sso} />}
+            {passwords && (
+              <Link href="/login?compte=local" className="button secondary">
+                <KeyRound aria-hidden />
+                Se connecter avec un compte local
+              </Link>
+            )}
+          </div>
+        )}
       </section>
     </main>
   );

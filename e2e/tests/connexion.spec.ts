@@ -6,6 +6,7 @@ test('se connecter, puis se déconnecter', async ({ page }) => {
   await page.goto('/alerts');
   await expect(page).toHaveURL('/login');
 
+  await page.goto('/login?compte=local');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Mot de passe').fill('mauvais');
   const enter = page.getByRole('button', { name: 'Se connecter', exact: true });
@@ -71,13 +72,20 @@ test("de l'assistant à la page de connexion, le compte de l'entreprise s'ouvre 
   await assistant.getByRole('radio', { name: /DVGroup seulement/ }).check();
   await expect(assistant.getByRole('button', { name: 'Terminer' })).toBeDisabled();
   await expectReadable(page);
-  await assistant.getByRole('radio', { name: /ou un mot de passe/ }).check();
+  await assistant.getByRole('radio', { name: /ou un compte local/ }).check();
   await next('Terminer');
   await expect(assistant).toBeHidden();
   await expect(page.getByText('Acceptés aussi')).toBeVisible();
   await expectReadable(page);
 
+  // La page de connexion laisse le choix.
   await guest.reload();
+  await expect(guest.getByLabel('Mot de passe')).toBeHidden();
+  await expectReadable(guest);
+  await guest.getByRole('link', { name: 'Se connecter avec un compte local' }).click();
+  await expect(guest.getByLabel('Mot de passe')).toBeVisible();
+  await expectReadable(guest);
+  await guest.getByRole('link', { name: 'Se connecter autrement' }).click();
   await enter.click();
   await expect(guest.getByText('Demandez à un administrateur de vous inviter')).toBeVisible();
   const role = await admin<{ id: string }>('POST', '/roles', {
@@ -97,7 +105,7 @@ test('sans JavaScript, on peut encore se connecter', async ({ browser }) => {
   const { email, password } = await state();
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: DASHBOARD });
   const page = await context.newPage();
-  await page.goto('/login');
+  await page.goto('/login?compte=local'); // que l'autre compte soit déjà réglé ou non
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Mot de passe').fill(password);
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click();

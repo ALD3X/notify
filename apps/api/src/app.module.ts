@@ -20,6 +20,7 @@ import { MicrosoftController } from './admin/microsoft.controller.js';
 import { SendingController } from './admin/sending.controller.js';
 import { SendingService } from './admin/sending.service.js';
 import { SessionGuard } from './admin/session.js';
+import { SsoController } from './admin/sso.controller.js';
 import { SsoService } from './admin/sso.service.js';
 import { StatsService } from './admin/stats.service.js';
 import { AlertsService } from './alerts/alerts.service.js';
@@ -95,6 +96,7 @@ function createPool(config?: PoolConfig) {
     SendingController,
     FirebaseController,
     MicrosoftController,
+    SsoController,
     AlertsController,
     AlertingController,
     SendGridWebhookController,

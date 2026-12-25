@@ -38,12 +38,13 @@ export class AuthService {
   constructor(private readonly db: Pool) {}
 
   /** Faux si l'entreprise impose son propre compte, et sa double authentification. */
-  get passwords() {
-    return process.env.OIDC_ONLY !== 'true';
+  private async passwords(): Promise<boolean> {
+    const { rowCount } = await this.db.query('SELECT FROM sso WHERE required');
+    return !rowCount;
   }
 
   async login(rawEmail: string, password: string) {
-    this.requirePasswords();
+    await this.requirePasswords();
     const email = rawEmail.toLowerCase();
     if (!(await this.verify(email, password))) throw new UnauthorizedException();
     return this.openSession(email);
@@ -93,7 +94,7 @@ export class AuthService {
 
   /** La personne invitée choisit son mot de passe, et se trouve connectée. */
   async acceptInvitation(token: string, password: string) {
-    this.requirePasswords();
+    await this.requirePasswords();
     const { email } = await this.invitation(token);
     const { rowCount } = await this.db.query(
       `WITH used AS (DELETE FROM invitations WHERE token_hash = $1 RETURNING email)
@@ -143,8 +144,8 @@ export class AuthService {
     return true;
   }
 
-  private requirePasswords() {
-    if (this.passwords) return;
+  private async requirePasswords() {
+    if (await this.passwords()) return;
     throw new ForbiddenException("Connectez-vous avec le compte de l'entreprise.");
   }
 

@@ -68,7 +68,7 @@ export class AdminController {
 
   @Get('session')
   async session(@Me() { email, password, access }: Session) {
-    const { sso, passwords } = this.sso.options();
+    const { sso, passwords } = await this.sso.options();
     return {
       email,
       sso,

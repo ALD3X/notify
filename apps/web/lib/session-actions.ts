@@ -3,10 +3,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { mutate, SESSION_COOKIE } from './api';
-import { keep, openSession, post } from './session';
-
-/** Dit que le mot de passe était bon, le temps de donner le code. */
-const CHALLENGE_COOKIE = 'notify_challenge';
+import { openSession, post } from './session';
 
 const NO_ANSWER = 'Le service de notifications ne répond pas.';
 
@@ -32,27 +29,6 @@ export async function login(
     return fail('Email ou mot de passe incorrect.');
   }
   if (!res.ok) return fail(failure(res));
-  // Sa double authentification est active : le mot de passe ne suffit pas.
-  const { challenge, maxAge } = await res.clone().json();
-  if (!challenge) return openSession(res);
-  await keep(CHALLENGE_COOKIE, challenge, maxAge);
-  redirect('/login/code');
-}
-
-/** Le second facteur, après le mot de passe. */
-export async function loginWithCode(
-  _previous: { error?: string },
-  form: FormData,
-): Promise<{ error?: string }> {
-  const jar = await cookies();
-  const challenge = jar.get(CHALLENGE_COOKIE)?.value;
-  if (!challenge) redirect('/login?compte=local');
-  const res = await post('/login/code', { challenge, code: form.get('code') });
-  if (!res) return { error: NO_ANSWER };
-  if (res.status === 401) return { error: "Ce code n'est pas le bon, ou il a déjà servi." };
-  if (res.status >= 500) return { error: failure(res) };
-  if (!res.ok) return { error: [(await res.json()).message].flat().join(' ') };
-  jar.delete(CHALLENGE_COOKIE);
   return openSession(res);
 }
 

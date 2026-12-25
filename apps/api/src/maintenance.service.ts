@@ -106,7 +106,6 @@ export class MaintenanceService
          WHERE nf.file_id = f.id AND (n.status = 'queued' OR n.status = 'failed' AND n.body <> ''))`,
     );
     await this.db.query('DELETE FROM sessions WHERE expires_at < now()');
-    await this.db.query('DELETE FROM login_challenges WHERE expires_at < now()');
     await this.db.query(
       `DELETE FROM login_attempts WHERE at < now() - interval '1 day'`,
     );

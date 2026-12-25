@@ -418,34 +418,6 @@ p + .form-inline {
   }
 }
 
-/* Un code recopié depuis un téléphone */
-input.code {
-  max-width: 14rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.12em;
-}
-
-.enroll img {
-  display: block;
-  margin-block: 0.75rem;
-  border: 1px solid var(--grey-border);
-  border-radius: 8px;
-}
-
-.recovery {
-  display: grid;
-  gap: 1rem;
-  justify-items: start;
-}
-
-.recovery > .copy-block {
-  width: 100%;
-}
-
-.recovery h2 {
-  outline: none;
-}
-
 .group-row {
   display: grid;
   grid-template-columns: 1fr 1.4fr 1fr auto;
@@ -465,8 +437,4 @@ input.code {
   .group-row > button {
     justify-self: start;
   }
-}
-
-.login .recovery {
-  margin-top: 1.5rem;
 }

@@ -25,9 +25,6 @@ export const Me = createParamDecorator(
  */
 export const Needs = Reflector.createDecorator<Right | 'admin' | 'session'>();
 
-/** Une route ouverte avant d'avoir activé la double authentification imposée. */
-export const Enrolling = Reflector.createDecorator<true>();
-
 const REFUSALS: Record<Right, (app: string) => string> = {
   read: (app) => `Vous n'avez pas accès à l'app « ${app} ».`,
   write: (app) => `Vos droits sur l'app « ${app} » ne permettent pas de la modifier.`,
@@ -53,13 +50,6 @@ export class SessionGuard implements CanActivate {
     const account = await this.auth.accountOf(token);
     if (!account) throw new UnauthorizedException();
     req.session = { token, ...account } satisfies Session;
-
-    if (account.mustEnroll && !this.reflector.get(Enrolling, ctx.getHandler())) {
-      throw new ForbiddenException({
-        message: "Activez d'abord la double authentification.",
-        code: 'two-factor',
-      });
-    }
 
     const { access } = account;
     const need = this.reflector.getAllAndOverride(Needs, [ctx.getHandler(), ctx.getClass()]);

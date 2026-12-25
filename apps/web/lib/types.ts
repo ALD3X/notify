@@ -32,15 +32,6 @@ export interface Session extends LoginOptions {
   admin: boolean;
   createApps: boolean;
   timezone: string;
-  /** La double authentification de son compte local. */
-  twoFactor: {
-    on: boolean;
-    codesLeft: number;
-    /** Un administrateur l'impose à cette personne. */
-    required: boolean;
-    /** Rien ne s'ouvre avant qu'elle l'ait activée. */
-    mustEnroll: boolean;
-  };
   /** Alertes ouvertes que personne n'a prises en charge. */
   waitingAlerts: number;
 }
@@ -68,7 +59,6 @@ export interface User {
   roles: string[];
   /** Parmi ses rôles, ceux que lui donne un groupe de l'entreprise. */
   groupRoles: string[];
-  twoFactor: boolean;
   /** Faux tant que la personne n'est jamais venue. */
   active: boolean;
   /** Se connecte avec le compte de l'entreprise. */
@@ -428,17 +418,6 @@ export interface SsoGroup {
   name: string;
   /** L'identifiant du rôle. */
   role: string;
-}
-
-export type TwoFactorPolicy = 'optional' | 'admins' | 'everyone';
-
-export interface TwoFactorSettings {
-  policy: TwoFactorPolicy;
-  /** Faux sans ENCRYPTION_KEY. */
-  available: boolean;
-  /** Les comptes locaux, et ceux qui l'ont activée. */
-  accounts: number;
-  enabled: number;
 }
 
 export interface SsoInput {

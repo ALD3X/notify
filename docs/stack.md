@@ -41,7 +41,7 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | prom-client | 15.1 | Mesures pour Prometheus |
 | openid-client | 6.9 | Connexion avec le compte de l'entreprise |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
-| `node:crypto` | celle de Node | AES-256-GCM pour ce qui est déposé dans le dashboard, HMAC pour les codes de la double authentification, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
+| `node:crypto` | celle de Node | AES-256-GCM pour ce qui est déposé dans le dashboard, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 
 SendGrid, Microsoft Graph et l'API de gestion de Firebase sont appelés directement par `fetch`, sans
 SDK.
@@ -53,7 +53,6 @@ SDK.
 | Next.js | 16.5 | App Router, Server Components et Server Actions, build Turbopack |
 | React | 19.3 | Interface |
 | lucide-react | 1.96 | Icônes |
-| uqr | 0.1 | Dessine le QR code de la double authentification |
 | firebase | 13.5 | Inscrit le navigateur aux push, pour l'essai de l'assistant |
 | Inter, par Fontsource | 5.3 | Police des textes. Les titres sont en Borna, sous licence, à ajouter à la main |
 

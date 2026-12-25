@@ -1,7 +1,7 @@
 import { Fact, SecretLife } from '@/components/facts';
 import { Panel } from '@/components/page';
-import { getRoles, getSession, getSso, getTwoFactor } from '@/lib/api';
-import { formatDateTime, plural } from '@/lib/format';
+import { getRoles, getSession, getSso } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
 import { callbackUrl } from '@/lib/sso';
 import { providerOf, readOutcome } from '@/lib/sso-providers';
 import type { SsoLink } from '@/lib/types';
@@ -9,12 +9,10 @@ import { DiscardDraft } from './discard-draft';
 import { GroupsForm } from './groups-form';
 import { RemoveSso } from './remove-sso';
 import { SsoAssistant } from './sso-assistant';
-import { TwoFactorPolicyForm } from './two-factor-policy';
 
 export default async function SsoPage({ searchParams }: PageProps<'/admin/sso'>) {
-  const [sso, twoFactor, roles, { email, timezone }, callback, { essai }] = await Promise.all([
+  const [sso, roles, { email, timezone }, callback, { essai }] = await Promise.all([
     getSso(),
-    getTwoFactor(),
     getRoles(),
     getSession(),
     callbackUrl(),
@@ -62,19 +60,6 @@ export default async function SsoPage({ searchParams }: PageProps<'/admin/sso'>)
               microsoft={providerOf(live) === 'microsoft'}
             />
           )}
-        </Panel>
-      )}
-
-      {!live?.required && (
-        <Panel
-          title="Double authentification des comptes locaux"
-          description={
-            twoFactor.available
-              ? `Un code du téléphone, en plus du mot de passe. Activée par ${twoFactor.enabled} sur ${plural(twoFactor.accounts, 'compte local', 'comptes locaux')}. Avec le compte de l'entreprise, c'est elle qui décide.`
-              : "Elle a besoin de la variable ENCRYPTION_KEY dans l'API, comme expliqué dans le README."
-          }
-        >
-          {twoFactor.available && <TwoFactorPolicyForm policy={twoFactor.policy} />}
         </Panel>
       )}
 

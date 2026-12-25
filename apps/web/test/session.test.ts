@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { acceptInvitation, login, loginWithCode, logout, readInvitation } from '@/lib/session-actions';
+import { acceptInvitation, login, logout, readInvitation } from '@/lib/session-actions';
 
 const jar = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }));
 const request = vi.hoisted(() => ({ headers: new Headers() }));
@@ -93,21 +93,4 @@ test("un lien qui ne marche plus s'explique, sans rien ouvrir", async () => {
     error: 'Le service de notifications ne répond pas.',
   });
   expect(jar.set).not.toHaveBeenCalled();
-});
-
-test('avec la double authentification, le mot de passe mène au code', async () => {
-  fetchMock.mockResolvedValue(Response.json({ challenge: 'défi', maxAge: 300 }));
-  await expect(signIn()).rejects.toThrow('redirection /login/code');
-  expect(jar.set.mock.calls.map(([name, value]) => [name, value])).toEqual([['notify_challenge', 'défi']]);
-
-  const form = new FormData();
-  form.set('code', '123456');
-  await expect(loginWithCode({}, form)).rejects.toThrow('redirection /login?compte=local');
-  jar.get.mockReturnValue({ value: 'défi' });
-  fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
-  expect((await loginWithCode({}, form)).error).toMatch(/pas le bon/);
-  fetchMock.mockResolvedValue(Response.json({ token: 'jeton', maxAge: 600 }));
-  await expect(loginWithCode({}, form)).rejects.toThrow('redirection /');
-  expect(JSON.parse(String(fetchMock.mock.lastCall![1]?.body))).toEqual({ challenge: 'défi', code: '123456' });
-  expect(jar.delete).toHaveBeenCalledWith('notify_challenge');
 });

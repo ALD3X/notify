@@ -340,7 +340,7 @@ export class SsoService {
       this.broken(`Le fournisseur refuse le secret client, expiré ou remplacé : ${reason(e)}`),
     );
     await this.alerts.fixed(null, ['sso'], null);
-    return this.auth.openSession(await this.identify(claims), SESSION_DAYS, 'sso');
+    return this.auth.openSession(await this.identify(claims), SESSION_DAYS);
   }
 
   /** Échange ce que rapporte la personne contre son identité. refused : le service est en cause. */

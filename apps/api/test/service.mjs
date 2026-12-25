@@ -392,8 +392,6 @@ export function start(redisDb) {
     services.dispatcher.gap = 0; // sinon, une minute entre deux messages à la même personne
     services.watcher.onModuleDestroy(); // les tests choisissent quand il passe
     db = new pg.Pool({ connectionString: dbUrl.href });
-    // Imposée par défaut aux administrateurs : two-factor.test.mjs s'en occupe.
-    await db.query("UPDATE settings SET two_factor = 'optional'");
 
     await signIn();
     for (const id of ['app1', 'app2']) {

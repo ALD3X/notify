@@ -260,13 +260,6 @@ sa page.
 administrateur ne peut pas se retirer lui-même ses droits, il en reste donc toujours un.
 L'historique garde qui a changé quoi, et quand.
 
-**La double authentification** des comptes locaux : après le mot de passe, un code donné par une
-application du téléphone, comme Microsoft Authenticator. Les administrateurs doivent l'activer dès leur
-prochaine visite. « Administration », « Connexion » permet de l'imposer à tous, ou à personne. Chacun
-reçoit huit codes de secours, à garder. Téléphone et codes perdus : un autre administrateur
-réinitialise l'accès, ou lance `add-user <email>`. Avec le compte de l'entreprise, c'est elle qui
-demande ou non un second facteur.
-
 **Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
 administrateur, ou change le mot de passe d'un accès existant.
 
@@ -824,7 +817,7 @@ ne sont jamais exposées par le chart Helm.
 | `SMTP_URL` | Serveur d'email de secours, si SendGrid tombe | |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
-| `ENCRYPTION_KEY` | Chiffre ce qui est déposé dans le dashboard : clés Firebase, secrets de Microsoft 365 et de la connexion d'entreprise, salons d'alerte et double authentification | |
+| `ENCRYPTION_KEY` | Chiffre ce qui est déposé dans le dashboard : clés Firebase, secrets de Microsoft 365 et de la connexion d'entreprise, et salons d'alerte | |
 | `ENCRYPTION_KEY_OLD` | L'ancienne, le temps d'en changer | |
 | `METRICS_PORT` | Port des mesures pour Prometheus. Vide : aucune | |
 | `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |

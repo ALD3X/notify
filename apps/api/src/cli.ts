@@ -5,8 +5,7 @@ import { demo } from './demo.js';
 import { rekey } from './rekey.js';
 
 const usage = `Commandes :
-  add-user <email>       crée un administrateur, ou change le mot de passe d'un accès,
-                         et retire sa double authentification
+  add-user <email>       crée un administrateur, ou change le mot de passe d'un accès
   remove-user <email>
   allow-passwords        accepte de nouveau les mots de passe, si seul le compte de
                          l'entreprise ouvrait et qu'il ne marche plus
@@ -41,8 +40,7 @@ async function run(db: Pool, cmd: string, args: string[]): Promise<string> {
     const password = randomBytes(15).toString('base64url');
     const hash = await hashPassword(password);
     const { rowCount: known } = await db.query(
-      `UPDATE users SET password_hash = $2, totp_secret = NULL, totp_pending = NULL, totp_step = NULL,
-         recovery_codes = '{}' WHERE email = $1`,
+      'UPDATE users SET password_hash = $2 WHERE email = $1',
       [email, hash],
     );
     if (!known) await addAdmin(db, email, hash);

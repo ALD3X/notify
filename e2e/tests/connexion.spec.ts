@@ -1,4 +1,3 @@
-import { codeOf, stepAt } from '../../apps/api/dist/admin/totp.js';
 import { DASHBOARD } from '../settings.ts';
 import { expect, expectReadable, state, test } from '../fixtures.ts';
 
@@ -112,57 +111,5 @@ test('sans JavaScript, on peut encore se connecter', async ({ browser }) => {
   await page.getByLabel('Mot de passe').fill(password);
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
   await expect(page.getByRole('heading', { name: "Vue d'ensemble" })).toBeVisible();
-  await context.close();
-});
-
-test('la double authentification demande un code après le mot de passe', async ({ admin, browser, app }) => {
-  const email = `${app}@exemple.fr`;
-  const password = 'un mot de passe assez long';
-  const [{ id }] = await admin<{ id: string }[]>('GET', '/roles');
-  const { token } = await admin<{ token: string }>('POST', '/users', { email, roles: [id] });
-  const context = await browser.newContext({ baseURL: DASHBOARD });
-  const page = await context.newPage();
-  await page.goto(`/invitation#${token}`);
-  await page.getByLabel('Mot de passe').fill(password);
-  await page.getByRole('button', { name: 'Enregistrer et se connecter' }).click();
-  await expect(page).toHaveURL('/');
-
-  await page.goto('/account');
-  await page.getByRole('button', { name: 'Activer' }).click();
-  await page.locator('#current-password').fill(password);
-  await page.getByRole('button', { name: 'Continuer' }).click();
-  await expect(page.getByAltText('QR code à scanner')).toBeVisible();
-  await page.getByText('Je ne peux pas scanner').click();
-  await expectReadable(page);
-  const secret = (await page.locator('.enroll code').innerText()).replaceAll(' ', '');
-  const step = stepAt(Date.now());
-  await page.getByLabel('Code à 6 chiffres').fill(codeOf(secret, step));
-  await page.getByRole('button', { name: 'Activer' }).click();
-  const [backup] = (await page.getByLabel('Codes de secours').innerText()).split('\n');
-  await expectReadable(page);
-  await page.getByRole('button', { name: 'Je les ai gardés' }).click();
-  await expect(page.getByText('codes de secours restants')).toBeVisible();
-
-  const signIn = async () => {
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
-    await page.goto('/login?compte=local');
-    await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Mot de passe').fill(password);
-    await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Entrez votre code' })).toBeVisible();
-  };
-  await signIn();
-  await expectReadable(page);
-  await page.getByLabel('Code', { exact: true }).fill('000000');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page.getByText("Ce code n'est pas le bon")).toBeVisible();
-  // Celui de l'activation a déjà servi : on prend le suivant.
-  await page.getByLabel('Code', { exact: true }).fill(codeOf(secret, step + 1));
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page).toHaveURL('/');
-  await signIn();
-  await page.getByLabel('Code', { exact: true }).fill(backup.toLowerCase());
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page).toHaveURL('/');
   await context.close();
 });

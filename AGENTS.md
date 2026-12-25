@@ -16,6 +16,7 @@ pnpm dev                # API sur 3100, dashboard sur 3000
 pnpm build              # vérifie aussi les types du dashboard et de ses tests
 pnpm test               # tests unitaires, sans Docker
 pnpm test:integration   # API complète avec Postgres et Redis, environ 30 secondes
+pnpm test:e2e           # dashboard et API ensemble, dans un navigateur, environ 40 secondes
 pnpm sync-versions      # après avoir changé .version ou .nvmrc
 ```
 
@@ -24,12 +25,17 @@ Un seul test :
 ```bash
 pnpm turbo run build --filter=api && pnpm --filter api exec node --test --test-name-pattern="DRY_RUN" test/unit/email.processor.test.mjs
 pnpm --filter web exec vitest run test/period.test.ts -t "30 jours"
+pnpm turbo run build && pnpm --filter e2e test:e2e -g "suspendue"
 ```
 
 - Les tests de l'API portent sur `dist/` : sans recompiler, ils testent l'ancien code.
 - Dans `apps/api/test/*.test.mjs`, les tests d'un fichier se suivent et partagent leurs données :
   lance le fichier entier. Chaque fichier a sa base Postgres et sa base Redis, d'un numéro
   différent (`start(n)`, dans `service.mjs`).
+- `e2e/service.ts` démarre tout pour les tests du navigateur, avec des doublures de SendGrid et du
+  fournisseur d'identité, et les données de la commande `demo`. Toute erreur dans la console du
+  navigateur fait échouer le test. Une nouvelle page s'ajoute à la liste de `pages.spec.ts`, qui
+  vérifie sa largeur et son accessibilité.
 - Il n'y a ni linter ni formateur.
 
 ## Architecture

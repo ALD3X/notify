@@ -18,8 +18,16 @@ concurrency:
 
 jobs:
   test:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # build vérifie aussi les types
+          - { name: tests, tasks: build test test:integration }
+          - { name: tests du navigateur, tasks: test:e2e, browser: true }
     services:
       postgres:
         image: postgres:17-alpine
@@ -44,8 +52,16 @@ jobs:
       # .version et .nvmrc font foi : échoue si une de leurs copies diffère
       - run: pnpm sync-versions --check
       - run: pnpm install --frozen-lockfile
-      # build vérifie aussi les types du dashboard
-      - run: pnpm turbo run build test test:integration
+      - if: matrix.browser
+        run: pnpm --filter e2e exec playwright install --only-shell chromium
+      - run: pnpm turbo run ${{ matrix.tasks }}
+      # Ce que montrait la page au moment de l'échec : npx playwright show-report
+      - if: failure() && matrix.browser
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-navigateur
+          path: e2e/playwright-report
+          retention-days: 7
 
   helm:
     runs-on: ubuntu-latest

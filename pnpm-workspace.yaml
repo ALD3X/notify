@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - client # des fichiers à copier : ce paquet ne sert qu'à les tester
+  - e2e # le dashboard et l'API ensemble, dans un vrai navigateur
 
 # Demandé par pnpm deploy, qui prépare l'image Docker de l'API
 injectWorkspacePackages: true

@@ -12,6 +12,7 @@ alerté quand quelque chose ne va pas.
 | `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
 | `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `notify-types.mjs` pour vérifier ses appels, `bell.tsx` pour la cloche |
+| `e2e/` | Parcours du dashboard, joués dans un navigateur |
 | `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |
 | `env/` | Secrets de l'accp et de la prod, hors de Git |
 | `helm/` | Chart Kubernetes, envoi des secrets et accès limité pour la CI |
@@ -57,6 +58,7 @@ accès : `pnpm --filter api cli add-user moi@exemple.fr`.
 |---|---|
 | `pnpm test` | Tests unitaires de l'API et du dashboard, sans Docker |
 | `pnpm test:integration` | L'API complète, avec les vrais Postgres et Redis. SendGrid et Firebase sont simulés |
+| `pnpm test:e2e` | Le dashboard et l'API ensemble, dans un vrai navigateur. Aucun email ne sort. La première fois : `pnpm --filter e2e exec playwright install chromium` |
 | `pnpm build` | Compile l'API, construit le dashboard et vérifie ses types |
 
 Pour une seule app : `pnpm turbo run test --filter=web`. Lance toujours les tests depuis la

@@ -266,6 +266,10 @@ p + .form-inline {
   font-weight: 400;
 }
 
+.notice > button {
+  justify-self: start;
+}
+
 .panel-header + .notice {
   margin-top: 0;
 }

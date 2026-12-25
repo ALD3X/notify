@@ -6,6 +6,7 @@ import { Tabs } from '@/components/tabs';
 const TABS = [
   { href: '/admin/users', label: 'Personnes' },
   { href: '/admin/roles', label: 'Rôles' },
+  { href: '/admin/sso', label: 'Connexion' },
   { href: '/admin/microsoft', label: 'Microsoft 365' },
   { href: '/admin/history', label: 'Historique' },
 ];

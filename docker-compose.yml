@@ -45,11 +45,6 @@ services:
       TIMEZONE: ${TIMEZONE:-Europe/Paris}
       CONTENT_RETENTION_DAYS: ${CONTENT_RETENTION_DAYS:-30}
       HEARTBEAT_URL: ${HEARTBEAT_URL:-}
-      OIDC_ISSUER: ${OIDC_ISSUER:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_NAME: ${OIDC_NAME:-}
-      OIDC_ONLY: ${OIDC_ONLY:-false}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3101}
       # Clé de demo-app, créée par la commande « cli.js demo »
       DEMO_API_KEY: &demo-key ntf_boutique-de-demo

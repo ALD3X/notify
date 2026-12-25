@@ -115,6 +115,9 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
 - Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
+- **Réglages du compte de l'entreprise** (table `sso`) : ceux déposés (`draft`) ne remplacent ceux qui
+  servent (`live`) qu'après une connexion réussie d'un administrateur. Un réglage faux ne ferme donc la
+  porte à personne. Ils sont relus à chaque connexion, sans redémarrage.
 - **Compte de l'entreprise** (`sso.service.ts`) : l'adresse email ne relie une personne à son accès
   qu'à sa première connexion, si le fournisseur en répond (`companyEmail`). Ensuite, seul compte
   `users.sso_subject`. `test/provider.mjs` est un faux fournisseur, pour les tests.

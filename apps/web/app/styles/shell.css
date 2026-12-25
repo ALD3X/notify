@@ -385,9 +385,24 @@ main > .notice {
   width: 100%;
 }
 
-.login .or + .form,
 .or + .sso {
   margin-top: 0.75rem;
+}
+
+/* Les façons de se connecter, au choix */
+.ways {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.ways > * {
+  width: 100%;
+  margin-top: 0;
+}
+
+.login .panel > p.other-way {
+  margin-top: 1.25rem;
 }
 
 .message {

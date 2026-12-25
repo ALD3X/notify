@@ -360,6 +360,8 @@ test('en simulation, une app se développe sans Microsoft, mais avec les mêmes 
   assert.equal((await emailOf('simule')).via, 'microsoft');
   assert.equal(microsoft.mails.length, sent);
   assert.equal((await write('lea@ailleurs.fr', 'simule2')).status, 403);
+  // L'alerte s'enregistre après la réponse : sans l'attendre, elle arriverait dans le test suivant.
+  await eventually(async () => (await openAlerts()).some((a) => a.key === 'refused:sender'), "l'alerte");
 });
 
 test("sans inscription, l'expéditeur Microsoft d'une app attend et alerte", async () => {

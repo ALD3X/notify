@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
-import { companyEmail, SsoService } from '../../dist/admin/sso.service.js';
+import { test } from 'node:test';
+import { companyEmail, readIssuer } from '../../dist/admin/sso.service.js';
 
 const MICROSOFT = 'https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0';
 const GOOGLE = 'https://accounts.google.com';
@@ -25,29 +25,14 @@ test("n'accepte que les adresses dont le fournisseur répond", () => {
   }
 });
 
-const names = ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_NAME', 'OIDC_ONLY'];
-afterEach(() => names.forEach((name) => delete process.env[name]));
-const service = (env, passwords = true) => {
-  Object.assign(process.env, env);
-  return new SsoService({}, { passwords }, {});
-};
-
-test('refuse au démarrage un réglage qui ouvrirait la porte, ou qui la fermerait à tous', () => {
-  const client = { OIDC_CLIENT_ID: 'x' };
-  for (const tenant of ['common', 'organizations', 'consumers']) {
-    const env = { ...client, OIDC_ISSUER: `https://login.microsoftonline.com/${tenant}/v2.0` };
-    assert.throws(() => service(env), /doit désigner l'annuaire/);
+test('refuse une adresse qui ouvrirait la porte à tout le monde', () => {
+  assert.equal(readIssuer(` ${MICROSOFT}/.well-known/openid-configuration `), MICROSOFT);
+  assert.equal(readIssuer(GOOGLE), GOOGLE);
+  const tenant = (id) => `https://login.microsoftonline.com/${id}/v2.0`;
+  for (const id of ['common', 'organizations', 'consumers', 'exemple.fr', '9188040d-6c67-4c5b-b112-36a304b66dad']) {
+    assert.throws(() => readIssuer(tenant(id)), /l'annuaire de votre entreprise/, id);
   }
-  assert.throws(() => service({ ...client, OIDC_ISSUER: 'microsoft' }), /Invalid URL/);
-  delete process.env.OIDC_ISSUER;
-  assert.throws(() => service({}, false), /demande aussi OIDC_ISSUER/);
-});
-
-test('la page de connexion propose le fournisseur par son nom', () => {
-  assert.deepEqual(service({}).options(), { sso: null, passwords: true });
-  const client = { OIDC_CLIENT_ID: 'x' };
-  assert.equal(service({ ...client, OIDC_ISSUER: MICROSOFT }).options().sso, 'Microsoft');
-  assert.equal(service({ ...client, OIDC_ISSUER: GOOGLE }).options().sso, 'Google');
-  assert.equal(service({ ...client, OIDC_ISSUER: 'https://sso.exemple.fr' }).options().sso, 'votre compte');
-  assert.equal(service({ OIDC_NAME: 'DVGroup' }).options().sso, 'DVGroup');
+  for (const issuer of ['microsoft', 'http://sso.exemple.fr', 'https://a:b@sso.exemple.fr', `${GOOGLE}?x`]) {
+    assert.throws(() => readIssuer(issuer), /commence par https/, issuer);
+  }
 });

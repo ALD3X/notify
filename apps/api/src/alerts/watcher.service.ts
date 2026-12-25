@@ -46,6 +46,7 @@ const MEASURED = [
   'backup',
   'mailbox',
   'microsoft-key',
+  'sso-key',
 ];
 
 /** Cherche les problèmes chaque minute, sans attendre qu'une personne regarde le dashboard. */
@@ -89,6 +90,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         this.backup(),
         this.mailboxes(),
         this.microsoftKey(),
+        this.ssoKey(),
         this.redis(),
       ]);
       const problems = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
@@ -228,14 +230,9 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Le secret déposé a une date de fin, choisie chez Microsoft. Ensuite, plus rien ne part. */
   private async microsoftKey(): Promise<Problem[]> {
-    const { rows } = await this.statsDb.query<{ days: number; date: string }>(
-      `SELECT expires_on - (now() AT TIME ZONE $1)::date AS days,
-         to_char(expires_on, 'DD/MM/YYYY') AS date
-       FROM microsoft`,
-      [timezone()],
-    );
-    if (!rows[0] || rows[0].days > 30) return [];
-    const { days, date } = rows[0];
+    const end = await this.endingSoon('microsoft');
+    if (!end) return [];
+    const { days, date } = end;
     return [
       {
         app: null,
@@ -248,6 +245,38 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         detail: `Date de fin : le ${date}. Créez un nouveau secret client chez Microsoft, puis déposez-le dans le dashboard, page Microsoft 365. Sans lui, les emails qui passent par Microsoft ne partiront plus.`,
       },
     ];
+  }
+
+  /** Même chose pour la connexion au dashboard : ensuite, plus personne n'entre avec ce compte. */
+  private async ssoKey(): Promise<Problem[]> {
+    const end = await this.endingSoon("sso WHERE state = 'live'");
+    if (!end) return [];
+    const { days, date } = end;
+    return [
+      {
+        app: null,
+        key: 'sso-key',
+        level: days > 7 ? 'warn' : 'error',
+        title:
+          days > 0
+            ? "Le secret de la connexion d'entreprise va bientôt expirer"
+            : "Le secret de la connexion d'entreprise a expiré",
+        detail: `Date de fin : le ${date}. Créez un nouveau secret client chez le fournisseur, puis déposez-le dans le dashboard, « Administration », « Connexion ». Sans lui, plus personne n'entrera avec le compte de l'entreprise.`,
+      },
+    ];
+  }
+
+  /** Les jours qui restent à un secret, s'il y en a 30 au plus. */
+  private async endingSoon(from: string) {
+    const { rows } = await this.statsDb.query<{ days: number | null; date: string }>(
+      `SELECT expires_on - (now() AT TIME ZONE $1)::date AS days,
+         to_char(expires_on, 'DD/MM/YYYY') AS date
+       FROM ${from}`,
+      [timezone()],
+    );
+    const [end] = rows;
+    if (!end || end.days === null || end.days > 30) return null;
+    return { days: end.days, date: end.date };
   }
 
   /** Une suspension oubliée : des messages s'accumulent sans que personne ne le voie. */

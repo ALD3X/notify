@@ -1,0 +1,99 @@
+import { Fact, SecretLife } from '@/components/facts';
+import { Panel } from '@/components/page';
+import { getSession, getSso } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
+import { callbackUrl } from '@/lib/sso';
+import { readOutcome } from '@/lib/sso-providers';
+import type { SsoLink } from '@/lib/types';
+import { DiscardDraft } from './discard-draft';
+import { RemoveSso } from './remove-sso';
+import { SsoAssistant } from './sso-assistant';
+
+export default async function SsoPage({ searchParams }: PageProps<'/admin/sso'>) {
+  const [sso, { email, timezone }, callback, { essai }] = await Promise.all([
+    getSso(),
+    getSession(),
+    callbackUrl(),
+    searchParams,
+  ]);
+  const { live, draft, canSave, me, withoutPassword } = sso;
+
+  return (
+    <>
+      <Panel
+        title="Compte de l'entreprise"
+        description={
+          live
+            ? undefined
+            : "Vos collègues peuvent entrer avec leur compte Microsoft ou Google, sans mot de passe de plus à retenir. Seules les personnes invitées entrent, avec les droits de leurs rôles."
+        }
+      >
+        {live && <Settings link={live} timezone={timezone} />}
+        {draft && (
+          <div className="notice">
+            <p>
+              {live
+                ? `De nouveaux réglages (${draft.name}) attendent un essai. D'ici là, les anciens servent toujours.`
+                : `Les réglages de ${draft.name} attendent un essai. D'ici là, la page de connexion ne change pas.`}
+            </p>
+            <DiscardDraft />
+          </div>
+        )}
+        {canSave ? (
+          <SsoAssistant sso={sso} email={email} callback={callback} outcome={readOutcome(essai)} />
+        ) : (
+          <p>
+            Pour régler cette connexion ici, ajoutez d&apos;abord la variable{' '}
+            <code>ENCRYPTION_KEY</code> à l&apos;API, comme expliqué dans le README.
+          </p>
+        )}
+      </Panel>
+
+      {live && (
+        <Panel
+          title="Retirer cette connexion"
+          description="Le dashboard ne s'ouvrira plus qu'avec un mot de passe. Les sessions ouvertes le restent."
+        >
+          {me.password ? (
+            <RemoveSso name={live.name} withoutPassword={withoutPassword} />
+          ) : (
+            <p>
+              Vous n&apos;avez pas de mot de passe : vous ne pourriez plus entrer. Demandez à un
+              administrateur qui en a un.
+            </p>
+          )}
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function Settings({ link, timezone }: { link: SsoLink; timezone: string }) {
+  return (
+    <dl className="facts">
+      <Fact name="Fournisseur">
+        {link.name}
+        <p>{link.issuer}</p>
+      </Fact>
+      <Fact name="Identifiant du client">
+        <code>{link.clientId}</code>
+      </Fact>
+      <Fact name="Secret client">
+        {link.expiresOn ? (
+          <SecretLife expiresOn={link.expiresOn} timezone={timezone} />
+        ) : (
+          "Sans date d'expiration"
+        )}
+        <p>
+          Déposé le {formatDateTime(link.savedAt, timezone)} par {link.savedBy}.
+        </p>
+      </Fact>
+      <Fact name="Mots de passe">
+        {link.required ? `Désactivés : seul ${link.name} ouvre le dashboard` : 'Acceptés aussi'}
+      </Fact>
+      <Fact name="Dernier essai réussi">
+        {link.testedAt ? formatDateTime(link.testedAt, timezone) : 'Aucun'}
+      </Fact>
+    </dl>
+  );
+}

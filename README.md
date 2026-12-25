@@ -328,8 +328,8 @@ copiées, car elles changent d'un environnement à l'autre.
 
 **Les horaires.** Une app envoie ses emails et ses push entre 8 h et 18 h, tous les jours, dans le
 fuseau de `TIMEZONE`. Un message demandé plus tard attend l'ouverture du lendemain, et la réponse
-de `notify` dit quand il partira. Les horaires de chaque app se changent dans « Accès et
-réglages ». Deux exceptions :
+de `notify` dit quand il partira. À l'ouverture, une centaine d'emails partent par seconde et par
+serveur. Les horaires de chaque app se changent dans « Accès et réglages ». Deux exceptions :
 
 - **un message urgent**, comme un code de connexion ou un mot de passe oublié : coche « Envoyer à
   toute heure » sur sa page, sinon il n'arrive que le lendemain matin ;
@@ -546,7 +546,9 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
 - **Périodes** : temps réel (les 60 dernières minutes), aujourd'hui, 7, 30 ou 90 jours, ou
   des dates au choix, jusqu'à un an. Les jours sont ceux du fuseau `TIMEZONE`.
 - **Mise à jour** : toutes les 3 secondes en temps réel, 10 secondes pour aujourd'hui, une
-  minute pour les autres périodes en cours. Elle s'arrête quand l'onglet est masqué.
+  minute pour les autres périodes en cours. Elle s'arrête quand l'onglet est masqué. Sur un très
+  gros volume, les chiffres d'une longue période servent à tous ceux qui les regardent, pendant une
+  minute au plus. L'heure affichée est celle où ils ont été lus.
 - **Évolution** : par rapport à la même durée juste avant. Aujourd'hui à 15 h se compare à
   hier jusqu'à 15 h.
 - **Cloche** : comptée à part, avec la part de messages lus. Rien n'est envoyé, elle n'entre donc

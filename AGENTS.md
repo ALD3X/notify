@@ -15,7 +15,7 @@ docker compose up -d postgres redis   # pour dev et test:integration
 pnpm dev                # API sur 3100, dashboard sur 3000
 pnpm build              # vérifie aussi les types du dashboard et de ses tests
 pnpm test               # tests unitaires, sans Docker
-pnpm test:integration   # API complète avec Postgres et Redis, environ une minute
+pnpm test:integration   # API complète avec Postgres et Redis, environ 30 secondes
 pnpm sync-versions      # après avoir changé .version ou .nvmrc
 ```
 
@@ -73,7 +73,8 @@ envoient et enregistrent le résultat.
   Firebase pour chaque type d'appareil, et garde les fichiers de configuration en base. Chaque
   étape peut être relancée : `FirebaseProject` reprend ce qui existe déjà chez Google.
 - **Deux pools Postgres** : les KPI et le journal passent par `STATS_DB`, pour ne jamais prendre
-  les connexions des envois.
+  les connexions des envois. Des KPI longs à calculer servent à tous ceux qui les regardent
+  (`SharedResults`).
 
 **Alertes** (`apps/api/src/alerts`). `AlertsService` ouvre et ferme : une seule alerte ouverte par
 (app, `key`). `AlertWatcher` mesure chaque minute, `AlertDispatcher` compare les alertes aux règles

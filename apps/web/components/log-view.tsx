@@ -2,6 +2,7 @@ import Form from 'next/form';
 import { Link } from '@/components/link';
 import { Field, Select } from '@/components/form';
 import { Panel } from '@/components/page';
+import { PageProgress } from '@/components/page-progress';
 import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
 import { Toolbar } from '@/components/toolbar';
@@ -96,6 +97,7 @@ export async function LogView({ path, params, app, apps }: Props) {
           <Select id="channel" label="Canal" options={Object.entries(channelName)} value={filters.channel} />
           <Select id="state" label="État" options={STATES} value={filters.state} />
           <button type="submit">Filtrer</button>
+          <PageProgress />
           {filtered && <Link href={withQuery(path, { ...period })}>Effacer les filtres</Link>}
         </Form>
 

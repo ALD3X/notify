@@ -9,7 +9,8 @@ import { type Device, NotifyService } from './notify.service.js';
 /** Au retry, le job retient les appareils restants et le nombre déjà servi. */
 type PushJob = { id: string; devices?: Device[]; delivered?: number };
 
-@Processor('push', { concurrency: 5 })
+// Comme pour les emails, c'est surtout l'attente de Firebase.
+@Processor('push', { concurrency: 20 })
 export class PushProcessor extends WorkerHost {
   private readonly log = new Logger('push');
 

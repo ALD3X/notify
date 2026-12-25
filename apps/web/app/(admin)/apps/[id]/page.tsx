@@ -33,6 +33,7 @@ export default async function AppStatistics({
         path={path}
         period={period}
         range={{ ...stats.period, timezone: stats.timezone }}
+        at={stats.at}
         note={`Évolutions par rapport ${comparedTo(period)}`}
       />
       <StatsView stats={stats} period={period} app={id} />

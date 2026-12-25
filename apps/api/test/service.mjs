@@ -2,11 +2,7 @@
 // Chaque fichier de tests a sa base, créée puis supprimée : ils tournent en même temps.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import {
-  generateKeyPairSync,
-  randomBytes,
-  randomUUID,
-} from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -14,6 +10,7 @@ import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { after, before } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { getQueueToken } from '@nestjs/bullmq';
 import { cert } from 'firebase-admin/app';
 import { Messaging } from 'firebase-admin/messaging';
 import { Redis } from 'ioredis';
@@ -227,6 +224,51 @@ export const as = (token) => (method, path, body) =>
   request(method, `/admin${path}`, { session: token, body });
 export const statuses = async (...calls) => (await Promise.all(calls)).map((r) => r.status);
 
+/** Envoie des événements comme le fait SendGrid, signés avec sa clé privée. */
+export async function webhook(events, { key = webhookKeys.privateKey, alter = (body) => body } = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const body = JSON.stringify(events, null, 1); // la signature porte sur les octets exacts
+  const res = await fetch(`${base}/webhooks/sendgrid`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Twilio-Email-Event-Webhook-Timestamp': timestamp,
+      'X-Twilio-Email-Event-Webhook-Signature': sign(
+        'sha256',
+        Buffer.from(timestamp + body),
+        key,
+      ).toString('base64'),
+    },
+    body: alter(body),
+  });
+  return res.status;
+}
+export const emailOf = async (userId) =>
+  (await db.query("SELECT * FROM notifications WHERE user_id = $1 AND channel = 'email'", [userId]))
+    .rows[0];
+
+export const openAlerts = async (call = admin) => (await call('GET', '/alerts')).body.rows;
+export const clearAlerts = () => db.query('DELETE FROM alerts');
+export const removeRules = async () => {
+  for (const { id } of (await admin('GET', '/alerting')).body.rules) {
+    assert.equal((await admin('DELETE', `/alerting/rules/${id}`)).status, 204);
+  }
+};
+
+/** Des envois passés, écrits directement en base. */
+export const past = (appId, status, count, { channel = 'email', minutes = 1, ...more } = {}) =>
+  db.query(
+    `INSERT INTO notifications (app_id, user_id, event, channel, idempotency_key, title, body, status,
+       error, created_at, sent_at, delivered_at, rejected_at, complained_at)
+     SELECT $1, 'u' || n, 'e', $2, gen_random_uuid(), '', '', $3, $4, at,
+       CASE WHEN $3 = 'sent' THEN at END, CASE WHEN $6 = 'delivered' THEN at END,
+       CASE WHEN $6 = 'rejected' THEN at END, CASE WHEN $7 THEN at END
+     FROM (SELECT n, now() - make_interval(secs => $5 * 60 + n) AS at FROM generate_series(1, $8) n) t`,
+    [appId, channel, status, more.error ?? null, minutes, more.fate ?? null, more.complained ?? false, count],
+  );
+export const problems = async () =>
+  (await openAlerts()).map(({ app, key, level }) => [app, key, level]);
+
 /** Des sites simulés par un test, par début d'adresse : (url, init) => Response. */
 export const websites = {};
 
@@ -337,6 +379,10 @@ export function start(redisDb) {
       dispatcher: app.get(AlertDispatcher),
       watcher: app.get(AlertWatcher),
     };
+    for (const queue of ['email', 'push']) {
+      // Le premier nouvel essai vient au bout de 5 s. Ici, d'une seconde.
+      app.get(getQueueToken(queue)).defaultJobOptions.backoff.delay = 1_000;
+    }
     services.dispatcher.gap = 0; // sinon, une minute entre deux messages à la même personne
     services.watcher.onModuleDestroy(); // les tests choisissent quand il passe
     db = new pg.Pool({ connectionString: dbUrl.href });

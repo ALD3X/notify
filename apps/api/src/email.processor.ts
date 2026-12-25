@@ -22,7 +22,9 @@ const unsubscribe = (page: string) => ({
   'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
 });
 
-@Processor('email', { concurrency: 5 })
+// Un envoi passe son temps à attendre SendGrid, 150 ms environ. À 20 à la fois, ce que la nuit a
+// retenu part vite à l'ouverture : plus de 100 emails par seconde et par serveur.
+@Processor('email', { concurrency: 20 })
 export class EmailProcessor extends WorkerHost {
   private readonly log = new Logger('email');
 

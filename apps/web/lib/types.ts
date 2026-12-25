@@ -196,6 +196,8 @@ export interface Send {
 }
 
 export interface Stats {
+  /** Quand les chiffres ont été lus. */
+  at: string;
   timezone: string;
   period: { from: string; to: string; bucket: Bucket };
   tracking: boolean;

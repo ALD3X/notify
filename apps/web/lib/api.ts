@@ -57,11 +57,11 @@ async function get<T>(path: string): Promise<T> {
   return res.json();
 }
 
-// La navigation et la page les demandent toutes les deux : un seul appel suffit.
+export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
+// Plusieurs parties d'une page les demandent : un seul appel suffit.
 export const getSession = cache(() => get<Session>('/session'));
 export const getApps = cache(() => get<App[]>('/apps'));
-export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
-export const getApp = (id: string) => get<AppDetails>(appPath(id));
+export const getApp = cache((id: string) => get<AppDetails>(appPath(id)));
 export const messagePath = (id: string, event: string) =>
   `${appPath(id)}/messages/${encodeURIComponent(event)}`;
 export const getVersions = (id: string, event: string) =>

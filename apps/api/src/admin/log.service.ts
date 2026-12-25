@@ -34,7 +34,10 @@ export const MATCHES = `n.created_at >= $1 AND n.created_at < $2
   AND ($3::text[] IS NULL OR n.app_id = ANY($3))
   AND ($4::text IS NULL OR n.event = $4)
   AND ($5::text IS NULL OR n.channel = $5)
-  AND ($6::text IS NULL OR n.user_id = $6 OR lower(n.recipient) = lower($6))`;
+  -- À part, pour passer par les index des personnes au lieu de relire toute la période.
+  AND ($6::text IS NULL OR n.id = ANY(ARRAY(
+    SELECT id FROM notifications WHERE user_id = $6
+    UNION SELECT id FROM notifications WHERE lower(recipient) = lower($6))))`;
 
 export const matching = (period: Period, filter: LogFilter, apps: string[] | null) => [
   period.from,

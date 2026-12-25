@@ -14,6 +14,7 @@ const PAGES = [
   '/admin/users/new',
   '/admin/roles',
   '/admin/roles/new',
+  '/admin/microsoft',
   '/admin/history',
   '/account',
   '/new-app',

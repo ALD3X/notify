@@ -6,8 +6,8 @@ import {
   Menu,
   Plus,
   ScrollText,
+  Settings2,
   TriangleAlert,
-  UsersRound,
   X,
 } from 'lucide-react';
 import { Link } from '@/components/link';
@@ -95,8 +95,8 @@ export function AppShell({ apps, session, children }: Props) {
               '/admin/users',
               pathname.startsWith('/admin/'),
               <>
-                <UsersRound aria-hidden />
-                Personnes et rôles
+                <Settings2 aria-hidden />
+                Administration
               </>,
             )}
           <h2>Apps</h2>

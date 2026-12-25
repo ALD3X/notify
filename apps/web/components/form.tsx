@@ -1,4 +1,5 @@
 import type { ComponentProps, FormEvent, ReactNode } from 'react';
+import type { Provider } from '@/lib/types';
 
 /**
  * Pour le onReset d'un formulaire dont React gère les valeurs. React vide tout formulaire
@@ -110,13 +111,25 @@ export function FormError({ children }: { children?: ReactNode }) {
   );
 }
 
-export function SenderFields({ name, email }: { name?: string; email?: string }) {
+interface SenderProps {
+  name?: string;
+  email?: string;
+  /** Ce qui envoie les emails de l'app. */
+  provider?: Provider;
+}
+
+export function SenderFields({ name, email, provider = 'sendgrid' }: SenderProps) {
+  const microsoft = provider === 'microsoft';
   return (
     <>
       <Field
         id="senderName"
         label="Nom de l'expéditeur"
-        hint="Affiché dans la boîte mail du destinataire."
+        hint={
+          microsoft
+            ? 'Affiché en tête des emails. Les messageries montrent plutôt le nom que la boîte porte chez Microsoft.'
+            : 'Affiché dans la boîte mail du destinataire.'
+        }
         placeholder="Ma Boutique"
         defaultValue={name}
         maxLength={80}
@@ -124,7 +137,11 @@ export function SenderFields({ name, email }: { name?: string; email?: string })
       <Field
         id="senderEmail"
         label="Adresse de l'expéditeur"
-        hint="Son domaine doit être authentifié dans SendGrid, sinon les emails sont refusés."
+        hint={
+          microsoft
+            ? "Une boîte de l'entreprise, parmi les adresses Microsoft 365 ouvertes à cette app."
+            : 'Son domaine doit être authentifié dans SendGrid, sinon les emails sont refusés.'
+        }
         type="email"
         placeholder="no-reply@boutique.fr"
         defaultValue={email}

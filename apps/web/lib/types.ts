@@ -87,6 +87,9 @@ export type Bucket = 'minute' | 'hour' | 'day' | 'week';
 
 /** Suivi des emails par SendGrid. Reste à zéro tant que son webhook n'est pas branché. */
 interface Tracking {
+  /** Partis par Microsoft 365 et par le serveur de secours, qui ne donnent pas de nouvelles. */
+  microsoft: number;
+  backup: number;
   delivered: number;
   opened: number;
   clicked: number;
@@ -189,8 +192,10 @@ export interface Send {
   rejectReason: string | null;
   /** Lu dans la cloche. */
   readAt: string | null;
-  /** smtp : parti par le serveur de secours. error dit alors pourquoi. */
-  via: string | null;
+  /** smtp : parti par le serveur de secours, et error dit pourquoi. null : par SendGrid. */
+  via: 'smtp' | 'microsoft' | null;
+  /** La boîte Microsoft 365 que l'app a choisie, au lieu de son expéditeur. */
+  sender: string | null;
   /** En échec, avec un contenu qui existe encore. */
   resendable: boolean;
 }
@@ -352,10 +357,58 @@ export interface FirebaseLink {
   webPushKey: string | null;
 }
 
+/** Ce qui envoie les emails. */
+export type Provider = 'sendgrid' | 'microsoft';
+
+/** L'inscription du service dans l'annuaire Microsoft. Son secret ne sort jamais de l'API. */
+export interface MicrosoftLink {
+  tenant: string;
+  clientId: string;
+  /** Le service dans l'annuaire, pour les commandes d'Exchange. null si Microsoft ne l'a pas dit. */
+  objectId: string | null;
+  /** Il peut écrire depuis toutes les boîtes de l'entreprise. */
+  everywhere: boolean;
+  /** Le dernier essai réussi. */
+  testedAt: string | null;
+  /** AAAA-MM-JJ */
+  expiresOn: string;
+  savedAt: string;
+  savedBy: string;
+}
+
+export interface Microsoft {
+  link: MicrosoftLink | null;
+  /** Faux si l'API n'a pas de ENCRYPTION_KEY. */
+  canSave: boolean;
+  /** Le service tourne en mode simulation. */
+  dryRun: boolean;
+  apps: {
+    id: string;
+    /** Les adresses depuis lesquelles elle peut écrire. */
+    senders: string[];
+    /** Son expéditeur habituel, s'il passe par Microsoft. */
+    sender: string | null;
+  }[];
+}
+
+export interface RegistrationInput {
+  tenant: string;
+  clientId: string;
+  /** Vide pour garder celui déjà déposé. */
+  secret: string;
+  expiresOn: string;
+}
+
 export interface AppDetails {
   id: string;
   senderName: string;
   senderEmail: string;
+  /** Ce qui envoie ses emails, sauf ceux où elle choisit une boîte Microsoft. */
+  provider: Provider;
+  /** Les adresses depuis lesquelles elle peut écrire par Microsoft 365. */
+  senders: string[];
+  /** Le service est relié à Microsoft 365. */
+  microsoft: boolean;
   style: Style & { logo: boolean };
   firebase: FirebaseLink | null;
   /** Les projets Firebase déjà reliés à d'autres apps. */

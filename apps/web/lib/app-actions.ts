@@ -4,12 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { appPath, messagePath, mutate, preview, type Result } from './api';
 import { text } from './form-data';
+import { readList } from './microsoft';
 import type {
   Comparison,
   Hours,
   MessageInput,
   MessagesFile,
   PreviewInput,
+  Provider,
   Style,
   TestReport,
 } from './types';
@@ -43,11 +45,25 @@ export async function createApp(
   return { key: res.data.key, app: input.id };
 }
 
-export async function updateSender(id: string, form: FormData): Promise<SenderState> {
+export async function updateSender(
+  id: string,
+  provider: Provider,
+  form: FormData,
+): Promise<SenderState> {
   const input = readSender(form);
-  const res = await mutate('PATCH', appPath(id), input);
+  const res = await mutate('PATCH', appPath(id), { ...input, provider });
   if (!res.ok) return { error: res.error, input };
   revalidatePath(appPath(id), 'layout');
+  return { saved: true };
+}
+
+/** Les adresses depuis lesquelles l'app peut écrire par Microsoft 365. */
+export async function saveSenders(id: string, form: FormData): Promise<FormState> {
+  const res = await mutate('PUT', `${appPath(id)}/senders`, {
+    senders: readList(text(form, 'senders')),
+  });
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
   return { saved: true };
 }
 

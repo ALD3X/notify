@@ -19,6 +19,8 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
 }
 
 interface PanelProps {
+  /** Pour y mener depuis une autre page. */
+  id?: string;
   title: string;
   description?: ReactNode;
   /** À droite du titre : légende ou bouton. */
@@ -26,9 +28,9 @@ interface PanelProps {
   children: ReactNode;
 }
 
-export function Panel({ title, description, aside, children }: PanelProps) {
+export function Panel({ id, title, description, aside, children }: PanelProps) {
   return (
-    <section className="panel">
+    <section className="panel" id={id}>
       <div className="panel-header">
         <div>
           <h2>{title}</h2>

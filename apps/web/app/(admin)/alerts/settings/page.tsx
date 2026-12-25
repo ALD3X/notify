@@ -35,7 +35,7 @@ export default async function AlertSettingsPage() {
       )}
       <Panel
         title="Par email"
-        description="Envoyés par SendGrid, comme ceux des apps. Sans adresse, aucun email d'alerte ne part."
+        description="Envoyés par SendGrid. Sans adresse, aucun email d'alerte ne part."
       >
         <SettingsForm settings={settings} address={address} email={email} />
       </Panel>

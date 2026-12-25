@@ -8,7 +8,7 @@ import {
 import { type Period, withQuery } from '@/lib/period';
 import type { Stats } from '@/lib/types';
 import { EventCell } from './event-cell';
-import { Delta } from './kpis';
+import { Delta, untrackedOf } from './kpis';
 import { Panel } from './page';
 import { Table } from './table';
 
@@ -50,6 +50,7 @@ export function EventsPanel({ stats, period, withApp }: Props) {
             {events.map((e) => {
               const email = e.channel === 'email';
               const inbox = e.channel === 'inbox';
+              const tracked = e.sent - untrackedOf(e);
               return (
                 <tr key={`${e.app} ${e.event} ${e.channel}`}>
                   <EventCell channel={e.channel} app={withApp ? e.app : undefined}>
@@ -81,11 +82,11 @@ export function EventsPanel({ stats, period, withApp }: Props) {
                   )}
                   {opens && (
                     <td className="num">
-                      {email || inbox ? formatShare(inbox ? e.read : e.opened, e.sent) : '–'}
+                      {email || inbox ? formatShare(inbox ? e.read : e.opened, tracked) : '–'}
                     </td>
                   )}
                   {opens && (
-                    <td className="num">{email ? formatShare(e.clicked, e.sent) : '–'}</td>
+                    <td className="num">{email ? formatShare(e.clicked, tracked) : '–'}</td>
                   )}
                   {tracking && <td className="num">{email ? formatCount(e.rejected) : '–'}</td>}
                   <td className="nowrap">{formatDateTime(e.last, timezone)}</td>

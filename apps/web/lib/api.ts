@@ -13,6 +13,7 @@ import type {
   HistoryEntry,
   LoginOptions,
   MessagesFile,
+  Microsoft,
   Preview,
   PreviewInput,
   Role,
@@ -118,6 +119,8 @@ export const getAlert = (id: string) =>
   get<AlertDetails>(`/alerts/${encodeURIComponent(id)}`);
 /** Règles, salons et réglages. Réservé aux administrateurs. */
 export const getAlerting = () => get<Alerting>('/alerting');
+/** Réservé aux administrateurs, lui aussi. */
+export const getMicrosoft = () => get<Microsoft>('/microsoft');
 export const getAlertDevices = () => get<AlertDevices>('/account/devices');
 
 /** Ce qu'une personne demande d'un clic. Le message d'erreur est prêt à afficher. */

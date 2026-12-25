@@ -27,7 +27,7 @@ export default async function AlertPage({ params }: PageProps<'/alerts/[id]'>) {
     getSession(),
   ]);
   const level = levelOf(alert.level);
-  const next = alert.resolvedAt ? null : nextStep(alert);
+  const next = alert.resolvedAt ? null : nextStep(alert, admin);
 
   return (
     <>

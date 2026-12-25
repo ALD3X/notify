@@ -32,9 +32,15 @@ test("une personne invitée choisit son mot de passe, et ne voit que ce que son 
   const navigation = guest.getByRole('navigation', { name: 'Navigation principale' });
   await expect(navigation.getByRole('link', { name: app })).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'boutique' })).toBeHidden();
-  await expect(navigation.getByRole('link', { name: 'Personnes et rôles' })).toBeHidden();
+  await expect(navigation.getByRole('link', { name: 'Administration' })).toBeHidden();
   await expect(navigation.getByRole('link', { name: 'Ajouter une app' })).toBeHidden();
-  for (const path of ['/apps/boutique', '/admin/users', '/new-app', `/apps/${app}/new-message`]) {
+  for (const path of [
+    '/apps/boutique',
+    '/admin/users',
+    '/admin/microsoft',
+    '/new-app',
+    `/apps/${app}/new-message`,
+  ]) {
     await guest.goto(path);
     await expect(guest.getByRole('heading', { name: 'Page introuvable' })).toBeVisible();
   }

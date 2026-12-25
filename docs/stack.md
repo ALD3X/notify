@@ -13,7 +13,7 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | API et envois | `apps/api` | NestJS, PostgreSQL, Redis, BullMQ |
 | Dashboard | `apps/web` | Next.js, React |
 | Boutique de démo | `apps/demo-app` | Node seul, sans dépendance |
-| Emails et push | | SendGrid, Firebase Cloud Messaging |
+| Emails et push | | SendGrid, Microsoft 365, Firebase Cloud Messaging |
 | Déploiement | `helm`, `.github` | Docker, Kubernetes, Helm, GitHub Actions |
 
 ## Commun à tout le dépôt
@@ -35,14 +35,15 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | Redis | 7 | Stocke les files d'attente |
 | BullMQ | 6.9 | Files `email`, `push` et `inbox`, nouveaux essais espacés, tour de passage entre les apps |
 | firebase-admin | 14.7 | Envoie les push des apps |
-| nodemailer | 11.1 | Envoie les emails par le serveur de secours |
+| nodemailer | 11.1 | Envoie les emails par le serveur de secours, et écrit ceux de Microsoft 365 |
 | html-to-text | 10.0 | Écrit la version texte des emails |
 | web-push | 4.0 | Chiffre et signe les push d'alerte, envoyés aux navigateurs sans passer par Firebase |
 | openid-client | 6.9 | Connexion avec le compte de l'entreprise |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
-| `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase et les adresses des salons, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
+| `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase, le secret de Microsoft 365 et les adresses des salons, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 
-SendGrid et l'API de gestion de Firebase sont appelés directement par `fetch`, sans SDK.
+SendGrid, Microsoft Graph et l'API de gestion de Firebase sont appelés directement par `fetch`, sans
+SDK.
 
 ## Dashboard : `apps/web`
 
@@ -75,7 +76,7 @@ SDK web de Firebase (13.5) depuis le CDN de Google.
 | axe-core | 4.14 | Vérifie l'accessibilité de chaque page |
 
 Les tests d'intégration et ceux du navigateur utilisent de vrais Postgres et Redis. Seuls SendGrid,
-Firebase et le fournisseur d'identité sont simulés.
+Microsoft 365, Firebase et le fournisseur d'identité sont simulés.
 
 ## Déploiement
 
@@ -96,6 +97,7 @@ Firebase et le fournisseur d'identité sont simulés.
 | Firebase Cloud Messaging | Envoie les push Android et navigateur, et ceux des iPhone par l'APNs d'Apple |
 | Services de push des navigateurs | Ceux de Google, Mozilla, Apple et Microsoft livrent les push d'alerte du dashboard |
 | Teams, Slack ou un webhook | Facultatifs : reçoivent les alertes |
+| Microsoft 365, par l'API Graph | Facultatif : envoie les emails qui partent d'une boîte de l'entreprise |
 | Un serveur SMTP | Facultatif : envoie les emails quand SendGrid ne marche plus |
 | Microsoft Entra, Google ou un autre fournisseur OpenID Connect | Facultatif : connecte au dashboard avec le compte de l'entreprise |
 

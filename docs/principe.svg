@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 796" role="img" aria-labelledby="titre description">
   <title id="titre">Comment part une notification</title>
-  <desc id="description">Une app signale un événement au service de notifications. L'API vérifie sa clé et remplit le message, la file d'attente le garde jusqu'à l'heure d'envoi et réessaie les échecs, puis il part par SendGrid pour les emails et par Firebase pour les push Android, iPhone et navigateur, ou s'affiche dans la cloche de l'app. SendGrid renvoie le devenir de chaque email. L'équipe règle et suit tout dans le dashboard, et reçoit les alertes.</desc>
+  <desc id="description">Une app signale un événement au service de notifications. L'API vérifie sa clé et remplit le message, la file d'attente le garde jusqu'à l'heure d'envoi et réessaie les échecs, puis il part par SendGrid ou depuis une boîte Microsoft 365 pour les emails, et par Firebase pour les push Android, iPhone et navigateur, ou s'affiche dans la cloche de l'app. SendGrid renvoie le devenir de chaque email. L'équipe règle et suit tout dans le dashboard, et reçoit les alertes.</desc>
 
   <defs>
     <style>
@@ -110,24 +110,30 @@
   <text x="720" y="457">KPI en temps réel,</text>
   <text x="720" y="477">journal, alertes</text>
 
-  <!-- Vers SendGrid et Firebase -->
+  <!-- Vers SendGrid, Microsoft 365 et Firebase -->
   <path class="trait" d="M616 400v179" marker-end="url(#fleche)" />
-  <path class="trait" d="M616 546H358a6 6 0 0 0-6 6v27" marker-end="url(#fleche)" />
-  <rect class="carte" x="40" y="580" width="408" height="64" rx="10" />
+  <path class="trait" d="M616 536H214a6 6 0 0 0-6 6v37" marker-end="url(#fleche)" />
+  <path class="trait" d="M352 536v43" marker-end="url(#fleche)" />
+  <rect class="carte" x="40" y="580" width="192" height="64" rx="10" />
   <text class="nom" x="56" y="608">SendGrid</text>
   <text x="56" y="629">Envoie les emails</text>
+  <rect class="carte" x="256" y="580" width="192" height="64" rx="10" />
+  <text class="nom" x="272" y="608">Microsoft 365</text>
+  <text x="272" y="629">Depuis une vraie boîte</text>
   <rect class="carte" x="472" y="580" width="448" height="64" rx="10" />
   <text class="nom" x="488" y="608">Firebase</text>
   <text x="488" y="629">Envoie les push, avec une clé par app</text>
 
   <!-- 5. Suivi des emails -->
-  <path class="retour" d="M88 580v-83" marker-end="url(#fleche-retour)" />
-  <circle class="pastille" cx="115" cy="546" r="11" />
-  <text class="chiffre" x="115" y="550.5">5</text>
-  <text x="134" y="551">Livré, ouvert, rejeté</text>
+  <path class="retour" d="M64 580v-83" marker-end="url(#fleche-retour)" />
+  <circle class="pastille" cx="87" cy="540" r="11" />
+  <text class="chiffre" x="87" y="544.5">5</text>
+  <text x="106" y="545">Livré, ouvert,</text>
+  <text x="106" y="564">rejeté</text>
 
   <!-- Les destinataires -->
-  <path class="trait" d="M244 644v63" marker-end="url(#fleche)" />
+  <path class="trait" d="M136 644v63" marker-end="url(#fleche)" />
+  <path class="trait" d="M352 644v63" marker-end="url(#fleche)" />
   <path class="trait" d="M541 644v63" marker-end="url(#fleche)" />
   <path class="trait" d="M696 644v63" marker-end="url(#fleche)" />
   <path class="trait" d="M851 644v63" marker-end="url(#fleche)" />

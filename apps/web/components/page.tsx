@@ -38,7 +38,7 @@ export function Panel({ id, title, description, aside, children }: PanelProps) {
         </div>
         {aside}
       </div>
-      {children}
+      <div className="panel-body">{children}</div>
     </section>
   );
 }

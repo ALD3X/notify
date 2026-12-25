@@ -24,11 +24,11 @@ export function Toolbar({ path, period, keep, range, note, at, refresh = true }:
   const now = new Date().toISOString();
   return (
     <div className="toolbar">
-      <div>
-        {range && <p>{formatRange(range.from, range.to, range.bucket, range.timezone)}</p>}
-        {note && <p>{note}</p>}
-      </div>
       <PeriodPicker path={path} period={period} keep={keep} />
+      <p>
+        {range && formatRange(range.from, range.to, range.bucket, range.timezone)}
+        {note && <small>{note}</small>}
+      </p>
       {range && seconds && (
         <AutoRefresh
           seconds={seconds}

@@ -791,6 +791,10 @@ est sous licence : dépose son fichier dans `apps/web/public/fonts/Borna-Medium.
 vérifiant que votre licence couvre l'usage sur le web. En attendant, seuls les postes où
 Borna est installée l'affichent, et les autres voient les titres en Inter.
 
+Les sections sont séparées par un filet, sans cadre : ce qui est arrondi se touche. Sur la vue
+d'ensemble et la page d'une app, « Le trajet des messages » (`components/route-map.tsx`) montre
+par où passent les emails et les push, et ce qu'ils deviennent.
+
 La page Confluence ne contient pas de logo : le nom écrit en haut de la barre latérale
 (`apps/web/components/app-shell.tsx`) est l'endroit où le mettre.
 

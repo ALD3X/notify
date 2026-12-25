@@ -79,7 +79,10 @@ export function formatRange(from: string, to: string, bucket: Bucket, timeZone: 
   }
   const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone });
   const [start, end] = [day.format(new Date(from)), day.format(last)];
-  return start === end ? `Le ${start}` : `Du ${start} au ${end}`;
+  if (start === end) return `Le ${start}`;
+  // L'année ne s'écrit qu'une fois, sauf si la période en touche deux.
+  const year = end.slice(-5);
+  return `Du ${start.endsWith(year) ? start.slice(0, -5) : start} au ${end}`;
 }
 
 const dateTime = (options: Intl.DateTimeFormatOptions) => (iso: string, timeZone: string) =>

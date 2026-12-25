@@ -11,12 +11,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.waiting-alerts {
-  padding: 0.7rem 1.25rem;
-  border-radius: 8px;
-  background: var(--error-bg);
-}
-
 .app-alerts {
   display: grid;
   gap: 0.5rem;
@@ -82,8 +76,8 @@
   -webkit-line-clamp: 3;
 }
 
-.panel > .detail + p,
-.panel > .actions-row {
+.panel-body > .detail + p,
+.panel-body > .actions-row {
   margin-top: 1rem;
 }
 
@@ -98,7 +92,7 @@
   flex-basis: 100%;
 }
 
-.panel > .actions-row + .hint {
+.panel-body > .actions-row + .hint {
   margin-top: 0.75rem;
 }
 

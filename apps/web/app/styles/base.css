@@ -39,7 +39,8 @@
   --font-text: 'Inter Variable', system-ui, sans-serif;
   --font-title: 'Borna', var(--font-text);
 
-  --radius: 12px;
+  /* Ce qui se touche est arrondi. Une section de page ne l'est pas : un filet la sépare. */
+  --radius: 8px;
 }
 
 *,
@@ -50,7 +51,7 @@
 
 body {
   margin: 0;
-  background: var(--grey-light);
+  background: var(--white);
   color: var(--blue-dark);
   font: 0.9375rem/1.5 var(--font-text);
   -webkit-text-size-adjust: 100%;
@@ -80,8 +81,9 @@ h3 {
 }
 
 h1 {
-  font-size: 1.75rem;
-  line-height: 1.2;
+  font-size: 2.25rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 h2 {
@@ -196,8 +198,8 @@ button:disabled:hover {
 
 .badge {
   display: inline-block;
-  padding: 0.05rem 0.6rem;
-  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  border-radius: 4px;
   background: var(--neutral-bg);
   color: var(--neutral);
   font-size: 0.8125rem;

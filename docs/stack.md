@@ -38,9 +38,10 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | nodemailer | 11.1 | Envoie les emails par le serveur de secours, et écrit ceux de Microsoft 365 |
 | html-to-text | 10.0 | Écrit la version texte des emails |
 | web-push | 4.0 | Chiffre et signe les push d'alerte, envoyés aux navigateurs sans passer par Firebase |
+| prom-client | 15.1 | Mesures pour Prometheus |
 | openid-client | 6.9 | Connexion avec le compte de l'entreprise |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
-| `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase, le secret de Microsoft 365 et les adresses des salons, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
+| `node:crypto` | celle de Node | AES-256-GCM pour ce qui est déposé dans le dashboard, HMAC pour les codes de la double authentification, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 
 SendGrid, Microsoft Graph et l'API de gestion de Firebase sont appelés directement par `fetch`, sans
 SDK.
@@ -52,6 +53,7 @@ SDK.
 | Next.js | 16.5 | App Router, Server Components et Server Actions, build Turbopack |
 | React | 19.3 | Interface |
 | lucide-react | 1.96 | Icônes |
+| uqr | 0.1 | Dessine le QR code de la double authentification |
 | firebase | 13.5 | Inscrit le navigateur aux push, pour l'essai de l'assistant |
 | Inter, par Fontsource | 5.3 | Police des textes. Les titres sont en Borna, sous licence, à ajouter à la main |
 
@@ -88,6 +90,7 @@ Microsoft 365, Firebase et le fournisseur d'identité sont simulés.
 | cert-manager, Let's Encrypt | celle du cluster | Certificats HTTPS |
 | GitHub Actions | | Tests, images, déploiement |
 | GitHub Container Registry | | Stocke les images |
+| Prometheus, Grafana | ceux de l'entreprise | Facultatifs : lisent les mesures de l'API. Tableau dans `docs/grafana.json` |
 
 ## Services externes
 

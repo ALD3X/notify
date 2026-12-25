@@ -229,7 +229,7 @@ personne, et marche aussi avec `DRY_RUN=true`. Elle garde les messages pendant
 | Lire | Les statistiques, le journal, les messages et les réglages, sans aucun secret |
 | Modifier | Les messages, les réglages, les clés d'accès et les push. Suspendre ou renvoyer des envois, traiter les alertes. Sur toutes les apps, il permet aussi d'en ajouter |
 | Supprimer | Un message, une clé, ou l'app entière |
-| Administration | Tout, plus la page « Administration », que personne d'autre ne voit : personnes, rôles, Microsoft 365 et historique |
+| Administration | Tout, plus la page « Administration », que personne d'autre ne voit : personnes, rôles, connexion, Microsoft 365 et historique |
 
 **Donner un accès** : « Administration », « Inviter une personne ». Tu reçois un lien à lui
 transmettre, qui sert une fois et expire après 7 jours. Elle choisit elle-même son mot de
@@ -249,34 +249,32 @@ Facultatif. Le dashboard peut accepter le compte Microsoft ou Google de l'entrep
 autre fournisseur OpenID Connect : plus de mot de passe à retenir, et la double authentification de
 l'entreprise s'applique. Seules les personnes invitées entrent, avec les droits de leurs rôles.
 
-1. **Déclare le dashboard chez le fournisseur**, avec cette adresse de retour, de type web :
-   `https://<adresse du dashboard>/login/sso/callback`
-   - Microsoft, dans [Entra](https://entra.microsoft.com) : « App registrations », « New
-     registration », puis « Single tenant only ». L'adresse de retour s'ajoute ensuite dans
-     « Authentication », et la clé se crée dans « Certificates & secrets ».
-   - Google, dans [Google Auth Platform](https://console.cloud.google.com/auth/clients) : « Create
-     client », de type « Web application ». Dans « Audience », choisis « Internal ».
-2. **Donne ces réglages à l'API**, dans `.env` ou `env/<environnement>/api.env`, puis redémarre-la :
-
-   | Variable | Microsoft | Google |
-   |---|---|---|
-   | `OIDC_ISSUER` | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` | `https://accounts.google.com` |
-   | `OIDC_CLIENT_ID` | Application (client) ID | Client ID |
-   | `OIDC_CLIENT_SECRET` | La colonne « Value » de la clé, affichée une seule fois | Client secret |
-
+1. **Règle-la dans le dashboard** : « Administration », « Connexion ». L'assistant te guide chez le
+   fournisseur, te donne l'adresse de retour à y déclarer, et vérifie ce que tu colles. Le secret est
+   chiffré en base : rien dans `.env`, et aucun redémarrage.
+2. **Essaie** : tu te connectes avec ton propre compte, puis tu reviens dans l'assistant. La page de
+   connexion ne change pour personne avant un essai réussi.
 3. **Invite chaque personne à l'adresse de ce compte.** Elle n'a plus besoin du lien d'invitation.
+
+Chez Microsoft, il faut le droit d'inscrire une application dans Entra. Garde-la séparée de celle qui
+envoie les emails : chacune n'a que ses propres droits.
 
 L'adresse ne sert qu'à la première connexion : la personne est ensuite reconnue à son identifiant chez
 le fournisseur. Si son adresse passe un jour à quelqu'un d'autre, il n'hérite pas de son accès.
 
-**N'accepter que ce compte** : vérifie d'abord que tu entres avec, puis mets `OIDC_ONLY=true`. Plus
-aucun mot de passe ne marche. Pour un dépannage, retire cette variable et lance `add-user`.
+**N'accepter que ce compte** : dernière étape de l'assistant. Plus aucun mot de passe ne marche. Il faut
+d'abord être entré soi-même avec ce compte. S'il ne marche plus un jour, lance `allow-passwords`, puis
+`add-user <email>` si tu n'as pas de mot de passe.
+
+**Changer de fournisseur ou d'inscription** : dépose les nouveaux réglages. Les anciens servent jusqu'à
+l'essai réussi. Ensuite, chacun est reconnu à son adresse à sa prochaine connexion, comme la première
+fois.
 
 **Quand quelqu'un quitte l'entreprise**, il ne peut plus se connecter une fois son compte fermé, et sa
 session dure un jour au plus. Retire aussi son accès, surtout s'il a gardé un mot de passe.
 
-**Chez Microsoft, la clé expire**, au bout de deux ans au plus : note la date. Une fois passée, personne
-n'entre plus avec ce compte. Une alerte prévient les administrateurs.
+**Le secret client expire** chez Microsoft, au bout de deux ans au plus. Une alerte prévient 30 jours
+avant. Colles-en un nouveau dans l'assistant, puis refais l'essai.
 
 ## Habiller les emails
 
@@ -520,11 +518,11 @@ qui te prévient quand l'appel ne vient plus.
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
 | Serveur d'email de secours | un pour tout le service | Variable `SMTP_URL` | Selon ce serveur |
 | Secret client Microsoft 365 | un pour tout le service | Assistant du dashboard | Au bout de 2 ans au plus, une alerte prévient |
-| Clé de connexion avec le compte de l'entreprise | une pour tout le service | Variable `OIDC_CLIENT_SECRET` | Au bout de 2 ans au plus chez Microsoft |
+| Secret de la connexion avec le compte de l'entreprise | un pour tout le service | Assistant du dashboard | Au bout de 2 ans au plus chez Microsoft, une alerte prévient |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
 | Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
 | Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
-| Clé de chiffrement des clés Firebase, du secret Microsoft et des salons d'alerte | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
+| Clé de chiffrement de ce qui est déposé dans le dashboard | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
 | Clé Web Push des alertes | une pour tout le service | Créée toute seule, chiffrée en base | Non |
 | Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase, sous chaque app iPhone, pas ici | Non |
 | Certificat HTTPS | un par adresse web | Créé par cert-manager | Renouvelé tout seul |
@@ -753,12 +751,9 @@ ne sont jamais exposées par le chart Helm.
 | `SMTP_URL` | Serveur d'email de secours, si SendGrid tombe | |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
-| `ENCRYPTION_KEY` | Chiffre les clés Firebase, le secret de Microsoft 365 et les adresses des salons d'alerte | |
+| `ENCRYPTION_KEY` | Chiffre ce qui est déposé dans le dashboard : clés Firebase, secrets de Microsoft 365 et de la connexion d'entreprise, salons d'alerte | |
 | `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |
 | `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Connexion au dashboard avec le compte de l'entreprise | |
-| `OIDC_NAME` | Le nom de ce compte, sur le bouton de connexion | Microsoft ou Google, selon `OIDC_ISSUER` |
-| `OIDC_ONLY` | `true` : les mots de passe ne marchent plus | `false` |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |
 | `CONTENT_RETENTION_DAYS` | Ensuite, le contenu des messages est effacé. Les stats restent. | `30` |

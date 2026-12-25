@@ -18,4 +18,6 @@ export interface State {
   email: string;
   password: string;
   mails: Mail[];
+  /** L'adresse du faux fournisseur d'identité. */
+  provider: string;
 }

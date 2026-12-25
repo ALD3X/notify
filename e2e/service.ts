@@ -46,10 +46,6 @@ const api = {
   SENDGRID_API_URL: STATE,
   MICROSOFT_LOGIN_URL: microsoft.url,
   MICROSOFT_GRAPH_URL: microsoft.url,
-  OIDC_ISSUER: provider.url,
-  OIDC_CLIENT_ID: 'notify',
-  OIDC_CLIENT_SECRET: 'secret',
-  OIDC_NAME: 'Microsoft',
 };
 const run = (cwd: string, file: string, env: NodeJS.ProcessEnv) =>
   spawn(process.execPath, [file], { cwd: at(cwd), env, stdio: 'inherit' }).on('exit', (code) => {
@@ -83,7 +79,7 @@ await ready(`${DASHBOARD}/login`);
 
 const email = 'admin@exemple.fr';
 const password = cli(['add-user', email]).split('\n').at(-1)!;
-const state: State = { email, password, mails: [] };
+const state: State = { email, password, mails: [], provider: provider.url };
 
 // En dernier : Playwright commence quand cette adresse répond.
 createServer(async (req, res) => {

@@ -1,5 +1,5 @@
 import { DASHBOARD } from '../settings.ts';
-import { expect, state, test } from '../fixtures.ts';
+import { expect, expectReadable, state, test } from '../fixtures.ts';
 
 test('se connecter, puis se déconnecter', async ({ page }) => {
   const { email, password } = await state();
@@ -23,12 +23,63 @@ test('se connecter, puis se déconnecter', async ({ page }) => {
   await expect(page).toHaveURL('/login');
 });
 
-test("le compte de l'entreprise ouvre le dashboard à qui a été invité", async ({ page, admin }) => {
-  const enter = page.getByRole('link', { name: 'Se connecter avec Microsoft' });
-  await page.goto('/login');
-  await enter.click();
-  await expect(page.getByText('Demandez à un administrateur de vous inviter')).toBeVisible();
+test("de l'assistant à la page de connexion, le compte de l'entreprise s'ouvre après un essai", async ({
+  dashboard: page,
+  admin,
+  browser,
+}) => {
+  const { provider } = await state();
+  await admin('DELETE', '/sso'); // s'il s'agit d'un nouvel essai de ce test
+  const context = await browser.newContext({ baseURL: DASHBOARD });
+  const guest = await context.newPage();
+  const enter = guest.getByRole('link', { name: 'Se connecter avec DVGroup' });
 
+  await page.goto('/admin/sso');
+  await page.getByRole('button', { name: 'Configurer la connexion' }).click();
+  const assistant = page.getByRole('dialog', { name: "Compte de l'entreprise" });
+  const next = (name: string) => assistant.getByRole('button', { name, exact: true }).click();
+  await expectReadable(page);
+  await assistant.getByRole('radio', { name: /Un autre fournisseur/ }).check();
+  await next('Continuer');
+  await expect(assistant.getByLabel('Adresse de retour')).toHaveText(
+    `${DASHBOARD}/login/sso/callback`,
+  );
+  await assistant.getByLabel('Identifiant du client').fill('notify');
+  await assistant.getByLabel('Adresse du fournisseur').fill(provider);
+  await assistant.getByLabel('Son nom').fill('DVGroup');
+  await assistant.getByLabel('Valeur du secret').fill('faux');
+  await next('Continuer');
+  await expect(assistant.getByText(/refuse cet identifiant ou ce secret/)).toBeVisible();
+  await expectReadable(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectReadable(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await assistant.getByLabel('Valeur du secret').fill('secret');
+  await next('Continuer');
+  await expect(assistant.getByRole('heading', { name: /pour essayer/ })).toBeFocused();
+  await expectReadable(page);
+  await guest.goto('/login');
+  await expect(enter).toBeHidden(); // rien ne change avant l'essai
+
+  // Le faux fournisseur connecte Zoé : la connexion marche, sans relier l'administrateur.
+  await next('Se connecter avec DVGroup');
+  await expect(assistant.getByText('La page de connexion propose DVGroup')).toBeVisible();
+  await expect(assistant.getByText(/un autre compte que le vôtre/)).toBeVisible();
+  await expect(page).toHaveURL('/admin/sso');
+  await expectReadable(page);
+  await next('Continuer');
+  await assistant.getByRole('radio', { name: /DVGroup seulement/ }).check();
+  await expect(assistant.getByRole('button', { name: 'Terminer' })).toBeDisabled();
+  await expectReadable(page);
+  await assistant.getByRole('radio', { name: /ou un mot de passe/ }).check();
+  await next('Terminer');
+  await expect(assistant).toBeHidden();
+  await expect(page.getByText('Acceptés aussi')).toBeVisible();
+  await expectReadable(page);
+
+  await guest.reload();
+  await enter.click();
+  await expect(guest.getByText('Demandez à un administrateur de vous inviter')).toBeVisible();
   const role = await admin<{ id: string }>('POST', '/roles', {
     name: 'Lecture de la boutique',
     admin: false,
@@ -36,9 +87,10 @@ test("le compte de l'entreprise ouvre le dashboard à qui a été invité", asyn
   });
   await admin('POST', '/users', { email: 'zoe@exemple.fr', roles: [role.id] });
   await enter.click();
-  await expect(page).toHaveURL('/');
-  await page.getByRole('link', { name: 'zoe@exemple.fr' }).click();
-  await expect(page.getByText('Vous vous connectez avec Microsoft')).toBeVisible();
+  await expect(guest).toHaveURL('/');
+  await guest.getByRole('link', { name: 'zoe@exemple.fr' }).click();
+  await expect(guest.getByText('Vous vous connectez avec DVGroup')).toBeVisible();
+  await context.close();
 });
 
 test('sans JavaScript, on peut encore se connecter', async ({ browser }) => {

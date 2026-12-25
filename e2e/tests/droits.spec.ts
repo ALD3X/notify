@@ -37,6 +37,7 @@ test("une personne invitée choisit son mot de passe, et ne voit que ce que son 
   for (const path of [
     '/apps/boutique',
     '/admin/users',
+    '/admin/sso',
     '/admin/microsoft',
     '/new-app',
     `/apps/${app}/new-message`,

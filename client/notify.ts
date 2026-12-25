@@ -47,6 +47,13 @@ interface NotifyOptions {
   ttl?: number;
   /** Date d'envoi souhaitée, dans l'année qui vient. Sans elle, dès que possible. */
   sendAt?: Date;
+  /**
+   * La boîte Microsoft 365 d'où part l'email : l'adresse de connexion de la personne, ou une
+   * adresse partagée, parmi celles ouvertes à l'app dans le dashboard. Sans elle, l'expéditeur de
+   * l'app. Prends-la dans la session, jamais dans ce qu'envoie le navigateur : c'est écrire au nom
+   * de cette personne.
+   */
+  from?: string;
 }
 
 interface AnyMessage {

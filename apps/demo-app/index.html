@@ -27,6 +27,7 @@
       header p, small, .empty { color: #435686; }
       a { color: inherit; text-decoration: underline 2px #3ea2f7; text-underline-offset: 0.2em; }
       label { display: block; font-weight: 500; }
+      label + button { margin-top: 0.75rem; }
       input {
         box-sizing: border-box;
         width: 100%;
@@ -139,6 +140,15 @@
           <b>Rejouer le dernier envoi</b> <small>Même idempotencyKey : rien ne part en double</small>
         </button>
 
+        <h2>Au nom d'une personne de l'équipe</h2>
+        <label>
+          Son email
+          <input id="from" type="email" value="lea@boutique.exemple.fr" />
+        </label>
+        <button data-action="invoice">
+          <b>Envoyer une facture</b> <small>Un email depuis sa boîte Microsoft 365, où la réponse arrivera</small>
+        </button>
+
         <h2>Téléphone du client</h2>
         <button data-action="login">
           <b>Se connecter dans l'app mobile</b> <small>Enregistre l'appareil : il recevra les push</small>
@@ -194,7 +204,11 @@
       const ask = (action, form) =>
         fetch(`/${action}`, {
           method: 'POST',
-          body: JSON.stringify({ email: document.querySelector('#email').value, ...form }),
+          body: JSON.stringify({
+            email: document.querySelector('#email').value,
+            from: document.querySelector('#from').value,
+            ...form,
+          }),
         })
           .then((res) => res.json())
           .catch(() => ({ error: "L'app de démo ne répond plus." }));

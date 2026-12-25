@@ -12,6 +12,7 @@ export const accepted: NotifyInput[] = [
   { ...user, ...key, event: 'order.shipped', data: { numero: 1, prénom: null }, ttl: 60, sendAt: new Date() },
   { userId: 'u1', ...key, event: 'cart.reminder', data: { articles: 3 } },
   { ...user, ...key, event: 'welcome' },
+  { ...user, ...key, event: 'welcome', from: 'support@exemple.fr' },
 ];
 
 export function refused() {

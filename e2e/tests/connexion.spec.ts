@@ -75,7 +75,7 @@ test("de l'assistant à la page de connexion, le compte de l'entreprise s'ouvre 
   await assistant.getByRole('radio', { name: /ou un compte local/ }).check();
   await next('Terminer');
   await expect(assistant).toBeHidden();
-  await expect(page.getByText('Acceptés aussi')).toBeVisible();
+  await expect(page.getByRole('definition').getByText('Acceptés aussi')).toBeVisible();
   await expectReadable(page);
 
   // La page de connexion laisse le choix.

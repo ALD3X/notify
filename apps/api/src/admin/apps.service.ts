@@ -1,32 +1,13 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { generateKey } from '../api-key.js';
-import { publicUrl, timezone } from '../config.js';
-import { FcmService } from '../fcm.service.js';
-import { FirebaseSetupService } from '../firebase-setup.service.js';
-import type { Provider } from '../notify.service.js';
-import { allows, formatSender, parseSender } from '../sender.js';
-import { StyleService } from '../style.service.js';
+import { formatSender } from '../sender.js';
 import type { Access } from './access.js';
-import { MessagesService } from './messages.service.js';
-
-const notFound = (id: string) =>
-  new NotFoundException(`L'app « ${id} » n'existe pas.`);
+import { notFound } from './apps/not-found.js';
 
 @Injectable()
 export class AppsService {
-  constructor(
-    private readonly db: Pool,
-    private readonly fcm: FcmService,
-    private readonly firebase: FirebaseSetupService,
-    private readonly messages: MessagesService,
-    private readonly style: StyleService,
-  ) {}
+  constructor(private readonly db: Pool) {}
 
   /** Les apps que la personne peut lire, et ce qu'elle peut y faire. */
   async list(access: Access) {
@@ -52,118 +33,6 @@ export class AppsService {
     );
     if (!rowCount) throw new ConflictException(`L'app « ${id} » existe déjà.`);
     return { key };
-  }
-
-  async get(id: string, access: Access) {
-    const [style, apps, keys, messages, link, otherProjects] = await Promise.all([
-      this.style.get(id),
-      this.db.query<{
-        devices: number;
-        waiting: number;
-        pausedAt: Date | null;
-        pausedBy: string | null;
-        hourlyLimit: number | null;
-        hours: { from: string; to: string } | null;
-        provider: Provider;
-        senders: string[];
-        microsoft: boolean;
-      }>(
-        `SELECT paused_at AS "pausedAt", paused_by AS "pausedBy",
-           email_provider AS provider, senders, EXISTS (SELECT FROM microsoft) AS microsoft,
-           hourly_limit AS "hourlyLimit",
-           CASE WHEN opens_at IS NOT NULL THEN json_build_object(
-             'from', to_char(opens_at, 'HH24:MI'), 'to', to_char(closes_at, 'HH24:MI')
-           ) END AS hours,
-           (SELECT count(*)::int FROM device_tokens WHERE app_id = $1) AS devices,
-           (SELECT count(*)::int FROM notifications
-            WHERE app_id = $1 AND status = 'queued') AS waiting
-         FROM apps WHERE id = $1`,
-        [id],
-      ),
-      this.db.query(
-        `SELECT id, name, hint, created_at AS "createdAt", last_used_at AS "lastUsedAt"
-         FROM api_keys WHERE app_id = $1 ORDER BY created_at`,
-        [id],
-      ),
-      this.messages.list(id),
-      this.fcm.link(id),
-      this.fcm.otherProjects(id, access.apps('write')),
-    ]);
-    const app = apps.rows[0];
-    if (!app) throw notFound(id);
-
-    const sender = parseSender(style.from);
-    return {
-      id,
-      senderName: sender.name ?? '',
-      senderEmail: sender.email,
-      provider: app.provider,
-      senders: app.senders,
-      microsoft: app.microsoft,
-      style: {
-        color: style.color,
-        footer: style.footer,
-        siteUrl: style.siteUrl,
-        replyTo: style.replyTo,
-        logo: style.logo !== null,
-      },
-      firebase: link && { ...link, ...(await this.firebase.status(id, link.project)) },
-      otherProjects,
-      canSaveFirebaseKey: this.fcm.canSave,
-      dryRun: process.env.DRY_RUN === 'true',
-      canUnsubscribe: publicUrl() !== null,
-      devices: app.devices,
-      waiting: app.waiting,
-      pausedAt: app.pausedAt,
-      pausedBy: app.pausedBy,
-      hourlyLimit: app.hourlyLimit,
-      hours: app.hours,
-      keys: keys.rows,
-      messages,
-      timezone: timezone(),
-      rights: access.on(id),
-    };
-  }
-
-  /** provider : absent, il ne change pas. */
-  async updateSender(id: string, name: string, email: string, provider?: Provider) {
-    const { rows } = await this.db.query<{ provider: Provider; senders: string[] }>(
-      'SELECT email_provider AS provider, senders FROM apps WHERE id = $1',
-      [id],
-    );
-    if (!rows[0]) throw notFound(id);
-    const by = provider ?? rows[0].provider;
-    if (by === 'microsoft' && !allows(rows[0].senders, email.toLowerCase())) {
-      throw new BadRequestException(
-        `Cette app ne peut pas écrire depuis ${email} par Microsoft 365 : un administrateur doit d'abord lui ouvrir cette adresse.`,
-      );
-    }
-    await this.db.query('UPDATE apps SET email_from = $2, email_provider = $3 WHERE id = $1', [
-      id,
-      formatSender(name, email),
-      by,
-    ]);
-  }
-
-  /**
-   * Les adresses depuis lesquelles l'app peut écrire par Microsoft 365. Chaque envoi les relit :
-   * une adresse retirée ne sert plus, même pour les emails qui attendent.
-   */
-  async saveSenders(id: string, input: string[]): Promise<string[]> {
-    const senders = [...new Set(input.map((sender) => sender.toLowerCase()))];
-    const style = await this.style.get(id);
-    const own = parseSender(style.from).email;
-    const { rowCount } = await this.db.query(
-      `UPDATE apps SET senders = $2
-       WHERE id = $1 AND (email_provider <> 'microsoft' OR $3)`,
-      [id, senders, allows(senders, own.toLowerCase())],
-    );
-    if (!rowCount) {
-      throw new ConflictException(
-        `Cette app envoie ses emails depuis ${own} par Microsoft 365. Changez d'abord son expéditeur.`,
-      );
-    }
-    return senders;
   }
 
   /** Efface aussi ses clés, ses messages, ses appareils et son historique. */

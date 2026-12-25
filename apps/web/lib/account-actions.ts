@@ -1,15 +1,12 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { mutate, type Result } from './api-call';
 import { text } from './form-data';
 import { origin } from './origin';
+import { refresh } from './refresh';
 
 const userPath = (email: string) => `/users/${encodeURIComponent(email)}`;
-
-/** Les droits changent ce que montrent toutes les pages, navigation comprise. */
-export const refresh = () => revalidatePath('/', 'layout');
 
 export interface NewLink {
   email: string;

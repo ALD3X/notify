@@ -3,7 +3,8 @@ import { IsEmail, IsISO8601, IsOptional, IsString, Matches, MaxLength } from 'cl
 import { Pool } from 'pg';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { MicrosoftService } from '../microsoft.service.js';
-import type { Provider } from '../notify.service.js';
+import { MicrosoftRegistration } from '../microsoft/registration.service.js';
+import type { Provider } from '../notify/notification.js';
 import { parseSender } from '../sender.js';
 import { HistoryService } from './history.service.js';
 import { Me, Needs, type Session, SessionGuard } from './session.js';
@@ -44,6 +45,7 @@ export class MicrosoftController {
   constructor(
     private readonly db: Pool,
     private readonly microsoft: MicrosoftService,
+    private readonly registrations: MicrosoftRegistration,
     private readonly alerts: AlertsService,
     private readonly history: HistoryService,
   ) {}
@@ -51,14 +53,14 @@ export class MicrosoftController {
   @Get()
   async get() {
     const [link, apps] = await Promise.all([
-      this.microsoft.link(),
+      this.registrations.link(),
       this.db.query<{ id: string; provider: Provider; from: string; senders: string[] }>(
         'SELECT id, email_provider AS provider, email_from AS "from", senders FROM apps ORDER BY id',
       ),
     ]);
     return {
       link,
-      canSave: this.microsoft.canSave,
+      canSave: this.registrations.canSave,
       dryRun: process.env.DRY_RUN === 'true',
       apps: apps.rows.map(({ from, provider, ...app }) => ({
         ...app,
@@ -71,7 +73,7 @@ export class MicrosoftController {
   @Put()
   @HttpCode(204)
   async save(@Me() me: Session, @Body() dto: RegistrationDto) {
-    await this.microsoft.save(dto, me.email);
+    await this.registrations.save(dto, me.email);
     await this.alerts.fixed(null, ['refused:microsoft', 'microsoft-key'], me.email);
     await this.history.record(me.email, 'microsoft.save', { target: dto.tenant });
   }
@@ -79,7 +81,7 @@ export class MicrosoftController {
   @Delete()
   @HttpCode(204)
   async remove(@Me() me: Session) {
-    const removed = await this.microsoft.remove();
+    const removed = await this.registrations.remove();
     await this.alerts.fixed(null, ['microsoft-key'], me.email);
     if (removed) await this.history.record(me.email, 'microsoft.remove');
   }

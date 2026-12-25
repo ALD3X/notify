@@ -97,11 +97,11 @@ test("sans confirmation de SendGrid, n'envoie pas plus de deux exemplaires", asy
 });
 
 test('ne renvoie pas un email parti si Postgres tombe juste après', async () => {
-  const { notify } = services;
-  const mark = notify.mark;
-  notify.mark = async function (id, status, ...rest) {
+  const { statuses } = services;
+  const mark = statuses.mark;
+  statuses.mark = async function (id, status, ...rest) {
     if (status !== 'sent') return mark.call(this, id, status, ...rest);
-    notify.mark = mark;
+    statuses.mark = mark;
     throw new Error('Postgres indisponible');
   };
   await send('app1', { userId: 'u11', email: 'u11@exemple.fr' });

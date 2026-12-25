@@ -1,4 +1,4 @@
-import type { Channel, NotificationRow } from './notify.service.js';
+import type { Channel, NotificationRow } from './notify/notification.js';
 import { fillMarkup } from './markup.js';
 import { render } from './render.js';
 

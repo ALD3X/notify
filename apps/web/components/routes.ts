@@ -1,6 +1,5 @@
 import type { Channel, EventStats } from '@/lib/types';
 
- // la place d'une étiquette entre deux nœuds
 const SOURCES = 6;
 
 export const OUTCOMES = ['Livrés', 'Partis', 'Sans appareil', 'Rejetés', 'Échecs'] as const;

@@ -103,7 +103,7 @@ test('seul un administrateur touche à ces réglages', async () => {
 test('si le fournisseur ne répond plus, une alerte le dit et le mot de passe marche toujours', async () => {
   // Une autre valeur chiffrée fait relire les réglages, comme sur un serveur qui démarre.
   const { rows } = await db.query("SELECT secret, issuer FROM sso WHERE state = 'live'");
-  const resealed = services.sso.box.seal('secret', 'compte entreprise');
+  const resealed = services.secrets.box.seal('secret', 'compte entreprise');
   await db.query("UPDATE sso SET issuer = 'http://127.0.0.1:1', secret = $1", [resealed]);
   assert.deepEqual(code(await request('POST', '/admin/sso/start', { body: { redirectUri } })), [503, 'down']);
   assert.match((await alert('open')).detail, /injoignable ou mal réglé.*« Connexion »/);

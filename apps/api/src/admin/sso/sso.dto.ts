@@ -1,0 +1,55 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import type { SsoGroup } from './sso.js';
+
+// Ces messages d'erreur s'affichent tels quels dans le dashboard.
+const DATE = { message: "Indiquez la date d'expiration du secret." };
+
+export class SsoDto {
+  @IsString() @MaxLength(500, { message: 'Cette adresse est trop longue.' })
+  issuer: string;
+
+  @Matches(/^\S{1,300}$/, { message: "Copiez l'identifiant du client, sans espace." })
+  clientId: string;
+
+  @IsOptional() @IsString() @MaxLength(500, { message: 'Ce secret est trop long.' })
+  secret?: string;
+
+  @IsOptional() @IsString() @MaxLength(40, { message: 'Ce nom dépasse 40 caractères.' })
+  name?: string;
+
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, DATE) @IsISO8601({ strict: true }, DATE)
+  expiresOn?: string;
+}
+
+export class RequiredDto {
+  @IsBoolean() required: boolean;
+}
+
+export class SsoGroupDto implements SsoGroup {
+  @Matches(/^\S(.{0,198}\S)?$/u, { message: "Copiez l'identifiant du groupe." })
+  group: string;
+
+  @MaxLength(60, { message: 'Le nom du groupe fait 60 caractères au plus.' })
+  @Matches(/\S/, { message: 'Donnez un nom au groupe.' })
+  name: string;
+
+  @IsUUID(undefined, { message: 'Choisissez un rôle.' })
+  role: string;
+}
+
+export class SsoGroupsDto {
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => SsoGroupDto)
+  groups: SsoGroupDto[];
+}

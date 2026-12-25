@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
-import { requestToken, sendByMicrosoft } from '../../dist/microsoft.js';
+import { sendByMicrosoft } from '../../dist/microsoft.js';
+import { requestToken } from '../../dist/microsoft/token.js';
 import { CLIENT_ID, fakeMicrosoft, OBJECT_ID, SECRET, TENANT } from '../microsoft.mjs';
 
 const registration = { tenant: TENANT, clientId: CLIENT_ID, secret: SECRET };

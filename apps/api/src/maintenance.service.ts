@@ -1,18 +1,13 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Pool } from 'pg';
-import { AlertsService } from './alerts/alerts.service.js';
-import { alone, LOCKS } from './db.js';
-import { CHANNELS, NotifyService } from './notify.service.js';
-import { rekey } from './rekey.js';
+import { CHANNELS } from './notify/notification.js';
+import { QueueService } from './notify/queue.service.js';
+import { RequeueService } from './notify/requeue.service.js';
+import { RekeyService } from './rekey.service.js';
+import { MINUTE } from './time.js';
 
-const MINUTE = 60_000;
 /** Le temps qu'une mise à jour remplace les anciens serveurs, qui n'ont pas la nouvelle clé. */
-const REKEY_AFTER = 5 * MINUTE;
+export const REKEY_AFTER = 5 * MINUTE;
 
 @Injectable()
 export class MaintenanceService
@@ -24,8 +19,9 @@ export class MaintenanceService
 
   constructor(
     private readonly db: Pool,
-    private readonly notify: NotifyService,
-    private readonly alerts: AlertsService,
+    private readonly queues: QueueService,
+    private readonly requeues: RequeueService,
+    private readonly keys: RekeyService,
   ) {}
 
   onApplicationBootstrap() {
@@ -36,7 +32,7 @@ export class MaintenanceService
       every(60 * MINUTE, () => this.purge()),
     ];
     if (process.env.ENCRYPTION_KEY_OLD) {
-      this.rekeyAt = setTimeout(() => this.rekey().catch((e) => this.log.error(e)), REKEY_AFTER);
+      this.rekeyAt = setTimeout(() => this.keys.rekey().catch((e) => this.log.error(e)), REKEY_AFTER);
     }
   }
 
@@ -49,7 +45,7 @@ export class MaintenanceService
   async requeue() {
     for (const channel of CHANNELS) {
       // Compté en premier : un message qui part entre-temps ne passe pas pour perdu.
-      const known = await this.notify.known(channel);
+      const known = await this.queues.known(channel);
       if (known === null) continue;
       const { rows } = await this.db.query<{ lost: boolean }>(
         `SELECT count(*) > $2 AND bool_or(
@@ -58,33 +54,8 @@ export class MaintenanceService
          WHERE n.channel = $1 AND n.status = 'queued' AND a.paused_at IS NULL`,
         [channel, known],
       );
-      if (rows[0].lost) return this.notify.enqueueWaiting();
+      if (rows[0].lost) return this.requeues.enqueueWaiting();
     }
-  }
-
-  /** Une nouvelle clé de chiffrement : tout ce que l'ancienne protégeait passe à celle-ci. */
-  async rekey() {
-    await alone(this.db, LOCKS.rekey, async () => {
-      const { changed, lost } = await rekey(this.db);
-      if (lost.length) {
-        await this.alerts.found({
-          app: null,
-          key: 'rekey',
-          level: 'error',
-          title: 'Des secrets sont illisibles avec les deux clés de chiffrement',
-          detail: `À déposer de nouveau dans le dashboard : ${lost.join(', ')}. Vérifiez aussi ENCRYPTION_KEY_OLD.`,
-        });
-      } else if (changed) {
-        await this.alerts.found({
-          app: null,
-          key: 'rekey',
-          level: 'log',
-          title: 'Les secrets utilisent la nouvelle clé de chiffrement',
-          detail: `${changed} rechiffrés. Retirez ENCRYPTION_KEY_OLD des variables de l'API, puis détruisez l'ancienne clé.`,
-        });
-      }
-      this.log.log(`Secrets rechiffrés : ${changed}${lost.length ? `, illisibles : ${lost.join(', ')}` : ''}`);
-    });
   }
 
   /** Efface le contenu des anciens messages. Les lignes restent pour les stats. */

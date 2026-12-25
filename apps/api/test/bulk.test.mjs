@@ -134,7 +134,7 @@ const release = async (userId) => {
     "UPDATE notifications SET due_at = now() WHERE user_id = $1 AND status = 'queued' RETURNING id, channel, due_at AS \"dueAt\"",
     [userId],
   );
-  await services.notify.relaunch(rows);
+  await services.queues.relaunch(rows);
   await settled(userId);
 };
 

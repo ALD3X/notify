@@ -275,6 +275,23 @@ export const raised = (key) =>
 /** Des sites simulés par un test, par début d'adresse : (url, init) => Response. */
 export const websites = {};
 
+/** Ce que les tests appellent directement : son fichier et sa classe. */
+const SERVICES = {
+  maintenance: ['maintenance.service', 'MaintenanceService'],
+  rekeying: ['rekey.service', 'RekeyService'],
+  queues: ['notify/queue.service', 'QueueService'],
+  requeues: ['notify/requeue.service', 'RequeueService'],
+  statuses: ['notify/status.service', 'StatusService'],
+  turns: ['microsoft/turns.service', 'MailboxTurns'],
+  secrets: ['admin/sso/links.service', 'SsoLinks'],
+  metrics: ['metrics.service', 'MetricsService'],
+  dispatcher: ['alerts/dispatcher.service', 'AlertDispatcher'],
+  delivery: ['alerts/delivery.service', 'AlertDelivery'],
+  watcher: ['alerts/watcher.service', 'AlertWatcher'],
+  mailChecks: ['alerts/watch/mail.service', 'MailChecks'],
+  trackingChecks: ['alerts/watch/tracking.service', 'TrackingChecks'],
+};
+
 /** Démarre le service avant les tests du fichier. redisDb : une base Redis à lui, de 1 à 15. */
 export function start(redisDb) {
   before(async () => {
@@ -369,30 +386,18 @@ export function start(redisDb) {
     };
 
     const { createApp } = await import('../dist/create-app.js');
-    const { MaintenanceService } = await import('../dist/maintenance.service.js');
-    const { MicrosoftService } = await import('../dist/microsoft.service.js');
-    const { MetricsService } = await import('../dist/metrics.service.js');
-    const { SsoService } = await import('../dist/admin/sso.service.js');
-    const { NotifyService } = await import('../dist/notify.service.js');
-    const { AlertDispatcher } = await import('../dist/alerts/dispatcher.service.js');
-    const { AlertWatcher } = await import('../dist/alerts/watcher.service.js');
     app = await createApp();
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
-    services = {
-      maintenance: app.get(MaintenanceService),
-      notify: app.get(NotifyService),
-      microsoft: app.get(MicrosoftService),
-      sso: app.get(SsoService),
-      metrics: app.get(MetricsService),
-      dispatcher: app.get(AlertDispatcher),
-      watcher: app.get(AlertWatcher),
-    };
+    services = {};
+    for (const [name, [path, type]] of Object.entries(SERVICES)) {
+      services[name] = app.get((await import(`../dist/${path}.js`))[type]);
+    }
     for (const queue of ['email', 'push']) {
       // Le premier nouvel essai vient au bout de 5 s. Ici, d'une seconde.
       app.get(getQueueToken(queue)).defaultJobOptions.backoff.delay = 1_000;
     }
-    services.dispatcher.gap = 0; // sinon, une minute entre deux messages à la même personne
+    services.delivery.gap = 0; // sinon, une minute entre deux messages à la même personne
     services.watcher.onModuleDestroy(); // les tests choisissent quand il passe
     db = new pg.Pool({ connectionString: dbUrl.href });
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { toEmail, toPush, toSlack, toTeams, toWebhook } from '../../dist/alerts/compose.js';
+import { toSlack, toTeams, toWebhook } from '../../dist/alerts/compose-chat.js';
+import { toEmail, toPush } from '../../dist/alerts/compose.js';
 
 const now = new Date('2026-12-24T12:00:00Z');
 const notice = (more = {}) => ({

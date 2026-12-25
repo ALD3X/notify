@@ -684,14 +684,14 @@ test("un signe de vie part chaque minute, sauf quand le service est en panne", a
   await clearAlerts();
 
   // Une recherche en erreur n'arrête pas les autres, mais ne passe pas pour une bonne santé.
-  const { rejections } = services.watcher;
-  services.watcher.rejections = async () => {
+  const { rejections } = services.trackingChecks;
+  services.trackingChecks.rejections = async () => {
     throw new Error('trop long');
   };
   await db.query("DELETE FROM notifications WHERE created_at > now() - interval '1 day'");
   await past('app1', 'failed', 5, { error: 'x' });
   await services.watcher.check();
-  services.watcher.rejections = rejections;
+  services.trackingChecks.rejections = rejections;
   assert.deepEqual(await problems(), [['app1', 'failures:email', 'critical']]);
   assert.equal(callsTo('/battement').length, 1);
   delete process.env.HEARTBEAT_URL;

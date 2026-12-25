@@ -8,8 +8,7 @@ import { KEYS_URL } from '@/lib/push';
 import type { KeySource } from '@/lib/push-actions';
 import type { AppDetails } from '@/lib/types';
 
-const MAX_SIZE = 20_000;
- // une vraie clé fait environ 2 Ko
+const MAX_SIZE = 20_000; // une vraie clé fait environ 2 Ko
 
 export interface KeyState {
   error?: string;

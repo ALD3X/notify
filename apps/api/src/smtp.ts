@@ -1,5 +1,6 @@
 import { createTransport, type Transporter } from 'nodemailer';
-import { type Mail, MailError, withoutAddresses } from './mail.js';
+import { MailError, withoutAddresses } from './mail-error.js';
+import type { Mail } from './mail.js';
 import { toMessage } from './mime.js';
 
 let open: { url: string; transport: Transporter } | undefined;

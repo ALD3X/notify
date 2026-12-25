@@ -202,8 +202,8 @@ test("l'expéditeur d'une app peut être une adresse partagée", async () => {
 });
 
 test('une boîte envoie à son rythme, sans retarder les autres', async () => {
-  const usual = services.microsoft.step;
-  services.microsoft.step = 0.6;
+  const usual = services.turns.step;
+  services.turns.step = 0.6;
   const start = Date.now();
   for (let i = 0; i < 7; i++) await write('masse@dvgroup.fr', `masse${i}`);
   await write('calme@dvgroup.fr', 'calme');
@@ -217,7 +217,7 @@ test('une boîte envoie à son rythme, sans retarder les autres', async () => {
   const { rows } = await db.query("SELECT max(attempts) FROM notifications WHERE user_id LIKE 'masse_'");
   await settled('masse6');
   assert.equal(rows[0].max <= 1, true, "attendre son tour n'est pas un échec");
-  services.microsoft.step = usual;
+  services.turns.step = usual;
 });
 
 test('une saturation chez Microsoft fait attendre la boîte, puis tout repart', async () => {

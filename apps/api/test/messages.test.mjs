@@ -785,7 +785,7 @@ test('SendGrid en panne, les emails partent par le secours, et une alerte le dit
     const waiting = await eventually(async () => (await stateOf('paul')).error, 'le premier échec');
     assert.match(waiting, /^SendGrid 503 : en panne\. Serveur de secours : .*ECONNREFUSED/);
     assert.equal((await stateOf('paul')).status, 'queued');
-    services.watcher.backupChecked = 0;
+    services.mailChecks.backupChecked = 0;
     await services.watcher.check();
     assert.match((await alert('backup')).detail, /Vérifiez SMTP_URL/);
   } finally {

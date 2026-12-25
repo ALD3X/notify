@@ -37,7 +37,7 @@ function setup({ phones, attempt = 1, data = {}, answer = () => ({ success: true
   };
   const alerts = [];
   const found = async (problem) => alerts.push(problem);
-  const run = () => new PushProcessor(service, fcm, { found }).process(job);
+  const run = () => new PushProcessor(service, service, service, fcm, { found }).process(job);
   return { job, marks, batches, removed, alerts, run };
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compose, readableOn } from '../../dist/email.js';
+import { readableOn } from '../../dist/email-page.js';
+import { compose } from '../../dist/email.js';
 import { fill, missing } from '../../dist/fill.js';
 import { readImage } from '../../dist/image.js';
 import { absoluteLink } from '../../dist/link.js';

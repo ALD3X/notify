@@ -8,7 +8,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Right } from './access.js';
-import { type Account, AuthService } from './auth.service.js';
+import { AuthService } from './auth.service.js';
+import { type Account } from './auth/account.js';
 
 export interface Session extends Account {
   token: string;

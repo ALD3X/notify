@@ -1,6 +1,7 @@
 'use server';
 
-import { type FormState, refresh } from './alert-actions';
+import { type FormState } from './alert-actions';
+import { refresh } from './refresh';
 import { mutate } from './api-call';
 import { text } from './form-data';
 

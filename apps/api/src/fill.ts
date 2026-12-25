@@ -1,7 +1,7 @@
 import type { EmailContent } from './email.js';
 import { renderLink } from './link.js';
 import { fillMarkup } from './markup.js';
-import type { Channel } from './notify.service.js';
+import type { Channel } from './notify/notification.js';
 import { blanks, escapeHtml, render } from './render.js';
 
 type Data = Record<string, unknown>;

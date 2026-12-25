@@ -3,7 +3,8 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { Logger } from '@nestjs/common';
 import { DelayedError, UnrecoverableError } from 'bullmq';
 import { EmailProcessor } from '../../dist/email.processor.js';
-import { MailError } from '../../dist/mail.js';
+import { EmailSender } from '../../dist/email.sender.js';
+import { MailError } from '../../dist/mail-error.js';
 
 Logger.overrideLogger(false);
 
@@ -59,7 +60,8 @@ function setup({ data = {}, row = pending, turn = null, fail } = {}) {
     },
   };
   const found = async (problem) => alerts.push(problem);
-  const run = () => new EmailProcessor(service, styles, {}, { found }, microsoft).process(job);
+  const sender = new EmailSender(styles, {}, { found }, microsoft, microsoft, null);
+  const run = () => new EmailProcessor(service, service, sender).process(job);
   return { job, marks, alerts, sent, run };
 }
 

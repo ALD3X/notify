@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { appPath, mutate } from './api-call';
 import { text } from './form-data';
-import { readSender, type Sender } from './sender-actions';
+import { readSender, type Sender } from './sender-input';
 
 // React vide le formulaire après l'envoi. En cas d'erreur, input rend la saisie.
 export type FormState = { error?: string; saved?: boolean };

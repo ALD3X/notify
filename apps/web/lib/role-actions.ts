@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import type { RoleInput } from '@/lib/types';
-import { refresh } from './account-actions';
+import { refresh } from './refresh';
 import { mutate } from './api-call';
 
 /** Sans id, crée le rôle. */

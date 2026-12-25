@@ -1,15 +1,12 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { AlertRuleInput } from '@/lib/types';
 import { mutate } from './api-call';
 import { text } from './form-data';
+import { refresh } from './refresh';
 
 export type FormState = { error?: string; saved?: boolean };
-
-// Le nombre d'alertes en attente s'affiche dans la navigation, sur toutes les pages.
-export const refresh = () => revalidatePath('/', 'layout');
 
 export async function changeAlert(
   id: string,

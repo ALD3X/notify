@@ -1,21 +1,14 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Post,
-  Put,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
-import { AlertsService } from '../alerts/alerts.service.js';
+import { AlertReader } from '../alerts/reader.service.js';
 import { timezone } from '../config.js';
-import { CHANNELS } from '../notify.service.js';
+import { CHANNELS } from '../notify/notification.js';
 import type { Access } from './access.js';
 import { AuthService } from './auth.service.js';
+import { PasswordsService } from './auth/passwords.service.js';
 import { HistoryService } from './history.service.js';
-import { type LogFilter, LogService, STATES } from './log.service.js';
+import { type LogFilter, STATES } from './log-matching.js';
+import { LogService } from './log.service.js';
 import { NewPasswordDto } from './login.controller.js';
 import { PeriodQuery } from './period.js';
 import { Me, Needs, refusal, type Session, SessionGuard } from './session.js';
@@ -53,11 +46,12 @@ function readable(access: Access, app?: string): string[] | null {
 export class AdminController {
   constructor(
     private readonly auth: AuthService,
+    private readonly passwords: PasswordsService,
     private readonly sso: SsoService,
     private readonly stats: StatsService,
     private readonly log: LogService,
     private readonly history: HistoryService,
-    private readonly alerts: AlertsService,
+    private readonly reader: AlertReader,
   ) {}
 
   @Post('logout')
@@ -77,14 +71,14 @@ export class AdminController {
       admin: access.admin,
       createApps: access.can('write'),
       timezone: timezone(),
-      waitingAlerts: await this.alerts.waiting(access),
+      waitingAlerts: await this.reader.waiting(access),
     };
   }
 
   @Put('account/password')
   @HttpCode(204)
   async changePassword(@Me() me: Session, @Body() dto: ChangePasswordDto) {
-    await this.auth.changePassword(me, dto.current, dto.password);
+    await this.passwords.changePassword(me, dto.current, dto.password);
     await this.history.record(me.email, 'account.password');
   }
 

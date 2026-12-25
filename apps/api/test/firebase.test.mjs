@@ -102,21 +102,23 @@ test("la partie secrète d'une clé Firebase ne ressort jamais et reste chiffré
      FROM firebase_keys WHERE app_id = 'cles'`,
   );
   const { FcmService } = await import('../dist/fcm.service.js');
+  const { FirebaseKeys } = await import('../dist/firebase/keys.service.js');
+  const { FirebaseKeyChanges } = await import('../dist/firebase/key-changes.service.js');
+  const open = (app) => new FcmService(new FirebaseKeys(db)).messaging(app);
   const illisible = /ENCRYPTION_KEY manque ou a changé/;
-  await assert.rejects(new FcmService(db).messaging('app1'), illisible);
+  await assert.rejects(open('app1'), illisible);
   await db.query("DELETE FROM firebase_keys WHERE app_id = 'app1'");
 
   const { ENCRYPTION_KEY } = process.env;
   try {
     process.env.ENCRYPTION_KEY = randomBytes(32).toString('base64');
-    await assert.rejects(new FcmService(db).messaging('cles'), illisible);
+    await assert.rejects(open('cles'), illisible);
     delete process.env.ENCRYPTION_KEY;
-    const closed = new FcmService(db);
-    assert.equal(closed.canSave, false);
-    await assert.rejects(closed.messaging('cles'), illisible);
-    await assert.rejects(closed.save('cles', {}, 'moi', false), /ENCRYPTION_KEY/);
+    assert.equal(new FirebaseKeys(db).canSave, false);
+    await assert.rejects(open('cles'), illisible);
+    await assert.rejects(new FirebaseKeyChanges(db).save('cles', {}, 'moi', false), /ENCRYPTION_KEY/);
     process.env.ENCRYPTION_KEY = 'trop-courte';
-    assert.throws(() => new FcmService(db), /32 octets/);
+    assert.throws(() => new FirebaseKeys(db), /32 octets/);
   } finally {
     process.env.ENCRYPTION_KEY = ENCRYPTION_KEY;
   }

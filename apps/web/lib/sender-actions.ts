@@ -6,16 +6,7 @@ import { appPath, mutate } from './api-call';
 import type { FormState } from './app-actions';
 import { text } from './form-data';
 import { readList } from './microsoft';
-
-export interface Sender {
-  senderName: string;
-  senderEmail: string;
-}
-
-export const readSender = (form: FormData): Sender => ({
-  senderName: text(form, 'senderName'),
-  senderEmail: text(form, 'senderEmail'),
-});
+import { readSender, type Sender } from './sender-input';
 
 export type SenderState = FormState & { input?: Sender };
 

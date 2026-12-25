@@ -104,7 +104,7 @@ test("les messages d'une app suspendue peuvent être abandonnés, pas les autres
   const [row] = await stateOf('oublie1');
   assert.deepEqual([row.status, row.error], ['canceled', 'Abandonné par moi@exemple.fr']);
   // Un essai déjà en cours ne le remet pas en file en échouant.
-  await services.notify.mark(row.id, 'queued', 1, 'SendGrid 503');
+  await services.statuses.mark(row.id, 'queued', 1, 'SendGrid 503');
   assert.equal((await stateOf('oublie1'))[0].status, 'canceled');
   const { body: log } = await admin('GET', '/notifications?app=app1&state=canceled&period=today');
   assert.deepEqual(log.rows.map((r) => r.userId).sort(), ['oublie1', 'oublie2']);
@@ -249,26 +249,26 @@ test("oublier un utilisateur efface tout ce qui mène à lui, sans fausser les s
 test('après une perte de Redis, tous les messages repartent, même par milliers', async () => {
   await whileStopped(async (queue) => {
     await past('app2', 'queued', 2_500, { minutes: 5 });
-    assert.equal(await services.notify.known('email'), 0);
+    assert.equal(await services.queues.known('email'), 0);
     await services.maintenance.requeue();
-    assert.equal(await services.notify.known('email'), 2_500);
+    assert.equal(await services.queues.known('email'), 2_500);
     const jobs = await queue.getJobs(['prioritized', 'waiting'], 0, 3_000);
     assert.ok(Math.max(...jobs.map((j) => j.opts.priority)) > 100, 'chacun à son rang');
     // Rien n'est perdu : un second passage n'a rien à faire.
     let calls = 0;
-    const { enqueueWaiting } = services.notify;
-    services.notify.enqueueWaiting = async () => calls++;
+    const { enqueueWaiting } = services.requeues;
+    services.requeues.enqueueWaiting = async () => calls++;
     await services.maintenance.requeue();
-    services.notify.enqueueWaiting = enqueueWaiting;
+    services.requeues.enqueueWaiting = enqueueWaiting;
     assert.equal(calls, 0);
     // Un seul perdu, pendant que d'autres viennent d'arriver.
     await queue.drain();
     await db.query("DELETE FROM notifications WHERE app_id = 'app2' AND status = 'queued'");
     await past('app2', 'queued', 1, { minutes: 5 });
     for (let i = 0; i < 5; i++) await sendMail('app2', `recent${i}`);
-    assert.equal(await services.notify.known('email'), 5);
+    assert.equal(await services.queues.known('email'), 5);
     await services.maintenance.requeue();
-    assert.equal(await services.notify.known('email'), 6);
+    assert.equal(await services.queues.known('email'), 6);
     await queue.drain();
     await db.query("DELETE FROM notifications WHERE app_id = 'app2' AND status = 'queued'");
   });

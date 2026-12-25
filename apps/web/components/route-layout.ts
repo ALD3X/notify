@@ -5,9 +5,8 @@ export const WIDTH = 1100;
 export const NODE = 5;
 /** Les trois colonnes : d'où partent les messages, par quel canal, et ce qu'ils deviennent. */
 export const COLUMNS = [214, 560, 886];
-export const FLOW = 210;
- // la hauteur de tous les messages réunis
-const GAP = 28;
+export const FLOW = 210; // la hauteur de tous les messages réunis
+const GAP = 28; // la place d'une étiquette entre deux nœuds
 
 export const CHANNELS: [Channel, string][] = [
   ['email', 'Email'],

@@ -1,67 +1,10 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  Equals,
-  IsArray,
-  IsBoolean,
-  IsNotEmptyObject,
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  ValidateNested,
-} from 'class-validator';
 import { AlertsService } from '../alerts/alerts.service.js';
-import { CopyService, FILE_TYPE, type MessagesFile } from './copy.service.js';
+import { CompareDto, FileDto, ImportDto } from './copy.dto.js';
+import { CopyService, type MessagesFile } from './copy.service.js';
 import { HistoryService } from './history.service.js';
-import { COLOR, EVENT, FOOTER, MessageDto, readMessage } from './messages.controller.js';
+import { readMessage } from './messages/read.js';
 import { Me, Needs, type Session, SessionGuard } from './session.js';
-
-export class FileMessageDto extends MessageDto {
-  @Matches(...EVENT)
-  event: string;
-}
-
-export class FileStyleDto {
-  @Matches(...COLOR)
-  color: string;
-
-  @IsString() @MaxLength(...FOOTER)
-  footer: string;
-
-  @IsOptional() @IsString()
-  logo?: string | null;
-}
-
-export class FileDto {
-  @Equals(FILE_TYPE, { message: "Ce fichier ne vient pas de l'export des messages." })
-  type: typeof FILE_TYPE;
-
-  @IsString()
-  app: string;
-
-  @IsArray() @ArrayMaxSize(1_000) @ValidateNested({ each: true }) @Type(() => FileMessageDto)
-  messages: FileMessageDto[];
-
-  @IsNotEmptyObject() @ValidateNested() @Type(() => FileStyleDto)
-  style: FileStyleDto;
-}
-
-export class CompareDto {
-  @IsNotEmptyObject() @ValidateNested() @Type(() => FileDto)
-  file: FileDto;
-}
-
-export class ImportDto extends CompareDto {
-  /** Les messages à remplacer ou à ajouter. */
-  @IsArray() @IsString({ each: true })
-  events: string[];
-
-  /** Remplacer aussi l'habillage des emails. */
-  @IsBoolean()
-  style: boolean;
-}
 
 const readFile = ({ type, app, messages, style }: FileDto): MessagesFile => ({
   type,

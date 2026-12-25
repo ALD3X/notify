@@ -16,6 +16,7 @@ import {
   on,
   openAlerts,
   problems,
+  raised,
   removeRules,
   request,
   role,
@@ -55,6 +56,7 @@ test("sans Microsoft 365, une app ne peut pas choisir son expéditeur", async ()
   const { status, body } = await write('lea@dvgroup.fr', 'trop-tot');
   assert.equal(status, 409);
   assert.match(body.message, /auquel le service de notifications n'est pas relié/);
+  await raised('refused:call');
   assert.deepEqual(await problems(), [['app1', 'refused:call', 'warn']]);
   assert.equal(await emailOf('trop-tot'), undefined, 'rien n’est enregistré');
 });
@@ -117,10 +119,11 @@ test('une adresse qui n’est pas ouverte est refusée, sans la nommer dans l’
   assert.equal(status, 403);
   assert.match(body.message, /n'a pas le droit d'écrire depuis lea@dvgroup\.fr/);
   assert.equal(await emailOf('refusee'), undefined);
-  const [alert] = await openAlerts();
+  const alert = await raised('refused:sender');
   assert.deepEqual([alert.app, alert.key, alert.level], ['app1', 'refused:sender', 'error']);
   assert.doesNotMatch(alert.title + alert.detail, /lea@/);
   assert.equal((await write('pas une adresse', 'refusee')).status, 400);
+  await raised('refused:call');
 
   assert.equal((await open('app1', 'support@dvgroup.fr', '@dvgroup.fr')).status, 204);
   assert.deepEqual(await problems(), [['app1', 'refused:call', 'warn']], "l'autre est réglée");
@@ -230,6 +233,7 @@ test('une boîte refusée échoue tout de suite, et alerte sans la nommer', asyn
   const { email } = await settled('ferme');
   assert.equal(email.status, 'failed');
   assert.match(email.error, /ne laisse pas le service écrire depuis cette boîte/);
+  await raised('refused:mailbox');
   const alerts = await openAlerts();
   assert.deepEqual(alerts.map(({ app, key, level }) => [app, key, level]), [['app1', 'refused:mailbox', 'error']]);
   assert.doesNotMatch(JSON.stringify(alerts), /fermee@/);
@@ -360,8 +364,7 @@ test('en simulation, une app se développe sans Microsoft, mais avec les mêmes 
   assert.equal((await emailOf('simule')).via, 'microsoft');
   assert.equal(microsoft.mails.length, sent);
   assert.equal((await write('lea@ailleurs.fr', 'simule2')).status, 403);
-  // L'alerte s'enregistre après la réponse : sans l'attendre, elle arriverait dans le test suivant.
-  await eventually(async () => (await openAlerts()).some((a) => a.key === 'refused:sender'), "l'alerte");
+  await raised('refused:sender'); // sinon, elle arriverait dans le test suivant
 });
 
 test("sans inscription, l'expéditeur Microsoft d'une app attend et alerte", async () => {

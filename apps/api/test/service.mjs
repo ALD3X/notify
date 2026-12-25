@@ -268,6 +268,9 @@ export const past = (appId, status, count, { channel = 'email', minutes = 1, ...
   );
 export const problems = async () =>
   (await openAlerts()).map(({ app, key, level }) => [app, key, level]);
+/** Attend cette alerte : elle s'enregistre juste après la réponse à l'app, pas avant. */
+export const raised = (key) =>
+  eventually(async () => (await openAlerts()).find((alert) => alert.key === key), `l'alerte ${key}`);
 
 /** Des sites simulés par un test, par début d'adresse : (url, init) => Response. */
 export const websites = {};

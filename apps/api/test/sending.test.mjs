@@ -18,6 +18,7 @@ import {
   openAlerts,
   past,
   problems,
+  raised,
   pushes,
   removeRules,
   request,
@@ -122,6 +123,7 @@ test("au-delà de sa limite, une app est suspendue sans rien perdre, et une aler
   const answers = [];
   for (let i = 3; i < 6; i++) answers.push((await sendMail('app2', `limite${i}`)).status);
   assert.deepEqual(answers, [202, 202, 202], "l'app n'y voit que du feu");
+  await raised('limit');
   assert.deepEqual(await problems(), [['app2', 'limit', 'critical']]);
   const { body } = await admin('GET', '/apps/app2');
   assert.ok(body.pausedAt);

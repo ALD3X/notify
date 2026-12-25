@@ -11,7 +11,7 @@ alerté quand quelque chose ne va pas.
 | `apps/api/` | Service Nest : API, files BullMQ, envois, migrations |
 | `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
-| `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `bell.tsx` pour la cloche |
+| `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `notify-types.mjs` pour vérifier ses appels, `bell.tsx` pour la cloche |
 | `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |
 | `env/` | Secrets de l'accp et de la prod, hors de Git |
 | `helm/` | Chart Kubernetes, envoi des secrets et accès limité pour la CI |
@@ -134,6 +134,17 @@ notify({
 **Ouvrir la bonne page** quand la personne touche la notification : remplis « Page à ouvrir » dans
 le message, par exemple `/commandes/{{numero}}`. L'adresse arrive dans `data.link` : une app
 mobile ouvre l'écran correspondant, et sur le web, `firebase-messaging-sw.js` s'en charge.
+
+**Vérifier ces appels avec TypeScript.** Un nom d'événement mal écrit, ou une variable oubliée, ne se
+voit sinon qu'une fois l'app en service. Copie `client/notify-types.mjs` dans ton app, puis lance :
+
+```bash
+node --env-file=.env notify-types.mjs src/notify-events.d.ts
+```
+
+Le fichier créé décrit les messages du dashboard : garde-le dans Git, et relance la commande quand
+un message change. Avec `--check`, elle ne modifie rien et échoue s'il n'est plus à jour, ce qui
+sert dans la CI de ton app. Sans ce fichier, `notify` accepte tout.
 
 **Un message pour plus tard**, comme le rappel d'un rendez-vous : ajoute `sendAt`, une date, à
 l'appel de `notify`. S'il n'a plus lieu d'être, `cancelNotification(idempotencyKey)` l'annule tant
@@ -598,6 +609,7 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 | Route | Rôle |
 |---|---|
 | `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt? }` : un envoi par canal activé dans le message |
+| `GET /events` | Les messages de l'app, leurs canaux et leurs variables, pour `client/notify-types.mjs` |
 | `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |

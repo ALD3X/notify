@@ -87,6 +87,12 @@ export class NotifyController {
     return this.service.notify(req.appId, dto);
   }
 
+  /** Pour vérifier les appels d'une app avant de la déployer : client/notify-types.mjs. */
+  @Get('events')
+  async events(@Req() req: AppRequest) {
+    return { events: await this.service.events(req.appId) };
+  }
+
   /** Annule un message qui n'est pas encore parti. */
   @Delete('notify')
   async cancel(@Req() req: AppRequest, @Body() dto: CancelDto) {

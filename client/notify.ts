@@ -27,14 +27,19 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
   }
 }
 
-export interface NotifyInput {
+declare global {
+  /**
+   * Les messages écrits dans le dashboard. Vide au départ : tout est accepté. notify-types.mjs le
+   * remplit, et un événement inconnu ou une variable oubliée devient une erreur TypeScript.
+   */
+  interface NotifyEvents {}
+  type NotifyValue = string | number | boolean | null;
+}
+
+interface NotifyOptions {
   userId: string;
-  event: string;
   /** Unique par événement métier, ex. "order42:shipped" */
   idempotencyKey: string;
-  /** Sans adresse, seul le push part. */
-  email?: string;
-  data?: Record<string, unknown>;
   /**
    * Durée d'intérêt, en secondes. Un rappel « dans 15 minutes » retardé par une panne ne part
    * plus une fois ce délai passé. Avec sendAt, il court à partir de cette date.
@@ -43,6 +48,29 @@ export interface NotifyInput {
   /** Date d'envoi souhaitée, dans l'année qui vient. Sans elle, dès que possible. */
   sendAt?: Date;
 }
+
+interface AnyMessage {
+  event: string;
+  /** Sans adresse, l'email ne part pas. */
+  email?: string;
+  data?: Record<string, unknown>;
+}
+
+/** Ce que demande chaque message connu. L'adresse peut manquer, mais pas être oubliée. */
+type KnownMessage = {
+  [E in keyof NotifyEvents]: { event: E } & (NotifyEvents[E] extends {
+    channels: infer Channels;
+    data: infer Data;
+  }
+    ? ('email' extends Channels ? { email: string | undefined } : { email?: string }) &
+        (keyof Data extends never
+          ? { data?: Record<string, unknown> }
+          : { data: Data & Record<string, unknown> })
+    : never);
+}[keyof NotifyEvents];
+
+export type NotifyInput = NotifyOptions &
+  (keyof NotifyEvents extends never ? AnyMessage : KnownMessage);
 
 /** inbox : la cloche, dans l'app elle-même. */
 export type Channel = 'email' | 'push' | 'inbox';

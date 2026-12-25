@@ -16,6 +16,7 @@ import type { Format } from './email.js';
 import { fill, missing, type Template } from './fill.js';
 import type { NotifyDto } from './notify.controller.js';
 import { refused } from './preferences.service.js';
+import { variables } from './render.js';
 import { NEXT_DUE, opening } from './schedule.js';
 
 /** inbox : la cloche, dans l'app elle-même. */
@@ -217,6 +218,19 @@ export class NotifyService {
       await this.checkLimit(appId, limit).catch((e) => this.log.error(e));
     }
     return result;
+  }
+
+  /** Les messages écrits pour l'app, et les variables qu'ils attendent. */
+  async events(appId: string) {
+    const { rows } = await this.db.query<{ event: string; channels: Channel[]; text: string }>(
+      `SELECT t.event, array_agg(t.channel ORDER BY t.channel) AS channels,
+         concat_ws(' ', string_agg(concat_ws(' ', t.title, t.body, t.button), ' ' ORDER BY t.channel),
+           m.link) AS text
+       FROM templates t LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
+       WHERE t.app_id = $1 GROUP BY t.event, m.link ORDER BY t.event`,
+      [appId],
+    );
+    return rows.map(({ event, channels, text }) => ({ event, channels, variables: variables(text) }));
   }
 
   /**

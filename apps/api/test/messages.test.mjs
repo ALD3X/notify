@@ -1,12 +1,17 @@
 // Ce qu'une app envoie : quand, à quoi ça ressemble, et où ça mène.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import {
   addDevice,
   admin,
   app,
+  base,
   db,
   eventually,
   joinAs,
@@ -16,6 +21,7 @@ import {
   pushes,
   request,
   role,
+  secrets,
   send,
   services,
   settled,
@@ -715,4 +721,36 @@ test('un message part par les trois canaux, chacun avec son texte', async () => 
   const { body: preview } = await admin('POST', '/apps/app1/preview', { ...saved, link: '/x' });
   assert.deepEqual([preview.push, preview.inbox], [{ title: 'P', body: 'p', link: '/x' }, { title: 'C', body: 'c', link: '/x' }]);
   assert.equal((await write('partout', { inbox: { title: '', body: 'c' } })).status, 400);
+});
+
+// --- Client typé ------------------------------------------------------------------------
+
+test("une app vérifie ses appels d'après les messages du dashboard", async () => {
+  const { events } = (await app1('GET', '/events')).body;
+  const of = (event) => events.find((e) => e.event === event);
+  assert.deepEqual(of('habille'), { event: 'habille', channels: ['email'], variables: ['num', 'nom'] });
+  assert.deepEqual(of('cloche'), { event: 'cloche', channels: ['inbox'], variables: ['num'] });
+  await write('chiffres', { push: { title: '{{2024}}', body: '{{été}} {{2024}}' }, link: '/{{page}}' });
+
+  const file = join(secrets, 'notify-events.d.ts');
+  const types = (...args) =>
+    promisify(execFile)(process.execPath, ['../../client/notify-types.mjs', file, ...args], {
+      env: { ...process.env, NOTIFY_URL: base, NOTIFY_API_KEY: keys.app1 },
+    });
+  await assert.rejects(types('--check'), (e) => /n'est plus à jour/.test(e.stderr));
+  await types();
+  const written = readFileSync(file, 'utf8');
+  assert.match(written, /  'chiffres': \{\n    channels: 'push';\n    data: \{ '2024': NotifyValue; été: NotifyValue; page: NotifyValue \};/);
+  assert.match(written, /  'mail': \{\n    channels: 'email';\n    data: \{\};/);
+  // Prettier ne doit pas faire croire à un changement.
+  writeFileSync(file, written.replaceAll("'", '"').replaceAll('\n', '\r\n'));
+  assert.match((await types('--check')).stdout, /est à jour/);
+  await write('chiffres', { push: { title: 'x', body: '{{autre}}' } });
+  await assert.rejects(types('--check'), (e) => /n'est plus à jour/.test(e.stderr));
+  await assert.rejects(
+    promisify(execFile)(process.execPath, ['../../client/notify-types.mjs', file], {
+      env: { ...process.env, NOTIFY_URL: base, NOTIFY_API_KEY: 'x' },
+    }),
+    (e) => /notify 401/.test(e.stderr),
+  );
 });

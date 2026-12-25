@@ -1,20 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, mock, test } from 'node:test';
 import { sendMail } from '../../dist/mail.js';
-import { checkBackup, closeBackup } from '../../dist/smtp.js';
+import { closeBackup } from '../../dist/smtp.js';
 import { fakeSmtp } from '../smtp.mjs';
-
-const mail = {
-  to: 'lea@exemple.fr',
-  from: 'Ma Boutique <no-reply@boutique.fr>',
-  replyTo: 'aide@boutique.fr',
-  subject: 'Commande 42 expédiée',
-  text: 'Version texte',
-  html: '<p>En route</p><img src="cid:logo">',
-  headers: { 'List-Unsubscribe': '<https://notif.fr/x>' },
-  logo: { type: 'image/png', data: Buffer.from('un logo').toString('base64') },
-  category: 'boutique',
-};
+import { mail } from './mail-setup.mjs';
 
 let smtp, sendgrid;
 let clock = Date.now();
@@ -85,34 +74,4 @@ test('un email peut-être parti revient à celui qui l’envoie, et son second e
   await assert.rejects(sendMail(mail), { failure: 'unconfirmed' });
   assert.equal(smtp.mails.length, 0);
   assert.equal((await sendMail(mail)).via, 'smtp');
-});
-
-test('si le secours échoue aussi, les deux causes sont données, sans adresse', async () => {
-  answer(503);
-  await assert.rejects(sendMail({ ...mail, to: 'inconnu@exemple.fr' }), (e) => {
-    assert.equal(e.failure, 'refused');
-    assert.match(e.message, /^SendGrid 503 : détail\. Serveur de secours : .*550/);
-    assert.doesNotMatch(e.message, /inconnu@/);
-    return true;
-  });
-  closeBackup();
-  process.env.SMTP_URL = 'smtp://127.0.0.1:1';
-  await assert.rejects(sendMail(mail), { failure: 'busy' });
-  assert.match(await checkBackup(), /ECONNREFUSED/);
-});
-
-test('vérifie le secours sans rien envoyer', async () => {
-  assert.equal(await checkBackup(), null);
-  assert.equal(smtp.mails.length, 0);
-  closeBackup();
-  smtp.lock(true);
-  assert.match(await checkBackup(), /535/);
-  delete process.env.SMTP_URL;
-  assert.equal(await checkBackup(), null, 'rien à vérifier');
-});
-
-test('sans clé SendGrid, le serveur SMTP est le seul, et ce n’est pas une panne', async () => {
-  delete process.env.SENDGRID_API_KEY;
-  assert.deepEqual(await sendMail(mail), { via: 'smtp', cause: null });
-  assert.equal(sendgrid.mock.callCount(), 0);
 });

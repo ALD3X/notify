@@ -339,6 +339,12 @@ serveur. Les horaires de chaque app se changent dans « Accès et réglages ». 
 
 Les alertes destinées à ton équipe partent toujours tout de suite.
 
+**Une panne passagère** de SendGrid ou de Firebase ne perd rien : le service fait jusqu'à 10 essais,
+de plus en plus espacés, pendant 43 minutes environ. Un refus définitif, comme une adresse invalide,
+passe tout de suite en échec. Si c'est le service lui-même qui ne répond pas, `notify` fait 3 essais
+en quelques secondes, puis lève une erreur : à ton app de redemander ce message plus tard, avec la
+même `idempotencyKey`.
+
 **Une app ne retarde pas les autres.** Plus elle a de messages en attente, plus les suivants
 passent tard : pendant un envoi de 50 000 emails, le code de connexion d'une autre app part
 presque aussitôt.
@@ -441,8 +447,8 @@ toutes. Au départ, une seule règle : les erreurs, pour les administrateurs.
   resolvedBy, url }] }`, où `event` vaut `opened`, `raised`, `reminder` ou `resolved`.
 
 Prévois deux moyens différents pour les alertes graves : si SendGrid tombe et que tu n'as pas de
-serveur de secours, un email d'alerte ne part pas non plus. Une même destination reçoit un message par minute au plus, qui réunit toutes
-les alertes de cette minute.
+serveur de secours, un email d'alerte ne part pas non plus. Une même destination reçoit un message
+par minute au plus, qui réunit toutes les alertes de cette minute.
 
 **Et si le service lui-même s'arrête ?** Il ne peut pas te le dire. Mets dans `HEARTBEAT_URL`
 l'adresse d'une surveillance extérieure de type « push » ou « heartbeat », comme en proposent

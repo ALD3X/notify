@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 796" role="img" aria-labelledby="titre description">
   <title id="titre">Comment part une notification</title>
-  <desc id="description">Une app signale un événement au service de notifications. L'API vérifie sa clé et remplit le message, la file d'attente le garde et réessaie les échecs, puis l'envoi part par SendGrid pour les emails et par Firebase pour les push Android, iPhone et navigateur. SendGrid renvoie le devenir de chaque email. L'équipe règle et suit tout dans le dashboard, et reçoit les alertes.</desc>
+  <desc id="description">Une app signale un événement au service de notifications. L'API vérifie sa clé et remplit le message, la file d'attente le garde jusqu'à l'heure d'envoi et réessaie les échecs, puis il part par SendGrid pour les emails et par Firebase pour les push Android, iPhone et navigateur, ou s'affiche dans la cloche de l'app. SendGrid renvoie le devenir de chaque email. L'équipe règle et suit tout dans le dashboard, et reçoit les alertes.</desc>
 
   <defs>
     <style>
@@ -77,8 +77,8 @@
   <circle class="pastille" cx="283" cy="330" r="11" />
   <text class="chiffre" x="283" y="334.5">3</text>
   <text class="nom" x="302" y="335">File d'attente</text>
-  <text x="272" y="363">Réessaie les échecs,</text>
-  <text x="272" y="383">sans doublon</text>
+  <text x="272" y="363">Attend l'heure d'envoi,</text>
+  <text x="272" y="383">réessaie les échecs</text>
 
   <!-- 4. Envoi -->
   <path class="trait" d="M448 352h23" marker-end="url(#fleche)" />
@@ -86,8 +86,8 @@
   <circle class="pastille" cx="499" cy="330" r="11" />
   <text class="chiffre" x="499" y="334.5">4</text>
   <text class="nom" x="518" y="335">Envoi</text>
-  <text x="488" y="363">Par email, par push</text>
-  <text x="488" y="383">ou les deux</text>
+  <text x="488" y="363">Par email, par push,</text>
+  <text x="488" y="383">dans la cloche de l'app</text>
 
   <!-- Base de données -->
   <rect class="carte" x="40" y="436" width="408" height="60" rx="10" />

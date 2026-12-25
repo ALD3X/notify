@@ -1,0 +1,75 @@
+/* Mise à jour automatique */
+
+.refresh {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.refresh span::before {
+  content: '';
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.55rem;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.refresh[data-paused] span::before {
+  background: var(--neutral);
+  animation: none;
+}
+
+.refresh time {
+  font-variant-numeric: tabular-nums;
+}
+
+.refresh button {
+  min-height: 2rem;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* La page demandée se fait attendre */
+.page-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 3px;
+  background: var(--blue);
+  transform-origin: left;
+  animation: advance 10s 0.2s cubic-bezier(0, 0.8, 0.2, 1) both;
+}
+
+@keyframes advance {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh span::before {
+    animation: none;
+  }
+
+  /* Entière d'un coup, mais toujours après l'attente */
+  .page-progress {
+    animation: appear 0s 0.2s both;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+}

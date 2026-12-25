@@ -1,0 +1,44 @@
+/* Quantités comparées à un total */
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.5rem 3rem;
+}
+
+.bars {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.bars div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+}
+
+.bars dd {
+  display: contents; /* la barre passe sous le libellé et la valeur */
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars small {
+  display: inline-block;
+  min-width: 3.6rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: right;
+}
+
+.bars i {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 0 4px 4px 0;
+  background: var(--key);
+}
+
+.panel-body > .bars + .hint {
+  margin-top: 1rem;
+}

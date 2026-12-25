@@ -1,0 +1,98 @@
+/* Formulaires, clés d'accès et éditeur de message */
+
+.form,
+.field {
+  display: grid;
+}
+
+.form {
+  gap: 1.25rem;
+  max-width: 36rem;
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.form > button {
+  justify-self: start;
+}
+
+.field label,
+.label {
+  margin-bottom: 0.3rem;
+  font-weight: 500;
+}
+
+.field p,
+.hint {
+  margin-top: 0.3rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+input:not([type='checkbox'], [type='radio']),
+select,
+textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+}
+
+input[type='color'] {
+  width: 5rem;
+  padding: 0.3rem;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--blue-dark);
+  outline: 1px solid var(--blue-dark);
+  outline-offset: 0;
+}
+
+::placeholder {
+  color: var(--neutral);
+  opacity: 0.8;
+}
+
+textarea {
+  font: 0.875rem/1.6 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+textarea.prose {
+  font: inherit;
+}
+
+/* En dessous de 16 px, l'iPhone zoome sur le champ quand on le touche. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--grey-border);
+}
+
+legend {
+  float: left; /* sinon la légende se place sur la bordure */
+  padding: 0;
+}

@@ -1,0 +1,58 @@
+/*
+ * Charte graphique DVGroup (Confluence, espace Serial codeur, « Charte graphique des
+ * couleurs »). Toutes les couleurs du dashboard viennent d'ici.
+ * Polices : Borna pour les titres, Inter pour les textes.
+ */
+
+/* Borna est sous licence, son fichier n'est donc pas fourni avec le projet. Il se dépose
+   dans public/fonts/, sous ce nom. Sans lui, les titres s'affichent en Inter. */
+@font-face {
+  font-family: 'Borna';
+  src:
+    local('Borna Medium'),
+    local('Borna-Medium'),
+    url('/fonts/Borna-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  --blue-dark: #17223e;
+  --blue: #3ea2f7;
+  --blue-grey: #435686;
+  --blue-light: #e5f1fd;
+  --grey-border: #cbd2e3;
+  --grey-light: #f8f8f8;
+  --white: #ffffff;
+
+  --error: #aa272b;
+  --error-bg: #f5cccf;
+  --warning: #8f6200;
+  --warning-bg: #ffebc0;
+  --success: #437406;
+  --success-bg: #caf0cc;
+  --neutral: #666666;
+  --neutral-bg: #e5e5e5;
+
+  --font-text: 'Inter Variable', system-ui, sans-serif;
+  --font-title: 'Borna', var(--font-text);
+
+  /* Ce qui se touche est arrondi. Une section de page ne l'est pas : un filet la sépare. */
+  --radius: 8px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--white);
+  color: var(--blue-dark);
+  font: 0.9375rem/1.5 var(--font-text);
+  -webkit-text-size-adjust: 100%;
+}

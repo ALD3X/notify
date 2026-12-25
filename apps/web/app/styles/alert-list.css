@@ -1,0 +1,62 @@
+/* Alertes */
+
+.sidebar .count {
+  margin-left: auto;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-alerts {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.app-alerts .badge {
+  margin-right: 0.6rem;
+}
+
+/* Une ligne par alerte : son niveau, ce qui se passe, ce qu'on peut faire */
+
+.alerts li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+.alerts li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.alerts li:last-child {
+  padding-bottom: 0;
+}
+
+.alerts .badge {
+  justify-self: start;
+  align-self: start;
+}
+
+.alerts h3 {
+  font-family: var(--font-text);
+  font-weight: 600;
+}
+
+.facts-line {
+  color: var(--blue-grey);
+}
+
+.facts-line strong {
+  font-weight: 600;
+}

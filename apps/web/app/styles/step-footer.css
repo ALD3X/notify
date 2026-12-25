@@ -1,0 +1,51 @@
+.step footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 2.25rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+.step footer [type='submit'] {
+  margin-left: auto;
+}
+
+.problem {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.problem .button {
+  flex: none;
+}
+
+.problem:not(:has(:not(:empty))) {
+  display: none;
+}
+
+.problem + .quiet {
+  margin-left: -0.75rem;
+}
+
+/* « Plus tard » se place à côté du bouton principal. */
+.step footer .quiet + .quiet {
+  margin-left: auto;
+}
+
+.step footer .quiet + .quiet + [type='submit'] {
+  margin-left: 0;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

@@ -1,0 +1,38 @@
+/* Le détail vient souvent d'une machine : il garde ses lignes et peut être long. */
+.detail {
+  max-width: 75ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.alerts .detail {
+  display: -webkit-box;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.panel-body > .detail + p,
+.panel-body > .actions-row {
+  margin-top: 1rem;
+}
+
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.actions-row .form-error {
+  flex-basis: 100%;
+}
+
+.panel-body > .actions-row + .hint {
+  margin-top: 0.75rem;
+}
+
+.panel-header .refresh {
+  flex-basis: auto;
+}

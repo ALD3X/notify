@@ -1,0 +1,79 @@
+.stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 2px solid var(--grey-border);
+  border-radius: 50%;
+  background: var(--white);
+}
+
+.stop svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.journey [data-state] {
+  color: var(--blue-dark);
+}
+
+.journey [data-state='running'] .stop {
+  border-color: var(--blue);
+}
+
+.journey [data-state='running'] .stop::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border: 2px solid transparent;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.journey [data-state='done'] .stop {
+  border-color: var(--blue);
+  background: var(--blue);
+}
+
+.journey [data-state='failed'] .stop {
+  border-color: var(--error);
+}
+
+.stop .mark {
+  position: absolute;
+  right: -0.35rem;
+  bottom: -0.35rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0.2rem;
+  border: 2px solid var(--grey-light);
+  border-radius: 50%;
+  background: var(--blue-dark);
+  color: var(--white);
+  stroke-width: 3;
+}
+
+[data-state='failed'] .mark {
+  background: var(--error);
+}
+
+.outcome {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 34rem;
+  text-align: center;
+}
+
+.outcome:not(:has(:not(:empty))) {
+  display: none;
+}
+
+.outcome p:not([class], [role]) {
+  color: var(--blue-grey);
+}
+
+.test:not([data-received]) [role='status'] {
+  color: inherit;
+}

@@ -1,0 +1,85 @@
+/* Les étapes */
+
+.rail,
+.step-body {
+  overflow-y: auto;
+  overscroll-behavior: contain; /* la page dessous ne défile pas */
+}
+
+.rail {
+  padding: 2rem 1.25rem;
+  background: var(--blue-dark);
+  color: var(--white);
+}
+
+.rail :focus-visible {
+  outline-color: var(--blue);
+}
+
+.rail h2,
+.rail > p {
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.rail > p {
+  color: var(--grey-border);
+}
+
+.rail ol {
+  display: grid;
+  gap: 1rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail li {
+  position: relative;
+}
+
+/* Le trait qui relie une étape à la suivante */
+.rail li + li::before {
+  content: '';
+  position: absolute;
+  top: -1.25rem;
+  left: calc(1.5rem - 1px);
+  width: 2px;
+  height: 1.5rem;
+  background: var(--blue-grey);
+}
+
+.rail li button {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0.85rem;
+  justify-content: start;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem;
+  background: none;
+  color: var(--white);
+  font-weight: 500;
+  text-align: left;
+}
+
+.rail li button:hover {
+  background: color-mix(in srgb, var(--blue-grey) 45%, transparent);
+}
+
+.rail li button:disabled {
+  background: none;
+  color: var(--grey-border);
+}
+
+.rail li button[aria-current] {
+  font-weight: 600;
+}
+
+.rail small {
+  display: block;
+  color: var(--grey-border);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}

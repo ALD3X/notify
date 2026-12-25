@@ -1,0 +1,98 @@
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  width: min(100% - 4.5rem, 78rem);
+  margin-inline: auto;
+  padding-block: 2.5rem 5rem;
+}
+
+/* L'espace entre les blocs d'une page vient de la grille. */
+main > .notice {
+  margin-block: 0;
+}
+
+.page-header,
+.toolbar,
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.page-header p,
+.toolbar p,
+.panel-header p {
+  color: var(--blue-grey);
+}
+
+.panel-header p {
+  max-width: 70ch;
+  margin-top: 0.3rem;
+}
+
+/* La période sur une ligne : le choix, ce qu'il couvre, et l'heure des chiffres. */
+.toolbar {
+  gap: 0.75rem 1rem;
+  justify-content: flex-start;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--grey-border);
+}
+
+.toolbar > p {
+  flex: 1 1 13rem;
+}
+
+.toolbar small {
+  display: block;
+  font-size: 0.875rem;
+}
+
+.toolbar .refresh {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.panel {
+  min-width: 0;
+  padding-block: 1.75rem 1.5rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+/* Après des onglets ou la barre de période, leur propre filet suffit. */
+.tabs + .panel,
+.toolbar + .panel {
+  padding-top: 0.5rem;
+  border-top: 0;
+}
+
+/* Un réglage : ce qu'il est à gauche, ce qu'on y fait à droite. Un tableau ou un graphique garde
+   toute la largeur. */
+@media (min-width: 72rem) {
+  main:not(.login) > .panel:not(:has(.scroll, .chart, .ledger, .refresh, .filters)) {
+    display: grid;
+    grid-template-columns: 19rem minmax(0, 1fr);
+    gap: 1.5rem 4rem;
+  }
+
+  main:not(.login) > .panel:not(:has(.scroll, .chart, .ledger, .refresh, .filters)) > .panel-header {
+    flex-direction: column;
+    justify-content: flex-start;
+    margin-bottom: 0;
+  }
+}
+
+.panel-header {
+  align-items: flex-start;
+  margin-bottom: 1.25rem;
+}
+
+.panel-body > p {
+  max-width: 75ch;
+}
+
+.panel-body > .actions {
+  margin-top: 1.25rem;
+}

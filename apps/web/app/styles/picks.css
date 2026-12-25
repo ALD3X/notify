@@ -1,0 +1,60 @@
+/* Personnes, rôles et droits */
+
+.form.wide {
+  max-width: 46rem;
+}
+
+/* Un choix à cocher, avec ce qu'il entraîne */
+
+.picks {
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.picks legend {
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  clear: both; /* la légende flotte */
+  gap: 0.75rem;
+  margin-inline: -0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pick:hover {
+  background: var(--grey-light);
+}
+
+.pick:has(:checked) {
+  background: var(--blue-light);
+}
+
+.pick input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--blue-dark);
+}
+
+.pick strong {
+  display: block;
+  font-weight: 600;
+}
+
+.pick small {
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.effect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}

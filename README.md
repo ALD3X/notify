@@ -782,7 +782,7 @@ helm upgrade --install notify helm/notify -n notify-accp -f helm/notify/values-a
 
 Les couleurs viennent de la page Confluence
 [Charte graphique des couleurs](https://dv-group.atlassian.net/wiki/spaces/SC/pages/182026265)
-et sont toutes déclarées en haut de `apps/web/app/styles/base.css`. Le bleu `#3EA2F7` est
+et sont toutes déclarées dans `apps/web/app/styles/tokens.css`. Le bleu `#3EA2F7` est
 trop clair pour du texte sur fond blanc : il colore les boutons et souligne les liens, dont
 le texte reste en `#17223E`.
 

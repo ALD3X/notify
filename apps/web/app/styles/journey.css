@@ -1,0 +1,51 @@
+/* Le trajet du push d'essai */
+
+.test {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: 1.75rem 1rem 1.5rem;
+  border-radius: var(--radius);
+  background: var(--grey-light);
+}
+
+.journey {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: min(100%, 30rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  color: var(--blue-grey);
+  font-weight: 500;
+}
+
+/* Deux traits superposés entre deux arrêts : le bleu avance quand le push y arrive. */
+.journey li + li::before,
+.journey li + li::after {
+  content: '';
+  position: absolute;
+  top: calc(1.75rem - 1px);
+  right: calc(50% + 2.25rem);
+  width: calc(100% - 4.5rem);
+  height: 2px;
+  background: var(--grey-border);
+}
+
+.journey li + li::after {
+  background: var(--blue);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.journey li[data-state]::after {
+  transform: none;
+  transition: transform 0.45s ease-out;
+}

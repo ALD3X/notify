@@ -1,0 +1,88 @@
+/* Règles */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.pair select {
+  align-self: start;
+}
+
+.picks legend + .hint {
+  clear: both;
+  margin: 0 0 0.25rem;
+}
+
+.sub-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.25rem;
+  padding-left: 1.9rem;
+}
+
+.sub-picks .pick {
+  margin-inline: 0;
+}
+
+.picks .more {
+  margin-top: 0.5rem;
+}
+
+.picks .more .sub-picks {
+  margin-top: 0.5rem;
+  padding-left: 0;
+}
+
+/* Ce que fera la règle, relu avant d'enregistrer */
+.rule-summary {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1rem 1.25rem;
+  border-radius: 8px;
+  background: var(--blue-light);
+}
+
+.rule-summary div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+}
+
+.rule-summary dt {
+  color: var(--blue-grey);
+}
+
+.rule-summary dd {
+  overflow-wrap: anywhere;
+}
+
+.try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+.keys .badge {
+  margin-right: 0.5rem;
+}
+
+@media (max-width: 56rem) {
+  .alerts li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sub-picks {
+    padding-left: 0;
+  }
+}

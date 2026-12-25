@@ -1,0 +1,80 @@
+.point b {
+  align-self: center;
+  width: calc(100% - 1px);
+  max-width: 24px;
+  height: 3px;
+  margin-top: 3px;
+}
+
+.point b[data-on] {
+  background: var(--error);
+}
+
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: -0.6em;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: right;
+}
+
+.dates {
+  grid-column: 2;
+  position: relative;
+  height: 1.3rem;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+}
+
+.dates span {
+  position: absolute;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.dates [data-edge='end'] {
+  left: auto !important;
+  right: 0;
+  translate: 0 0;
+}
+
+.dates [data-edge='start'] {
+  left: 0 !important;
+  translate: 0 0;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 1;
+  min-width: 10rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--blue-dark);
+  color: var(--white);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip p,
+.tooltip dt {
+  color: var(--grey-border);
+}
+
+.tooltip dl div {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.tooltip dd {
+  min-width: 2.5ch;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

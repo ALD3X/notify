@@ -1,0 +1,48 @@
+/* Zone de dépôt d'un fichier */
+
+.drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 1.5rem 1.25rem;
+  border: 1px dashed var(--blue-grey);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.drop input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.drop input:disabled {
+  cursor: progress;
+}
+
+.drop svg {
+  margin-bottom: 0.25rem;
+  color: var(--blue-grey);
+}
+
+.drop strong {
+  font-weight: 600;
+}
+
+.drop span {
+  color: var(--blue-grey);
+}
+
+.drop:hover,
+.drop[data-over='true'] {
+  border-color: var(--blue-dark);
+  background: var(--blue-light);
+}
+
+.drop:focus-within {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: 2px;
+}

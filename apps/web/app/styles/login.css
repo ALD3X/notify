@@ -1,0 +1,87 @@
+/* Connexion, erreurs */
+
+/* Le nom à gauche, en grand, et une seule chose à faire à droite. */
+.login {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 0;
+  width: 100%;
+  min-height: 100vh;
+  padding: 0;
+}
+
+.login .brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 3rem;
+  background: var(--blue-dark);
+  color: var(--white);
+}
+
+.login .brand strong {
+  font-size: clamp(2.25rem, 4.2vw, 4rem);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.login .brand span {
+  margin-top: 0.5rem;
+  font-size: 1.125rem;
+}
+
+.login .panel {
+  align-self: center;
+  width: min(100% - 3rem, 25rem);
+  margin-inline: auto;
+  padding-block: 3rem;
+  border: 0;
+}
+
+.login .panel > p {
+  margin-top: 0.75rem;
+  color: var(--blue-grey);
+}
+
+.login .panel > p.form-error {
+  margin-top: 1rem;
+  color: var(--error);
+}
+
+.login .form,
+.sso,
+.login .panel > p.or {
+  margin-top: 1.5rem;
+}
+
+.sso {
+  width: 100%;
+}
+
+.or + .sso {
+  margin-top: 0.75rem;
+}
+
+/* Les façons de se connecter, au choix */
+.ways {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.ways > * {
+  width: 100%;
+  margin-top: 0;
+}
+
+.login .panel > p.other-way {
+  margin-top: 1.25rem;
+}
+
+.message {
+  width: min(100% - 2.5rem, 30rem);
+  padding-top: 16vh;
+}
+
+.message button {
+  justify-self: start;
+}

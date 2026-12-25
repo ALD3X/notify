@@ -1,0 +1,83 @@
+/* Le chiffre qu'on vient chercher, en grand. Les autres se lisent comme un relevé. */
+.kpis {
+  display: grid;
+  grid-template-columns: 19rem minmax(0, 1fr);
+  gap: 0 4rem;
+  padding-block: 0.5rem 1rem;
+}
+
+.kpis div {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: 12rem 11rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 1.5rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+.kpis .lead + div {
+  border-top: 0;
+}
+
+.kpis dd {
+  display: contents;
+}
+
+.kpis dt,
+.kpis small {
+  color: var(--blue-grey);
+}
+
+.kpis small {
+  font-size: 0.875rem;
+}
+
+.kpis .value {
+  font-size: 1.375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.kpis .delta {
+  margin-left: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.kpis .lead {
+  grid-row: 1 / span 5;
+  grid-column: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding-block: 0.5rem 0;
+  border-top: 0;
+}
+
+.kpis .lead .value {
+  font: 500 4.25rem/1.05 var(--font-title);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.kpis .lead .delta {
+  font: 500 1rem/1 var(--font-text);
+  letter-spacing: 0;
+}
+
+.kpis .lead small {
+  margin-top: 1.1rem;
+}
+
+.share {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 0.6rem;
+}
+
+.share i {
+  flex-basis: 0;
+  height: 8px;
+  background: var(--key);
+}

@@ -1,0 +1,38 @@
+@media (max-width: 52rem) {
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Plein écran, avec les étapes en ligne au-dessus. */
+  .assistant {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .assistant[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .assistant .close {
+    top: 0.75rem;
+    right: 0.75rem;
+    background: none;
+    color: var(--white);
+  }
+
+  .assistant .close:hover {
+    background: var(--blue-grey);
+  }
+
+  .rail {
+    padding: 1rem 1.25rem 1.25rem;
+    overflow: visible;
+  }
+
+  .problem {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}

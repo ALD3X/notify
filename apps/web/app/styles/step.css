@@ -1,0 +1,92 @@
+.marker {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--blue-grey);
+  border-radius: 50%;
+  background: var(--blue-dark);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+[data-done] .marker {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--blue-dark);
+}
+
+[aria-current] .marker {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+/* Le contenu d'une étape */
+
+.step {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.step-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.5rem;
+  padding: 2.25rem 2.25rem 1.75rem;
+  animation: step-in 0.2s ease-out;
+}
+
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+.step h3 {
+  padding-right: 2.5rem; /* la croix */
+  font-size: 1.5rem;
+  outline: none; /* reçoit le focus pour être annoncé, sans être un contrôle */
+}
+
+.step h4 {
+  margin: 0;
+  font: 600 1rem/1.4 var(--font-text);
+}
+
+.step .intro {
+  max-width: 60ch;
+  margin-top: -1rem;
+  color: var(--blue-grey);
+}
+
+.step section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* une longue ligne de code défile dans son cadre */
+  gap: 1rem;
+}
+
+.step .notice {
+  margin-block: 0;
+}
+
+.step .keys {
+  margin-bottom: 0;
+}
+
+.step .keys li:first-child {
+  padding-top: 0;
+}
+
+.step .keys li:last-child {
+  border-bottom: 0;
+}
+
+.step section > p {
+  color: var(--blue-grey);
+}
+
+.step section > h4 + p {
+  margin-top: -0.75rem;
+}

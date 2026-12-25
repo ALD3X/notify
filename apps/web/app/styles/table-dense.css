@@ -1,0 +1,63 @@
+/* Beaucoup de colonnes : texte plus petit, titres sur deux lignes */
+.dense {
+  font-size: 0.875rem;
+}
+
+.dense th,
+.dense td {
+  padding-inline: 0.5rem;
+}
+
+.dense th {
+  vertical-align: bottom;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+td small {
+  display: block;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+}
+
+td small[class]::before {
+  content: '';
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 0.45em;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+td[data-alert] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.reason {
+  min-width: 16rem;
+  overflow-wrap: anywhere;
+}
+
+.unit {
+  display: none;
+}
+
+details {
+  margin-top: 1.25rem;
+}
+
+details .scroll {
+  margin-top: 0.75rem;
+}
+
+summary {
+  width: fit-content;
+  color: var(--blue-grey);
+  cursor: pointer;
+}
+
+summary:hover {
+  color: var(--blue-dark);
+}

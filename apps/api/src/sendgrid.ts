@@ -1,4 +1,4 @@
-import { type Mail, MailError, noAnswer } from './mail.js';
+import { type Mail, MailError, noAnswer, patience } from './mail.js';
 import { parseSender } from './sender.js';
 
 /** Remet un email à SendGrid, ou lève une MailError. */
@@ -23,11 +23,21 @@ export async function sendBySendGrid(mail: Mail): Promise<void> {
         ],
         ...(mail.replyTo && { reply_to: { email: mail.replyTo } }),
         ...(mail.headers && { headers: mail.headers }),
-        ...(mail.logo && { attachments: [attachment(mail.logo)] }),
+        ...((mail.logo || mail.files?.length) && {
+          attachments: [
+            ...(mail.logo ? [inlineLogo(mail.logo)] : []),
+            ...(mail.files ?? []).map(({ name, type, data }) => ({
+              content: data,
+              type,
+              filename: name,
+              disposition: 'attachment',
+            })),
+          ],
+        }),
         categories: [mail.category],
         ...(mail.notificationId && { custom_args: { notification_id: mail.notificationId } }),
       }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(patience(mail)),
     });
   } catch (e) {
     throw noAnswer(e, 'SendGrid');
@@ -49,7 +59,7 @@ export async function sendBySendGrid(mail: Mail): Promise<void> {
 /** Les refus qui viennent d'un réglage du service ou de l'app. */
 const SETTINGS: Record<number, 'key' | 'sender'> = { 401: 'key', 403: 'sender' };
 
-const attachment = ({ type, data }: NonNullable<Mail['logo']>) => ({
+const inlineLogo = ({ type, data }: NonNullable<Mail['logo']>) => ({
   content: data,
   type,
   filename: type === 'image/png' ? 'logo.png' : 'logo.jpg',

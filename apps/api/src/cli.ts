@@ -2,12 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { hashPassword } from './admin/password.js';
 import { demo } from './demo.js';
+import { rekey } from './rekey.js';
 
 const usage = `Commandes :
   add-user <email>       crée un administrateur, ou change le mot de passe d'un accès
   remove-user <email>
   allow-passwords        accepte de nouveau les mots de passe, si seul le compte de
                          l'entreprise ouvrait et qu'il ne marche plus
+  rekey                  rechiffre les secrets avec ENCRYPTION_KEY, quand ENCRYPTION_KEY_OLD
+                         contient l'ancienne clé
   demo                   remplit la base avec des données de test
 
 Le reste se gère dans le dashboard : les apps, les autres personnes et leurs rôles.`;
@@ -63,6 +66,14 @@ async function run(db: Pool, cmd: string, args: string[]): Promise<string> {
     return rowCount
       ? 'Les mots de passe marchent de nouveau. Pour en créer un : add-user <email>.'
       : 'Les mots de passe marchaient déjà.';
+  }
+
+  if (cmd === 'rekey' && !args.length) {
+    const { changed, lost } = await rekey(db);
+    const summary = `Secrets rechiffrés : ${changed}.`;
+    return lost.length
+      ? `${summary} Illisibles avec les deux clés, à déposer de nouveau : ${lost.join(', ')}.`
+      : `${summary} ENCRYPTION_KEY_OLD ne sert plus : tu peux la retirer.`;
   }
 
   if (cmd === 'demo') {

@@ -402,6 +402,7 @@ test("chaque état d'un message se retrouve, même après sa suppression", async
     anytime: false,
     link: '/x',
     label: null,
+    group: null,
     email: { title: 'Deux', body: 'a', format: 'html', button: null },
     push: { title: 'P', body: 'p' },
     inbox: null,
@@ -493,7 +494,7 @@ test("un fichier étranger ou trafiqué est refusé", async () => {
   // Un gros fichier passe ici, mais pas ailleurs.
   const big = { event: 'gros', email: { title: 'a', body: 'x'.repeat(190_000) } };
   assert.equal((await compare({ messages: Array.from({ length: 10 }, (_, i) => ({ ...big, event: `gros${i}` })) })).status, 200);
-  assert.equal((await send('app1', { userId: 'x', data: { a: 'x'.repeat(1_100_000) } })).status, 413);
+  assert.equal((await send('app1', { userId: 'x', data: { a: 'x'.repeat(8_500_000) } })).status, 413);
 
   const reader = await joinAs('lecteur-copie@exemple.fr', await role('Lecteur de copie', [on('app1', 'read')]));
   assert.deepEqual(

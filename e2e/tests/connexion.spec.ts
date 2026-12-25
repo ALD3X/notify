@@ -84,6 +84,7 @@ test("de l'assistant à la page de connexion, le compte de l'entreprise s'ouvre 
   await expectReadable(guest);
   await guest.getByRole('link', { name: 'Se connecter avec un compte local' }).click();
   await expect(guest.getByLabel('Mot de passe')).toBeVisible();
+  await expect(guest).toHaveTitle(/Connexion/);
   await expectReadable(guest);
   await guest.getByRole('link', { name: 'Se connecter autrement' }).click();
   await enter.click();

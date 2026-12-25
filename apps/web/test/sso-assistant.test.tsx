@@ -36,6 +36,7 @@ const none: Sso = {
   canSave: true,
   me: { linked: false, password: true },
   withoutPassword: 0,
+  groups: [],
 };
 const draft: Sso = { ...none, draft: link };
 const live: Sso = { ...none, live: { ...link, testedAt: '2026-12-25T11:00:00Z' } };

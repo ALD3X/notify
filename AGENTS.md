@@ -58,6 +58,12 @@ envoient et enregistrent le résultat.
   dans le job.
 - **Un job n'est dans Redis que s'il reste à envoyer** : il en sort dès qu'il est traité, sinon
   BullMQ refuserait de reprendre le même identifiant après une suspension ou un renvoi.
+- **Regroupement** (`messages.group_minutes`, `group.ts`) : le premier message attend, les suivants
+  prennent sa date (`INSERT` dans `notify.service.ts`). Au départ, `gather` les réunit dans la ligne de
+  l'un d'eux et passe les autres en `grouped`. Le contenu réuni est écrit en base : un nouvel essai
+  repart avec le même.
+- **Pièces jointes** (`files.ts`) : dans Postgres, une fois par contenu et par app, jusqu'au départ de
+  l'email. Le ménage les efface ensuite, et `notification_files` n'en garde que le nom.
 - **L'ordre de passage** dépend de ce que l'app a déjà en attente (`priority` dans
   `notify.service.ts`) : un envoi en masse ne retarde pas les autres apps.
 - **Date de départ** : `send_at` est la date que demande l'app, `due_at` celle où le message peut
@@ -89,6 +95,8 @@ envoient et enregistrent le résultat.
 - **Assistant des push** (`FirebaseSetupService`) : avec cette clé, il enregistre l'app dans
   Firebase pour chaque type d'appareil, et garde les fichiers de configuration en base. Chaque
   étape peut être relancée : `FirebaseProject` reprend ce qui existe déjà chez Google.
+- **Clé de chiffrement** : chaque secret en base est dans la liste `SECRETS` de `rekey.ts`. Un nouveau
+  secret qui n'y est pas serait perdu au prochain changement de clé.
 - **Deux pools Postgres** : les KPI et le journal passent par `STATS_DB`, pour ne jamais prendre
   les connexions des envois. Des KPI longs à calculer servent à tous ceux qui les regardent
   (`SharedResults`).
@@ -113,6 +121,8 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
 - **Chaque route de `/admin` annonce le droit qu'elle exige** avec `@Needs` : `read`, `write` ou
   `delete` sur l'app de l'adresse, `admin`, ou `session`. Sans lui, `SessionGuard` la ferme à
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
+- **Rôles par groupe** : `user_roles.by_group` les distingue de ceux donnés à la main. Seule une
+  connexion les change (`syncRoles`).
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
 - Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
 - **Réglages du compte de l'entreprise** (table `sso`) : ceux déposés (`draft`) ne remplacent ceux qui

@@ -8,7 +8,8 @@ const here = import.meta.dirname;
 const read = (path) => readFileSync(path, 'utf8');
 
 test("chaque action de l'historique est notée quelque part, et le dashboard a une phrase pour elle", () => {
-  const controllers = globSync(join(here, '../../dist/admin/*.controller.js')).map(read).join('\n');
+  // Celle d'un accès ouvert par un groupe se note pendant la connexion, dans sso.service.
+  const controllers = globSync(join(here, '../../dist/admin/{*.controller,sso.service}.js')).map(read).join('\n');
   const phrases = read(join(here, '../../../web/lib/history.ts'));
   const missing = (source) => ACTIONS.filter((action) => !source.includes(`'${action}'`));
   assert.deepEqual(missing(controllers), []);

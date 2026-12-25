@@ -404,3 +404,24 @@ p + .form-inline {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.group-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr auto;
+  align-items: end;
+  gap: 1rem;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 52rem) {
+  .group-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--grey-border);
+  }
+
+  .group-row > button {
+    justify-self: start;
+  }
+}

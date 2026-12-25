@@ -7,6 +7,7 @@ import { type Period, type PeriodQuery, resolvePeriod } from './period.js';
 
 export const STATES = [
   'sent',
+  'grouped',
   'rejected',
   'failed',
   'skipped',
@@ -17,6 +18,7 @@ export const STATES = [
 
 const CONDITIONS: Record<(typeof STATES)[number], string> = {
   sent: "n.status = 'sent' AND n.rejected_at IS NULL",
+  grouped: "n.status = 'grouped'",
   rejected: 'n.rejected_at IS NOT NULL',
   failed: "n.status = 'failed'",
   skipped: "n.status = 'skipped'",
@@ -79,6 +81,9 @@ export class LogService {
          n.delivered_at AS "deliveredAt", n.opened_at AS "openedAt",
          n.clicked_at AS "clickedAt", n.complained_at AS "complainedAt",
          n.rejected_at AS "rejectedAt", n.read_at AS "readAt", n.via, n.sender,
+         n.groupable, n.group_count AS "groupCount",
+         (SELECT array_agg(nf.name ORDER BY nf.position) FROM notification_files nf
+           WHERE nf.notification_id = n.id) AS files,
          ${RESENDABLE} AS resendable
        FROM notifications n
        WHERE ${MATCHES}

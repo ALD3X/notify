@@ -1,8 +1,10 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { DelayedError, Job, UnrecoverableError } from 'bullmq';
+import { Pool } from 'pg';
 import { AlertsService, type Problem } from './alerts/alerts.service.js';
 import { compose, LOGO } from './email.js';
+import { loadFiles } from './files.js';
 import { type Mail, type MailError, sendMail, type Sent } from './mail.js';
 import { MicrosoftService } from './microsoft.service.js';
 import { type NotificationRow, NotifyService } from './notify.service.js';
@@ -34,6 +36,8 @@ const unsubscribe = (page: string) => ({
 @Processor('email', { concurrency: 20 })
 export class EmailProcessor extends WorkerHost {
   private readonly log = new Logger('email');
+  private heavy = 0;
+  private readonly queue: (() => void)[] = [];
 
   constructor(
     private readonly service: NotifyService,
@@ -41,6 +45,7 @@ export class EmailProcessor extends WorkerHost {
     private readonly preferences: PreferencesService,
     private readonly alerts: AlertsService,
     private readonly microsoft: MicrosoftService,
+    private readonly db: Pool,
   ) {
     super();
   }
@@ -54,7 +59,7 @@ export class EmailProcessor extends WorkerHost {
       this.log.log(`[DRY_RUN] ${n.app_id} → ${n.recipient} : ${n.title}`);
       if (byMicrosoft(n)) sent = { via: 'microsoft', cause: null };
     } else {
-      sent ??= await this.send(job, n);
+      sent ??= n.with_files ? await this.oneOfFew(() => this.send(job, n)) : await this.send(job, n);
     }
 
     try {
@@ -63,6 +68,18 @@ export class EmailProcessor extends WorkerHost {
       // L'email est parti : le prochain essai ne refera que cette écriture.
       await job.updateData({ ...job.data, accepted: sent });
       throw e;
+    }
+  }
+
+  /** Deux emails avec un fichier à la fois : vingt rempliraient la mémoire du serveur. */
+  private async oneOfFew<T>(work: () => Promise<T>): Promise<T> {
+    while (this.heavy >= 2) await new Promise<void>((resolve) => this.queue.push(resolve));
+    this.heavy++;
+    try {
+      return await work();
+    } finally {
+      this.heavy--;
+      this.queue.shift()?.();
     }
   }
 
@@ -78,6 +95,8 @@ export class EmailProcessor extends WorkerHost {
       style.logo && html.includes(LOGO)
         ? await this.style.logo(n.app_id, style.logo.updatedAt)
         : null;
+    const files = n.with_files ? await loadFiles(this.db, n.id) : [];
+    if (!files) throw new UnrecoverableError('Ses pièces jointes sont déjà effacées');
     const mail: Mail = {
       to: n.recipient!,
       from: n.sender ?? style.from,
@@ -87,6 +106,7 @@ export class EmailProcessor extends WorkerHost {
       html,
       text,
       logo,
+      files,
       headers: manage ? unsubscribe(manage) : undefined,
       category: n.app_id,
       notificationId: n.id,

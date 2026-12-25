@@ -73,7 +73,7 @@ test("le droit d'administration remplace le détail par app, sans l'oublier", as
 });
 
 test("les rôles cochés montrent aussitôt ce qu'ils permettent ensemble", async () => {
-  render(<RolesForm email="lea@exemple.fr" roles={roles} current={['r2']} />);
+  render(<RolesForm email="lea@exemple.fr" roles={roles} current={['r2']} byGroup={[]} />);
   const rights = () => {
     const row = screen.getByRole('row', { name: /^boutique/ });
     return within(row).getAllByRole('cell').map((cell) => cell.firstElementChild?.getAttribute('aria-label'));
@@ -161,4 +161,14 @@ test('un lien expiré mène à la connexion', async () => {
   render(<InvitationForm sso={null} />);
   expect((await screen.findByRole('alert')).textContent).toBe('Ce lien a expiré.');
   expect(screen.getByRole('link', { name: 'Se connecter' })).toBeTruthy();
+});
+
+test("un rôle donné par un groupe ne s'enlève pas d'ici", async () => {
+  vi.mocked(saveRoles).mockResolvedValue({ ok: true, data: null });
+  render(<RolesForm email="lea@exemple.fr" roles={roles} current={['r2']} byGroup={['r2']} />);
+  expect(box(/^Support/).disabled).toBe(true);
+  expect(screen.getByText(/Donné par un groupe de l'entreprise/)).toBeTruthy();
+  await userEvent.click(box(/^Ménage/));
+  await click('Enregistrer');
+  expect(saveRoles).toHaveBeenLastCalledWith('lea@exemple.fr', ['r3']);
 });

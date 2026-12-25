@@ -22,6 +22,7 @@ const PARTS: [string, (message: MessageInput) => unknown][] = [
   ['page à ouvrir', ({ link }) => link],
   ['horaires', ({ anytime }) => anytime],
   ['refus possible', ({ label }) => label],
+  ['regroupement', ({ group }) => group ?? null], // absent des versions d'avant ce réglage
 ];
 
 export const differences = (a: MessageInput, b: MessageInput): string[] =>
@@ -32,15 +33,17 @@ export async function remember(
   tx: PoolClient,
   app: string,
   event: string,
-  message: MessageInput,
+  { group, ...message }: MessageInput,
   by: string | null,
 ) {
+  // Sans regroupement, rien n'est noté : les versions d'avant ce réglage restent identiques.
+  const content = group ? { group, ...message } : message;
   await tx.query(
     `INSERT INTO message_versions (app_id, event, content, saved_by)
      SELECT $1, $2, $3::jsonb, $4 WHERE $3::jsonb IS DISTINCT FROM (
        SELECT content FROM message_versions WHERE app_id = $1 AND event = $2
        ORDER BY id DESC LIMIT 1)`,
-    [app, event, JSON.stringify(message), by],
+    [app, event, JSON.stringify(content), by],
   );
   await tx.query(
     `DELETE FROM message_versions WHERE app_id = $1 AND event = $2 AND id <= (

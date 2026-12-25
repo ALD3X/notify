@@ -41,6 +41,7 @@ import { InboxController } from './inbox.controller.js';
 import { InboxProcessor } from './inbox.processor.js';
 import { InboxService } from './inbox.service.js';
 import { MaintenanceService } from './maintenance.service.js';
+import { MetricsService } from './metrics.service.js';
 import { MicrosoftService } from './microsoft.service.js';
 import { NotifyController } from './notify.controller.js';
 import { NotifyService } from './notify.service.js';
@@ -124,6 +125,7 @@ function createPool(config?: PoolConfig) {
     SendingService,
     FcmService,
     FirebaseSetupService,
+    MetricsService,
     MicrosoftService,
     NotifyService,
     InboxService,

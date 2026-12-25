@@ -13,8 +13,15 @@ function describe(s: Send, timezone: string): { label: string; badge: string; de
   if (s.status === 'skipped') return { label: 'Non envoyé', badge: 'badge', detail: s.error };
   if (s.status === 'refused') return { label: 'Refusé', badge: 'badge', detail: s.error };
   if (s.status === 'canceled') return { label: 'Annulé', badge: 'badge', detail: s.error };
+  if (s.status === 'grouped') {
+    return { label: 'Regroupé', badge: 'badge', detail: "Parti avec d'autres, dans un seul message" };
+  }
   if (s.planned) {
-    const why = s.sendAt ? "à la demande de l'app" : "à l'ouverture des envois";
+    const why = s.sendAt
+      ? "à la demande de l'app"
+      : s.groupable
+        ? 'avec ceux qui le suivront'
+        : "à l'ouverture des envois";
     const detail = `Part le ${formatMoment(s.dueAt!, timezone)}, ${why}`;
     return { label: 'Prévu', badge: 'badge info', detail };
   }
@@ -45,6 +52,7 @@ function describe(s: Send, timezone: string): { label: string; badge: string; de
     s.sentAt &&
       `${s.queuedAt ? 'Renvoyé, parti' : 'Parti'} en ${formatDuration(seconds(ready, s.sentAt))}`,
     s.attempts > 1 && `au ${s.attempts}e essai`,
+    s.groupCount && s.groupCount > 1 && `réunit ${s.groupCount} messages`,
     s.via === 'smtp' && `par le serveur de secours${s.error ? ` (${s.error})` : ''}`,
     s.via === 'microsoft' && 'par Microsoft 365',
     s.openedAt && `ouvert ${formatDuration(seconds(s.createdAt, s.openedAt))} après`,
@@ -98,6 +106,7 @@ export function SendTable({ sends, timezone, label, withApp, writable = [] }: Pr
               </td>
               <td className="reason">
                 {detail}
+                {s.files && <small>{s.files.join(', ')}</small>}
                 {s.resendable && writable.includes(s.app) && <ResendOne app={s.app} id={s.id} />}
                 {s.planned && writable.includes(s.app) && <SendNow app={s.app} id={s.id} />}
               </td>

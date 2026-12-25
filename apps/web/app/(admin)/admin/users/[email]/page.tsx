@@ -42,7 +42,7 @@ export default async function UserPage({ params }: PageProps<'/admin/users/[emai
   return (
     <>
       <Panel title={email} description={self ? 'Votre propre accès.' : undefined}>
-        <RolesForm email={email} roles={roles} current={user.roles} />
+        <RolesForm email={email} roles={roles} current={user.roles} byGroup={user.groupRoles} />
       </Panel>
       {self ? (
         <Panel title="Connexion">

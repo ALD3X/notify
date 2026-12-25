@@ -26,6 +26,9 @@ export const send: Send = {
   readAt: null,
   via: null,
   sender: null,
+  groupable: false,
+  groupCount: null,
+  files: null,
   resendable: false,
 };
 
@@ -34,6 +37,7 @@ export const message: Message = {
   anytime: false,
   link: '/commandes/{{numero}}',
   label: null,
+  group: null,
   email: { title: 'Colis {{numero}}', body: '<p>En route</p>', format: 'html', button: null },
   push: { title: 'Colis expédié', body: 'En route' },
   inbox: null,

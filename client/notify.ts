@@ -1,7 +1,12 @@
 // À copier dans chaque app, côté serveur uniquement (Nest, ou route handler Next).
 // Ne mets jamais NOTIFY_API_KEY dans une variable NEXT_PUBLIC_ ni dans l'app mobile.
 
-async function call(method: string, path: string, body?: unknown): Promise<Response> {
+async function call(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeout = 5_000,
+): Promise<Response> {
   const { NOTIFY_URL, NOTIFY_API_KEY } = process.env;
   if (!NOTIFY_URL || !NOTIFY_API_KEY) {
     throw new Error('NOTIFY_URL et NOTIFY_API_KEY doivent être définies');
@@ -11,7 +16,7 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
       method,
       headers: { 'Content-Type': 'application/json', 'X-Api-Key': NOTIFY_API_KEY },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(timeout),
     }).catch(() => null);
 
     if (res?.ok) return res;
@@ -36,8 +41,18 @@ declare global {
   type NotifyValue = string | number | boolean | null;
 }
 
-interface NotifyOptions {
-  userId: string;
+/** Un fichier joint à l'email. */
+export interface Attachment {
+  /** Avec son extension : devis-12.pdf. */
+  filename: string;
+  /** Un Buffer ou un Uint8Array, ou du texte déjà en base64. */
+  content: Uint8Array | string;
+  /** Deviné d'après l'extension. */
+  contentType?: string;
+}
+
+/** Ce qui vaut pour toutes les personnes d'un envoi. */
+interface CommonOptions {
   /** Unique par événement métier, ex. "order42:shipped" */
   idempotencyKey: string;
   /**
@@ -54,6 +69,15 @@ interface NotifyOptions {
    * de cette personne.
    */
   from?: string;
+  /**
+   * Jointes à l'email : 10 fichiers et 5 Mo au plus en tout, ou 2 Mo si l'email part par
+   * Microsoft 365. Au-delà, envoie un lien. Un email avec une pièce jointe ne se regroupe pas.
+   */
+  attachments?: Attachment[];
+}
+
+interface NotifyOptions extends CommonOptions {
+  userId: string;
 }
 
 interface AnyMessage {
@@ -89,15 +113,50 @@ export type Channel = 'email' | 'push' | 'inbox';
 export interface NotifyResult {
   channel: Channel;
   id?: string;
-  /** skipped : aucun appareil à joindre. refused : la personne n'en veut pas. */
-  status: 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
-  /** Quand il partira, s'il attend sendAt ou l'ouverture des envois. */
+  /**
+   * grouped : réuni avec d'autres dans un seul message. skipped : aucun appareil à joindre.
+   * refused : la personne n'en veut pas.
+   */
+  status: 'queued' | 'sent' | 'grouped' | 'skipped' | 'refused' | 'failed' | 'canceled';
+  /** Quand il partira, s'il attend sendAt, l'ouverture des envois, ou d'autres messages. */
   dueAt?: string;
 }
 
 export async function notify(input: NotifyInput): Promise<NotifyResult[]> {
-  return (await call('POST', '/notify', input)).json();
+  return (await call('POST', '/notify', encode(input), patience(input))).json();
 }
+
+type KnownEvent = keyof NotifyEvents extends never ? string : keyof NotifyEvents;
+
+export interface NotifyManyInput extends CommonOptions {
+  event: KnownEvent;
+  /** 1 000 au plus, chacun une seule fois. data complète celui de l'envoi. */
+  recipients: { userId: string; email?: string; data?: Record<string, unknown> }[];
+  data?: Record<string, unknown>;
+}
+
+/**
+ * Le même message à plusieurs personnes, en un appel. Si une ligne est fausse, rien n'est accepté.
+ * Un appel rejoué ne double rien. Pour renoncer à celui d'une personne : cancelNotification avec
+ * `${idempotencyKey}:${userId}`.
+ */
+export async function notifyMany(
+  input: NotifyManyInput,
+): Promise<{ userId: string; channels: NotifyResult[] }[]> {
+  const res = await call('POST', '/notify/batch', encode(input), Math.max(30_000, patience(input)));
+  return (await res.json()).results;
+}
+
+/** Un fichier met plus longtemps à arriver qu'un texte. */
+const patience = ({ attachments }: CommonOptions) => (attachments?.length ? 30_000 : 5_000);
+
+const encode = <Input extends CommonOptions>(input: Input) => ({
+  ...input,
+  attachments: input.attachments?.map(({ content, ...file }) => ({
+    ...file,
+    content: typeof content === 'string' ? content : Buffer.from(content).toString('base64'),
+  })),
+});
 
 /**
  * Renonce à un message qui n'est pas encore parti, comme le rappel d'un rendez-vous annulé.

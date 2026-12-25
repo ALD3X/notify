@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { mutate, type Result } from './api';
 import { keep } from './session';
 import { callbackUrl, SSO_COOKIE, SSO_SECONDS } from './sso';
-import type { SsoInput } from './types';
+import type { SsoGroup, SsoInput } from './types';
 
 /** Le nom de ce compte apparaît sur plusieurs pages. */
 async function change(...call: Parameters<typeof mutate>): Promise<Result<null>> {
@@ -17,6 +17,7 @@ async function change(...call: Parameters<typeof mutate>): Promise<Result<null>>
 export const saveSso = async (input: SsoInput) => change('PUT', '/sso', input, 40_000);
 export const discardSso = async () => change('DELETE', '/sso/draft');
 export const requireSso = async (required: boolean) => change('PUT', '/sso/required', { required });
+export const saveSsoGroups = async (groups: SsoGroup[]) => change('PUT', '/sso/groups', { groups });
 export const removeSso = async () => change('DELETE', '/sso');
 
 /** Envoie l'administrateur chez le fournisseur. Il revient par la même adresse que tout le monde. */

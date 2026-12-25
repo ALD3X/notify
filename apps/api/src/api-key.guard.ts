@@ -14,8 +14,15 @@ export class ApiKeyGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest();
-    const key = req.headers['x-api-key'];
-    if (typeof key !== 'string') throw new UnauthorizedException();
+    const appId = await this.appOf(req.headers['x-api-key']);
+    if (!appId) throw new UnauthorizedException();
+    req.appId = appId;
+    return true;
+  }
+
+  /** L'app à qui est cette clé, ou null. */
+  async appOf(key: unknown): Promise<string | null> {
+    if (typeof key !== 'string') return null;
     // Le dernier appel est noté une fois par minute au plus, pour ne pas écrire
     // dans la base à chaque requête.
     const { rows } = await this.db.query<{ app_id: string }>(
@@ -27,8 +34,6 @@ export class ApiKeyGuard implements CanActivate {
        SELECT app_id FROM api_keys WHERE key_hash = $1`,
       [hashKey(key)],
     );
-    if (!rows[0]) throw new UnauthorizedException();
-    req.appId = rows[0].app_id;
-    return true;
+    return rows[0]?.app_id ?? null;
   }
 }

@@ -11,9 +11,11 @@ interface Props {
   roles: Role[];
   /** Identifiants de ses rôles actuels. */
   current: string[];
+  /** Ceux que lui donne un groupe de l'entreprise : ils changent chez le fournisseur. */
+  byGroup: string[];
 }
 
-export function RolesForm({ email, roles, current }: Props) {
+export function RolesForm({ email, roles, current, byGroup }: Props) {
   const [chosen, setChosen] = useState(current);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -22,7 +24,7 @@ export function RolesForm({ email, roles, current }: Props) {
 
   function save() {
     startTransition(async () => {
-      const res = await saveRoles(email, chosen);
+      const res = await saveRoles(email, chosen.filter((id) => !byGroup.includes(id)));
       setError(res.ok ? undefined : res.error);
       setSaved(res.ok);
     });
@@ -30,7 +32,7 @@ export function RolesForm({ email, roles, current }: Props) {
 
   return (
     <form action={save} onReset={keepValues} className="form wide">
-      <RolePicker roles={roles} value={chosen} onChange={setChosen} />
+      <RolePicker roles={roles} value={chosen} onChange={setChosen} locked={byGroup} />
       <FormError>{error}</FormError>
       <div className="submit">
         <button type="submit" disabled={pending || !dirty}>

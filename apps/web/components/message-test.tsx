@@ -21,6 +21,7 @@ const statuses = {
   sent: { label: 'Envoyé', badge: 'badge success' },
   failed: { label: 'Échec', badge: 'badge error' },
   skipped: { label: 'Non envoyé', badge: 'badge' },
+  grouped: { label: 'Regroupé', badge: 'badge' },
   refused: { label: 'Refusé', badge: 'badge' },
   queued: { label: 'Nouvel essai en attente', badge: 'badge warning' },
   canceled: { label: 'Annulé', badge: 'badge' },

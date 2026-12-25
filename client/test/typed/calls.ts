@@ -1,6 +1,6 @@
 // Ce que TypeScript accepte et refuse une fois les messages connus. tsc échoue si une ligne
 // marquée @ts-expect-error est acceptée, ou si une autre est refusée.
-import { notify, type NotifyInput } from '../../notify.ts';
+import { notify, notifyMany, type NotifyInput } from '../../notify.ts';
 
 const user = { userId: 'u1', email: 'lea@exemple.fr' as string | undefined };
 const key = { idempotencyKey: 'order1:shipped' };
@@ -13,9 +13,13 @@ export const accepted: NotifyInput[] = [
   { userId: 'u1', ...key, event: 'cart.reminder', data: { articles: 3 } },
   { ...user, ...key, event: 'welcome' },
   { ...user, ...key, event: 'welcome', from: 'support@exemple.fr' },
+  { ...user, ...key, event: 'welcome', attachments: [{ filename: 'a.pdf', content: Buffer.from('x') }] },
 ];
+export const many = () => notifyMany({ ...key, event: 'welcome', recipients: [{ userId: 'u1' }] });
 
 export function refused() {
+  // @ts-expect-error : événement inconnu
+  notifyMany({ ...key, event: 'welcom', recipients: [{ userId: 'u1' }] });
   // @ts-expect-error : événement inconnu, ici une faute de frappe
   notify({ ...user, ...key, event: 'order.shiped', data });
   // @ts-expect-error : variable oubliée

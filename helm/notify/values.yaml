@@ -17,6 +17,12 @@ ingress:
   className: "" # vide = ingress controller par défaut du cluster
   clusterIssuer: letsencrypt # ClusterIssuer cert-manager qui fournit le HTTPS
 
+# Mesures pour Prometheus, sur un port à part que l'ingress n'expose jamais (voir le README)
+metrics:
+  enabled: false
+  port: 9464
+  podMonitor: false # true avec l'opérateur Prometheus. Sinon, les annotations du pod suffisent
+
 dashboard:
   host: notify.exemple.fr
   replicas: 1
@@ -37,4 +43,4 @@ api:
   replicas: 2
   resources:
     requests: { cpu: 50m, memory: 192Mi }
-    limits: { memory: 512Mi }
+    limits: { memory: 768Mi } # les pièces jointes passent par la mémoire

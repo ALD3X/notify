@@ -152,6 +152,26 @@ sert dans la CI de ton app. Sans ce fichier, `notify` accepte tout.
 l'appel de `notify`. S'il n'a plus lieu d'être, `cancelNotification(idempotencyKey)` l'annule tant
 qu'il n'est pas parti.
 
+**À plusieurs personnes à la fois** : `notifyMany` remplace une boucle d'appels, jusqu'à 1 000
+personnes. `data` vaut pour toutes, et chacune peut le compléter.
+
+```ts
+await notifyMany({
+  event: 'reunion.deplacee',
+  idempotencyKey: `reunion${reunion.id}:${reunion.version}`,
+  data: { titre: reunion.titre },
+  recipients: participants.map((p) => ({ userId: p.id, email: p.email, data: { prenom: p.prenom } })),
+});
+```
+
+Si une adresse est fausse, tout l'appel est refusé et rien ne part. Rejoué, il ne double rien.
+
+**Joindre un fichier à l'email**, comme un devis en PDF : ajoute
+`attachments: [{ filename: 'devis-12.pdf', content: buffer }]`. 10 fichiers et 5 Mo au plus en tout,
+ou 2 Mo par Microsoft 365. Le service efface le fichier une fois l'email parti, et n'en garde que le
+nom dans le journal. Pour un document sensible, un lien vers ton app reste plus sûr : il demande de
+se connecter.
+
 **Un message qui n'a d'intérêt qu'un moment**, comme un rappel « dans 15 minutes » : ajoute
 `ttl: 900`, en secondes. Si une panne le retarde au-delà, il ne part plus, et un téléphone éteint
 ne le reçoit pas en se rallumant.
@@ -272,6 +292,14 @@ d'abord être entré soi-même avec ce compte. S'il ne marche plus un jour, lanc
 **Changer de fournisseur ou d'inscription** : dépose les nouveaux réglages. Les anciens servent jusqu'à
 l'essai réussi. Ensuite, chacun est reconnu à son adresse à sa prochaine connexion, comme la première
 fois.
+
+**Donner les rôles par groupe** : même page, « Accès par groupe ». Les membres d'un groupe Entra
+entrent sans invitation, avec le rôle choisi. Les groupes sont relus à chaque connexion : qui en sort
+perd ce rôle en un jour au plus, et tout accès s'il n'en avait pas d'autre. Les rôles donnés à la main
+ne bougent pas. Dans Entra, l'inscription du dashboard doit envoyer les groupes : « Configuration du
+jeton », « Ajouter une revendication de groupes », « Groupes affectés à l'application », puis affecte ces
+groupes à l'application. Pour un autre fournisseur, ils arrivent dans la revendication `groups`.
+Google ne les envoie pas.
 
 **Quand quelqu'un quitte l'entreprise**, il ne peut plus se connecter une fois son compte fermé, et sa
 session dure un jour au plus. Retire aussi son accès, surtout s'il a gardé un mot de passe.
@@ -403,6 +431,12 @@ même `idempotencyKey`.
 **Une app ne retarde pas les autres.** Plus elle a de messages en attente, plus les suivants
 passent tard : pendant un envoi de 50 000 emails, le code de connexion d'une autre app part
 presque aussitôt.
+
+**Regrouper ce qui se suit.** Dix commentaires en cinq minutes ne font qu'un message, « 10 nouveaux
+commentaires », avec leur liste. Sur la page du message, coche « Regrouper ceux qui se suivent »,
+puis choisis le temps d'attente et le titre. Le premier attend les suivants, et tous partent
+ensemble. S'il reste seul, il part tel quel. Un email avec une pièce jointe, un message programmé
+(`sendAt`) ou périssable (`ttl`) part toujours seul, et la cloche montre chaque message.
 
 **Suspendre les envois** d'une app, dans « Accès et réglages » : elle continue d'en demander, le
 service les accepte, et ils attendent. À la reprise, ils partent tous. Si c'était une erreur, tu
@@ -593,10 +627,20 @@ fois l'assistant terminé, tu peux la remplacer par celle d'un compte de service
 seul rôle `roles/firebasecloudmessaging.admin`. Elle envoie les push, mais n'ajoute plus de
 types d'appareils.
 
-**`ENCRYPTION_KEY`** chiffre ces clés en base, ainsi que l'adresse des salons d'alerte. Crée-la
-avec `openssl rand -base64 32` et garde-la dans ton gestionnaire de mots de passe : si elle
-change, les clés Firebase, les salons et les push d'alerte sont à ajouter de nouveau. Docker
-Compose en contient une de test, à remplacer dans `.env`.
+**`ENCRYPTION_KEY`** chiffre tout ce qui est déposé dans le dashboard. Crée-la avec
+`openssl rand -base64 32` et garde-la dans ton gestionnaire de mots de passe : sans elle, une
+sauvegarde de la base ne rend pas ces secrets. Docker Compose en contient une de test, à remplacer
+dans `.env`.
+
+**En changer**, si elle a fuité ou par précaution, sans rien redéposer :
+
+1. Mets l'ancienne dans `ENCRYPTION_KEY_OLD` et la nouvelle dans `ENCRYPTION_KEY`, puis redémarre
+   l'API (`./helm/secrets.sh`, puis un redémarrage, sur Kubernetes).
+2. Cinq minutes plus tard, le service rechiffre tout. Une alerte de niveau « Info » dit que c'est
+   fait. Pour ne pas attendre : `node dist/cli.js rekey`.
+3. Retire `ENCRYPTION_KEY_OLD` et redémarre.
+
+Si l'ancienne clé a fuité avec une copie de la base, change aussi les secrets eux-mêmes.
 
 Tu peux aussi garder tes clés en fichiers : `secrets/<app>.json` en local,
 `env/<environnement>/firebase/<app>.json` pour l'accp et la prod. Une clé déposée dans le
@@ -631,6 +675,20 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
   adresse email, celle qui reçoit comme celle qui envoie. Les adresses sont effacées après `CONTENT_RETENTION_DAYS`. Le contenu n'est
   jamais affiché, il peut contenir un code ou un lien personnel.
 
+## Suivre le service dans Grafana
+
+Le dashboard suit les messages. Si ton équipe surveille déjà ses serveurs avec Prometheus et Grafana,
+l'API leur donne aussi ses mesures : envois, échecs, délais, file d'attente, alertes ouvertes et
+mémoire.
+
+- **Kubernetes** : `metrics.enabled: true` dans les valeurs du chart. Prometheus trouve les pods
+  par leurs annotations, ou par un `PodMonitor` avec `metrics.podMonitor: true`.
+- **Ailleurs** : `METRICS_PORT=9464`, puis `http://<api>:9464/metrics`.
+- **Le tableau** : dans Grafana, « Import », et le fichier [docs/grafana.json](docs/grafana.json).
+
+Ce port n'a pas de mot de passe et n'est jamais exposé par le chart : ne l'ouvre pas sur internet. Il
+donne le nom des apps, jamais celui d'une personne.
+
 ## Déployer sur Kubernetes
 
 Deux environnements : `accp` et `prod`, chacun dans son namespace, `notify-accp` et
@@ -658,7 +716,7 @@ mots de passe.
 ```
 
 Relance `secrets.sh` après chaque changement de secret. Il refuse de remplacer une
-`ENCRYPTION_KEY` déjà en service, car les clés Firebase déposées deviendraient illisibles.
+`ENCRYPTION_KEY` déjà en service, sauf si l'ancienne est dans `ENCRYPTION_KEY_OLD`.
 
 Si tes images sont privées, crée aussi un secret pour les lire et mets son nom dans
 `image.pullSecret` :
@@ -671,6 +729,21 @@ kubectl -n notify-accp create secret docker-registry ghcr --docker-server=ghcr.i
 **3. Dans `helm/notify/values-accp.yaml` et `values-prod.yaml`** : `dashboard.host`,
 l'adresse du dashboard. Si une app tourne hors du cluster, remplis aussi `api.host`. Si le
 dashboard n'est ouvert qu'en interne, remplis `public.host`.
+
+**Faut-il ouvrir le service sur internet ?** Pas pour envoyer. Des apps du même cluster appellent
+`http://notify-api.<namespace>:3100`, et l'API n'a aucune adresse publique tant que `api.host` est
+vide. Le reste dépend de ce que tu utilises :
+
+| Pour | Il faut |
+|---|---|
+| Envoyer des emails et des push | Une sortie vers internet : SendGrid, Google, Microsoft. Aucune entrée |
+| Ouvrir le dashboard | Une adresse que tes collègues joignent, même interne ou par VPN |
+| Se connecter avec le compte de l'entreprise | Rien de plus : c'est le navigateur qui fait l'aller-retour |
+| Savoir si un email est livré, ouvert ou rejeté | `public.host`, que SendGrid doit joindre |
+| Le lien « Se désinscrire » dans les emails | `public.host`, que tes clients doivent joindre |
+
+Avec un dashboard interne, le `ClusterIssuer` doit savoir délivrer un certificat sans que Let's Encrypt
+joigne cette adresse : une validation par DNS (DNS-01), ou l'autorité de certification de l'entreprise.
 
 **4. Dans GitHub**, onglet Settings du dépôt
 
@@ -728,7 +801,8 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 | Route | Rôle |
 |---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt?, from? }` : un envoi par canal activé dans le message |
+| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt?, from?, attachments? }` : un envoi par canal activé dans le message |
+| `POST /notify/batch` | La même chose avec `recipients: [{ userId, email?, data? }]` au lieu de `userId` et `email` |
 | `GET /events` | Les messages de l'app, leurs canaux et leurs variables, pour `client/notify-types.mjs` |
 | `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
@@ -754,7 +828,9 @@ ne sont jamais exposées par le chart Helm.
 | `SMTP_URL` | Serveur d'email de secours, si SendGrid tombe | |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
-| `ENCRYPTION_KEY` | Chiffre ce qui est déposé dans le dashboard : clés Firebase, secrets de Microsoft 365 et de la connexion d'entreprise, salons d'alerte | |
+| `ENCRYPTION_KEY` | Chiffre ce qui est déposé dans le dashboard : clés Firebase, secrets de Microsoft 365 et de la connexion d'entreprise, et salons d'alerte | |
+| `ENCRYPTION_KEY_OLD` | L'ancienne, le temps d'en changer | |
+| `METRICS_PORT` | Port des mesures pour Prometheus. Vide : aucune | |
 | `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |
 | `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |

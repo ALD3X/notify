@@ -7,10 +7,12 @@ interface Props {
   /** Identifiants des rôles cochés. */
   value: string[];
   onChange: (roles: string[]) => void;
+  /** Donnés par un groupe de l'entreprise : on ne les retire pas d'ici. */
+  locked?: string[];
 }
 
 /** Les rôles à donner, et ce qu'ils permettent une fois réunis. */
-export function RolePicker({ roles, value, onChange }: Props) {
+export function RolePicker({ roles, value, onChange, locked = [] }: Props) {
   const { admin, permissions } = combine(roles.filter((role) => value.includes(role.id)));
 
   return (
@@ -22,6 +24,7 @@ export function RolePicker({ roles, value, onChange }: Props) {
             <input
               type="checkbox"
               checked={value.includes(role.id)}
+              disabled={locked.includes(role.id)}
               onChange={(e) =>
                 onChange(
                   e.target.checked
@@ -32,7 +35,10 @@ export function RolePicker({ roles, value, onChange }: Props) {
             />
             <span>
               <strong>{role.name}</strong>
-              <small>{describeRole(role)}</small>
+              <small>
+                {describeRole(role)}
+                {locked.includes(role.id) && ". Donné par un groupe de l'entreprise"}
+              </small>
             </span>
           </label>
         ))}

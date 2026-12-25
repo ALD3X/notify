@@ -268,6 +268,9 @@ export const past = (appId, status, count, { channel = 'email', minutes = 1, ...
   );
 export const problems = async () =>
   (await openAlerts()).map(({ app, key, level }) => [app, key, level]);
+/** Attend cette alerte : elle s'enregistre juste après la réponse à l'app, pas avant. */
+export const raised = (key) =>
+  eventually(async () => (await openAlerts()).find((alert) => alert.key === key), `l'alerte ${key}`);
 
 /** Des sites simulés par un test, par début d'adresse : (url, init) => Response. */
 export const websites = {};
@@ -368,6 +371,7 @@ export function start(redisDb) {
     const { createApp } = await import('../dist/create-app.js');
     const { MaintenanceService } = await import('../dist/maintenance.service.js');
     const { MicrosoftService } = await import('../dist/microsoft.service.js');
+    const { MetricsService } = await import('../dist/metrics.service.js');
     const { SsoService } = await import('../dist/admin/sso.service.js');
     const { NotifyService } = await import('../dist/notify.service.js');
     const { AlertDispatcher } = await import('../dist/alerts/dispatcher.service.js');
@@ -380,6 +384,7 @@ export function start(redisDb) {
       notify: app.get(NotifyService),
       microsoft: app.get(MicrosoftService),
       sso: app.get(SsoService),
+      metrics: app.get(MetricsService),
       dispatcher: app.get(AlertDispatcher),
       watcher: app.get(AlertWatcher),
     };

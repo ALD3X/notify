@@ -1,5 +1,5 @@
 import { createTransport } from 'nodemailer';
-import { type Mail, MailError, networkCode, noAnswer, withoutAddresses } from './mail.js';
+import { type Mail, MailError, networkCode, noAnswer, patience, withoutAddresses } from './mail.js';
 import { toMessage } from './mime.js';
 
 /** L'inscription du service dans l'annuaire Microsoft de l'entreprise. */
@@ -106,7 +106,7 @@ export async function sendByMicrosoft(token: string, mailbox: string, mail: Mail
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
       body: (mime as Buffer).toString('base64'),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(patience(mail)),
     });
   } catch (e) {
     throw noAnswer(e, NAME);

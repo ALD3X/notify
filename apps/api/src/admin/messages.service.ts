@@ -23,6 +23,13 @@ export interface EmailInput extends Content {
   button: string | null;
 }
 
+export interface Group {
+  /** Le temps pendant lequel le premier attend les suivants. */
+  minutes: number;
+  /** Le titre de l'ensemble, qui connaît {{nombre}}. */
+  title: string;
+}
+
 /** Ce qu'une app envoie pour un événement. Un canal à null n'est pas envoyé. */
 export interface MessageInput {
   /** Part à toute heure, même en dehors des horaires de l'app. */
@@ -31,6 +38,8 @@ export interface MessageInput {
   link: string | null;
   /** Le nom sous lequel une personne peut le refuser. null : il part toujours. */
   label: string | null;
+  /** Réunit ceux qui se suivent de près. null : chacun part seul. */
+  group: Group | null;
   email: EmailInput | null;
   push: Content | null;
   /** Dans la cloche de l'app. */
@@ -46,6 +55,7 @@ const DEFAULTS: MessageInput = {
   anytime: false,
   link: null,
   label: null,
+  group: null,
   email: null,
   push: null,
   inbox: null,
@@ -75,9 +85,12 @@ export class MessagesService {
       anytime: boolean;
       link: string | null;
       label: string | null;
+      group: Group | null;
       contents: { email?: EmailInput; push?: Content; inbox?: Content };
     }>(
       `SELECT t.event, COALESCE(m.anytime, false) AS anytime, m.link, m.label,
+         CASE WHEN m.group_minutes IS NOT NULL THEN
+           json_build_object('minutes', m.group_minutes, 'title', m.group_title) END AS "group",
          json_object_agg(t.channel, CASE t.channel
            WHEN 'email' THEN json_build_object(
              'title', t.title, 'body', t.body, 'format', t.format, 'button', t.button)
@@ -134,10 +147,20 @@ export class MessagesService {
       return content ? [{ channel, format: 'html', button: null, ...content }] : [];
     });
     await tx.query(
-      `INSERT INTO messages (app_id, event, anytime, link, label) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO messages (app_id, event, anytime, link, label, group_minutes, group_title)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (app_id, event) DO UPDATE
-         SET anytime = EXCLUDED.anytime, link = EXCLUDED.link, label = EXCLUDED.label`,
-      [appId, event, message.anytime, message.link, message.label],
+         SET anytime = EXCLUDED.anytime, link = EXCLUDED.link, label = EXCLUDED.label,
+           group_minutes = EXCLUDED.group_minutes, group_title = EXCLUDED.group_title`,
+      [
+        appId,
+        event,
+        message.anytime,
+        message.link,
+        message.label,
+        message.group?.minutes ?? null,
+        message.group?.title ?? null,
+      ],
     );
     await tx.query('DELETE FROM templates WHERE app_id = $1 AND event = $2', [appId, event]);
     await tx.query(
@@ -170,6 +193,9 @@ export class MessagesService {
         link: `/apps/${appId}/settings/style`,
       });
     }
+    if (message.group && !message.email && !message.push) {
+      throw new BadRequestException('Seuls un email ou un push se regroupent, pas la cloche.');
+    }
     return { ...message, link, label: message.label?.trim() || null };
   }
 
@@ -186,7 +212,7 @@ export class MessagesService {
   /** Ce que la personne recevra, par le même code que les envois. */
   async preview(
     appId: string,
-    { email, link, label, ...others }: Omit<MessageInput, 'anytime'>,
+    { email, link, label, ...others }: Omit<MessageInput, 'anytime' | 'group'>,
     data: Record<string, unknown>,
     draft?: StyleDraft,
   ) {

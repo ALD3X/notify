@@ -12,6 +12,7 @@ import { type Params, readPeriod, withQuery } from '@/lib/period';
 
 const STATES = [
   ['sent', 'Envoyés'],
+  ['grouped', 'Regroupés'],
   ['rejected', 'Rejetés'],
   ['failed', 'Échecs'],
   ['skipped', 'Non envoyés'],

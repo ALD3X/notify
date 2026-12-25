@@ -16,20 +16,23 @@ import { AlertsService } from './alerts/alerts.service.js';
 import { transaction } from './db.js';
 import type { Format } from './email.js';
 import { fill, missing, type Template } from './fill.js';
-import type { NotifyDto } from './notify.controller.js';
+import { readFiles, saveFiles } from './files.js';
+import { COUNT, type Member, regroup } from './group.js';
+import { MetricsService, type Settled as SettledMessage } from './metrics.service.js';
+import type { NotifyDto, NotifyManyDto } from './notify.controller.js';
 import { refused } from './preferences.service.js';
 import { variables } from './render.js';
-import { NEXT_DUE, opening } from './schedule.js';
+import { NEXT_DUE, opening, READY_SINCE } from './schedule.js';
 import { allows } from './sender.js';
 
 /** inbox : la cloche, dans l'app elle-même. */
 export const CHANNELS = ['email', 'push', 'inbox'] as const;
 export type Channel = (typeof CHANNELS)[number];
 /**
- * skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
+ * grouped : réuni avec d'autres, dans un seul message. skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
  * abandonné, périmé ou effacé avant de partir.
  */
-export type Status = 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
+export type Status = 'queued' | 'sent' | 'grouped' | 'skipped' | 'refused' | 'failed' | 'canceled';
 
 export const PROVIDERS = ['sendgrid', 'microsoft'] as const;
 export type Provider = (typeof PROVIDERS)[number];
@@ -42,6 +45,7 @@ export interface NotificationRow {
   app_id: string;
   user_id: string;
   event: string;
+  channel: Channel;
   recipient: string | null;
   title: string;
   body: string;
@@ -58,6 +62,12 @@ export interface NotificationRow {
   provider: Provider;
   /** Les adresses depuis lesquelles l'app peut écrire par Microsoft 365. */
   senders: string[];
+  /** L'email a des pièces jointes. */
+  with_files: boolean;
+  groupable: boolean;
+  group_count: number | null;
+  /** Le titre d'un groupe. null si le message ne se regroupe plus. */
+  group_title: string | null;
 }
 
 /** Un message à mettre en file, et le nombre de messages que son app y a déjà. */
@@ -72,9 +82,11 @@ interface Planned extends Template {
   paused: boolean;
   limit: number | null;
   anytime: boolean;
-  refused: boolean;
   dueAt: Date;
+  /** Il attend ceux qui le suivent, pour partir en un seul message. */
+  groupable: boolean;
   senders: string[];
+  provider: Provider;
   /** Le service est relié à Microsoft 365. */
   microsoft: boolean;
 }
@@ -88,7 +100,60 @@ interface Accepted {
   dueAt?: Date;
 }
 
+/** Ce qu'une demande dit pour toutes les personnes. */
+type CommonInput = Pick<NotifyDto, 'event' | 'from' | 'ttl' | 'sendAt' | 'attachments'>;
+
+interface Recipient {
+  userId: string;
+  email?: string;
+  data?: Record<string, unknown>;
+  /** Unique : un appel rejoué retrouve le même message. */
+  key: string;
+}
+
+interface Inserted {
+  id: string;
+  key: string;
+  status: Status;
+  dueAt: Date;
+  planned: boolean;
+  /** Faux si ce message existait déjà. */
+  fresh: boolean;
+}
+
 const REFUSED = 'La personne ne veut pas recevoir ces messages';
+const SLICE = 100;
+
+/** En cas de doublon, on récupère la ligne existante au lieu d'en créer une. */
+const INSERT = `
+  WITH input AS (
+    SELECT i.*, COALESCE(g.due_at, $7::timestamptz) AS due
+    FROM json_to_recordset($4::json) AS i (key text, "user" text, recipient text, title text,
+      body text, data jsonb, button text, link text, refused boolean)
+    -- Un groupe attend déjà : celui-ci part avec lui, à la même heure.
+    LEFT JOIN LATERAL (
+      SELECT min(q.due_at) AS due_at FROM notifications q
+      WHERE $12 AND q.app_id = $1 AND q.user_id = i."user" AND q.event = $2 AND q.channel = $3
+        AND q.status = 'queued' AND q.groupable AND q.group_count IS NULL AND q.due_at > now()
+        AND q.recipient IS NOT DISTINCT FROM i.recipient AND q.sender IS NOT DISTINCT FROM $11
+    ) AS g ON true
+  )
+  INSERT INTO notifications
+    (app_id, event, channel, user_id, idempotency_key, recipient, title, body, data, button, link,
+     anytime, send_at, due_at, format, sender, groupable, expires_at, sent_at, status, error)
+  SELECT $1, $2, $3, i."user", i.key, i.recipient, i.title, i.body, i.data, i.button, i.link,
+    $5, $6::timestamptz, i.due, $9, $11, $12, e.at,
+    CASE WHEN $10 AND NOT i.refused THEN now() END,
+    CASE WHEN i.refused THEN 'refused' WHEN i.due > e.at THEN 'canceled' WHEN $10 THEN 'sent'
+      ELSE 'queued' END,
+    CASE WHEN i.refused THEN '${REFUSED}'
+      WHEN i.due > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
+  FROM input i
+  CROSS JOIN (SELECT GREATEST(now(), $6) + make_interval(secs => $8) AS at) AS e
+  ON CONFLICT (app_id, idempotency_key, channel)
+    DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
+  RETURNING id, idempotency_key AS key, status, due_at AS "dueAt", due_at > now() AS planned,
+    xmax = 0 AS fresh`;
 const COUNTED = 2_000; // au-delà, une app est de toute façon en queue de file
 const MAX_WAITING = 100_000; // d'une app suspendue. Ensuite, l'API refuse
 
@@ -134,25 +199,65 @@ export class NotifyService {
     @InjectQueue('push') private readonly pushQueue: Queue,
     @InjectQueue('inbox') private readonly inboxQueue: Queue,
     private readonly alerts: AlertsService,
+    private readonly metrics: MetricsService,
   ) {}
 
   /** urgent : un essai depuis le dashboard, qui n'attend pas l'ouverture des envois. */
   async notify(appId: string, dto: NotifyDto, urgent = false): Promise<Accepted[]> {
+    const { userId, email, data, idempotencyKey: key, ...message } = dto;
+    const [result] = await this.accept(appId, message, [{ userId, email, data, key }], urgent);
+    return result;
+  }
+
+  /** Le même message à plusieurs personnes. Chacune a sa clé : un appel rejoué ne double rien. */
+  async notifyMany(appId: string, { recipients, idempotencyKey, data, ...message }: NotifyManyDto) {
+    const users = new Set(recipients.map(({ userId }) => userId));
+    if (users.size < recipients.length) {
+      throw new BadRequestException('Une personne est deux fois dans recipients');
+    }
+    const results = await this.accept(
+      appId,
+      message,
+      recipients.map((r) => ({
+        userId: r.userId,
+        email: r.email,
+        data: { ...data, ...r.data },
+        key: `${idempotencyKey}:${r.userId}`,
+      })),
+    );
+    return { results: recipients.map(({ userId }, i) => ({ userId, channels: results[i] })) };
+  }
+
+  /** Enregistre un message pour chaque personne et par canal, puis les met en file. */
+  private async accept(
+    appId: string,
+    dto: CommonInput,
+    recipients: Recipient[],
+    urgent = false,
+  ): Promise<Accepted[][]> {
     const sendAt = dto.sendAt ? readDate(dto.sendAt) : null;
+    // Un message daté, périssable ou avec un fichier a sa propre raison de partir seul.
+    const alone = urgent || Boolean(sendAt || dto.ttl);
+    const withFiles = Boolean(dto.attachments?.length);
     const { rows: templates } = await this.db.query<Planned>(
       `SELECT t.channel, t.title, t.body, t.format, t.button, m.link, a.paused_at IS NOT NULL AS paused,
-         a.hourly_limit AS "limit", a.senders, EXISTS (SELECT FROM microsoft) AS microsoft,
-         o.anytime, ${refused('$5', 't.channel')} AS refused,
-         CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
+         a.hourly_limit AS "limit", a.senders, a.email_provider AS provider,
+         EXISTS (SELECT FROM microsoft) AS microsoft, g.groupable,
+         o.anytime, CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
        FROM templates t JOIN apps a ON a.id = t.app_id
        LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
        CROSS JOIN LATERAL (
-         SELECT GREATEST(now(), $3::timestamptz) AS at,
+         SELECT m.group_minutes IS NOT NULL AND NOT $5 AND t.channel <> 'inbox'
+           AND NOT (t.channel = 'email' AND $6) AS groupable
+       ) AS g
+       CROSS JOIN LATERAL (
+         SELECT GREATEST(now(), $3::timestamptz)
+             + make_interval(mins => CASE WHEN g.groupable THEN m.group_minutes ELSE 0 END) AS at,
            -- La cloche ne dérange personne : elle n'a pas d'horaires.
            $4 OR COALESCE(m.anytime, false) OR t.channel = 'inbox' AS anytime
        ) AS o
        WHERE t.app_id = $1 AND t.event = $2`,
-      [appId, dto.event, sendAt, urgent, dto.userId],
+      [appId, dto.event, sendAt, urgent, alone, withFiles],
     );
     if (!templates.length) {
       throw new UnprocessableEntityException(
@@ -160,82 +265,82 @@ export class NotifyService {
       );
     }
     const sender = dto.from ? readSender(appId, dto.from, templates[0]) : null;
-    const { paused, limit } = templates[0];
+    const { paused, limit, provider } = templates[0];
+    const files = readFiles(dto.attachments ?? [], sender !== null || provider === 'microsoft');
     if (paused) await this.refuseFlood(appId);
 
-    const data = dto.data ?? {};
+    const refusals = await this.refusals(appId, dto.event, recipients);
     const blanks = new Set<string>();
-    const result: Accepted[] = [];
+    const results: Accepted[][] = recipients.map(() => []);
 
     for (const t of templates) {
-      if (t.channel === 'email' && !dto.email) {
-        result.push({ channel: t.channel, status: 'skipped' });
-        continue;
-      }
-      missing(t, data).forEach((name) => blanks.add(name));
-      const { title, body, format, button, link } = fill(t, data);
+      const reached = recipients.flatMap((recipient, index) => {
+        if (t.channel !== 'email' || recipient.email) return [{ ...recipient, index }];
+        results[index].push({ channel: t.channel, status: 'skipped' });
+        return [];
+      });
+      if (!reached.length) continue;
+      // La cloche n'attend rien, mais son rang ne coûte presque rien à lire.
+      const { rows: before } = await this.db.query<{ waiting: number }>(
+        `SELECT count(*)::int AS waiting FROM (
+           SELECT FROM notifications q
+           WHERE q.app_id = $1 AND q.channel = $2 AND q.status = 'queued'
+             AND (q.due_at IS NULL OR q.due_at <= $3) LIMIT ${COUNTED}
+         ) AS w`,
+        [appId, t.channel, t.dueAt],
+      );
+      let rank = before[0].waiting;
 
-      // En cas de doublon, on récupère la ligne existante au lieu d'en créer une.
-      const { rows } = await this.db.query<{
-        id: string;
-        status: Status;
-        dueAt: Date;
-        planned: boolean;
-        waiting: number;
-      }>(
-        `INSERT INTO notifications
-           (app_id, user_id, event, channel, idempotency_key, recipient, title, body, data,
-            anytime, send_at, due_at, format, button, link, sender, expires_at, sent_at, status, error)
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz,
-           $14, $15, $16, $19, e.at,
-           CASE WHEN $18 THEN now() END,
-           CASE WHEN $17 THEN 'refused' WHEN $12 > e.at THEN 'canceled' WHEN $18 THEN 'sent'
-             ELSE 'queued' END,
-           CASE WHEN $17 THEN '${REFUSED}'
-             WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
-         FROM (SELECT GREATEST(now(), $11) + make_interval(secs => $13) AS at) AS e
-         ON CONFLICT (app_id, idempotency_key, channel)
-           DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
-         RETURNING id, status, due_at AS "dueAt", due_at > now() AS planned, (
-           SELECT count(*)::int FROM (
-             SELECT FROM notifications q
-             WHERE q.app_id = $1 AND q.channel = $4 AND q.status = 'queued'
-               AND (q.due_at IS NULL OR q.due_at <= $12) LIMIT ${COUNTED}
-           ) AS w
-         ) AS waiting`,
-        [
+      // Par paquets : mille emails en HTML ne tiendraient pas dans une seule requête.
+      for (let i = 0; i < reached.length; i += SLICE) {
+        const slice = reached.slice(i, i + SLICE);
+        const input = slice.map(({ userId, email, data = {}, key }) => {
+          missing(t, data).forEach((name) => blanks.add(name));
+          const { title, body, button, link } = fill(t, data);
+          const recipient = t.channel === 'email' ? email : null;
+          const refused = refusals.has(`${t.channel} ${userId}`);
+          return { key, user: userId, recipient, title, body, data, button, link, refused };
+        });
+        const values = [
           appId,
-          dto.userId,
           dto.event,
           t.channel,
-          dto.idempotencyKey,
-          t.channel === 'email' ? dto.email : null,
-          title,
-          body,
-          JSON.stringify(data),
+          JSON.stringify(input),
           t.anytime,
           sendAt,
           t.dueAt,
           dto.ttl ?? null,
-          format,
-          button,
-          link,
-          t.refused,
+          t.format,
           // Rien à envoyer : le message est dans la cloche dès maintenant, sauf s'il doit attendre.
-          t.channel === 'inbox' && !t.refused && !paused && t.dueAt.getTime() <= Date.now(),
+          t.channel === 'inbox' && !paused && t.dueAt.getTime() <= Date.now(),
           t.channel === 'email' ? sender : null,
-        ],
-      );
-      const { id, status, dueAt, planned, waiting } = rows[0];
-      if (status === 'queued' && !paused) {
-        await this.enqueue(t.channel, [{ id, rank: waiting, dueAt }]);
+          t.groupable,
+        ];
+        const attached = t.channel === 'email' ? files : [];
+        const rows = attached.length
+          ? await transaction(this.db, async (tx) => {
+              const { rows } = await tx.query<Inserted>(INSERT, values);
+              const fresh = rows.filter((row) => row.fresh).map(({ id }) => id);
+              if (fresh.length) await saveFiles(tx, appId, fresh, attached);
+              return rows;
+            })
+          : (await this.db.query<Inserted>(INSERT, values)).rows;
+
+        const byKey = new Map(rows.map((row) => [row.key, row]));
+        const queued: Waiting[] = [];
+        for (const { key, index } of slice) {
+          const { id, status, dueAt, planned } = byKey.get(key)!;
+          if (status === 'queued') queued.push({ id, rank: rank++, dueAt });
+          results[index].push({
+            channel: t.channel,
+            id,
+            status,
+            ...(status === 'queued' && planned && { dueAt }),
+          });
+        }
+        if (queued.length && !paused) await this.enqueue(t.channel, queued);
       }
-      result.push({
-        channel: t.channel,
-        id,
-        status,
-        ...(status === 'queued' && planned && { dueAt }),
-      });
+      this.metrics.accepted(appId, t.channel, reached.length);
     }
     if (blanks.size) {
       await this.alerts.found({
@@ -250,20 +355,35 @@ export class NotifyService {
       // Les messages sont acceptés : un souci ici ne doit pas faire croire le contraire.
       await this.checkLimit(appId, limit).catch((e) => this.log.error(e));
     }
-    return result;
+    return results;
+  }
+
+  /** « canal personne » pour chaque refus de ce message. */
+  private async refusals(appId: string, event: string, recipients: Recipient[]) {
+    const { rows } = await this.db.query<{ refusal: string }>(
+      `SELECT o.channel || ' ' || o.user_id AS refusal
+       FROM opt_outs o JOIN messages m ON m.app_id = o.app_id AND m.event = o.event
+       WHERE o.app_id = $1 AND o.event = $2 AND o.user_id = ANY($3) AND m.label IS NOT NULL`,
+      [appId, event, recipients.map(({ userId }) => userId)],
+    );
+    return new Set(rows.map(({ refusal }) => refusal));
   }
 
   /** Les messages écrits pour l'app, et les variables qu'ils attendent. */
   async events(appId: string) {
-    const { rows } = await this.db.query<{ event: string; channels: Channel[]; text: string }>(
+    const { rows } = await this.db.query<{ event: string; channels: Channel[]; text: string; groupTitle: string | null }>(
       `SELECT t.event, array_agg(t.channel ORDER BY t.channel) AS channels,
          concat_ws(' ', string_agg(concat_ws(' ', t.title, t.body, t.button), ' ' ORDER BY t.channel),
-           m.link) AS text
+           m.link) AS text, m.group_title AS "groupTitle"
        FROM templates t LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
-       WHERE t.app_id = $1 GROUP BY t.event, m.link ORDER BY t.event`,
+       WHERE t.app_id = $1 GROUP BY t.event, m.link, m.group_title ORDER BY t.event`,
       [appId],
     );
-    return rows.map(({ event, channels, text }) => ({ event, channels, variables: variables(text) }));
+    return rows.map(({ event, channels, text, groupTitle }) => {
+      // Le service compte lui-même les messages qu'il réunit.
+      const own = variables(groupTitle ?? '').filter((name) => name !== COUNT);
+      return { event, channels, variables: [...new Set([...variables(text), ...own])] };
+    });
   }
 
   /**
@@ -454,6 +574,8 @@ export class NotifyService {
       NotificationRow & { refused: boolean; next_due: Date; closed: boolean }
     >(
       `SELECT n.*, a.email_provider AS provider, a.senders, m.label IS NOT NULL AS optional,
+         m.group_title,
+         EXISTS (SELECT FROM notification_files f WHERE f.notification_id = n.id) AS with_files,
          ${refused('n.user_id', 'n.channel')} AS refused,
          next.due AS next_due,
          -- Une seconde de marge : les horloges du service et de Postgres diffèrent un peu.
@@ -476,10 +598,48 @@ export class NotifyService {
       await this.mark(id, 'canceled', 0, 'Périmé avant de pouvoir partir');
       return null;
     }
-    if (!pending.closed) return pending;
+    if (!pending.closed) return this.gather(pending);
     await this.db.query('UPDATE notifications SET due_at = $2 WHERE id = $1', [id, leaves]);
     await job.moveToDelayed(leaves.getTime(), job.token);
     throw new DelayedError(); // ni un échec, ni un essai de perdu
+  }
+
+  /**
+   * Réunit les messages qui attendaient avec celui-ci. Le résultat est écrit dans sa ligne : un
+   * nouvel essai, ou un renvoi, repart avec le même contenu. null si un autre l'a déjà réuni.
+   */
+  private async gather(n: NotificationRow): Promise<NotificationRow | null> {
+    if (!n.groupable || n.group_count !== null || !n.group_title) return n;
+    const same = [n.app_id, n.user_id, n.event, n.channel, n.recipient, n.sender];
+    return transaction(this.db, async (tx) => {
+      // Deux messages du même groupe peuvent être traités au même instant.
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [JSON.stringify(same)]);
+      const { rows } = await tx.query<Member>(
+        `SELECT id, title, body, link, data FROM notifications
+         WHERE app_id = $1 AND user_id = $2 AND event = $3 AND channel = $4
+           AND recipient IS NOT DISTINCT FROM $5 AND sender IS NOT DISTINCT FROM $6
+           AND status = 'queued' AND groupable AND group_count IS NULL
+           AND (due_at <= now() + interval '1 second' OR id = $7)
+         ORDER BY created_at, id FOR UPDATE`,
+        [...same, n.id],
+      );
+      if (!rows.some(({ id }) => id === n.id)) return null;
+      const content =
+        rows.length > 1
+          ? regroup(n.channel, n.group_title!, rows)
+          : { title: n.title, body: n.body, format: n.format, button: n.button, link: n.link };
+      await tx.query(
+        `UPDATE notifications SET title = $2, body = $3, format = $4, button = $5, link = $6,
+           group_count = $7 WHERE id = $1`,
+        [n.id, content.title, content.body, content.format, content.button, content.link, rows.length],
+      );
+      const others = rows.filter(({ id }) => id !== n.id).map(({ id }) => id);
+      await tx.query(
+        "UPDATE notifications SET status = 'grouped', group_id = $2, error = NULL WHERE id = ANY($1)",
+        [others, n.id],
+      );
+      return { ...n, ...content, group_count: rows.length };
+    });
   }
 
   /**
@@ -491,6 +651,11 @@ export class NotifyService {
       for (const table of ['device_tokens', 'opt_outs']) {
         await tx.query(`DELETE FROM ${table} WHERE app_id = $1 AND user_id = $2`, [appId, userId]);
       }
+      await tx.query(
+        `DELETE FROM notification_files WHERE notification_id IN (
+           SELECT id FROM notifications WHERE app_id = $1 AND user_id = $2)`,
+        [appId, userId],
+      );
       await tx.query(
         `UPDATE notifications SET user_id = $3, recipient = NULL, sender = NULL, title = '',
            body = '', button = NULL, link = NULL, data = '{}', idempotency_key = 'effacé:' || id,
@@ -516,13 +681,17 @@ export class NotifyService {
     // SendGrid peut confirmer la livraison pendant qu'on enregistre un échec, et une
     // personne abandonner un message pendant un essai. Un message parti le reste, et un
     // message abandonné ne repart pas.
-    await this.db.query(
-      `UPDATE notifications SET status = $2, error = $4,
+    const { rows } = await this.db.query<Omit<SettledMessage, 'status'>>(
+      `UPDATE notifications n SET status = $2, error = $4,
          attempts = GREATEST(attempts, $3), via = $5,
          sent_at = CASE WHEN $2 = 'sent' THEN now() ELSE sent_at END
-       WHERE id = $1 AND (status = 'queued' OR $2 = 'sent' AND status <> 'sent')`,
+       WHERE id = $1 AND (status = 'queued' OR $2 = 'sent' AND status <> 'sent')
+       RETURNING app_id AS app, channel, extract(epoch FROM now() - ${READY_SINCE})::float8 AS waited`,
       [id, status, attempts, error ?? null, via ?? null],
     );
+    if (!rows[0]) return;
+    if (status === 'queued') this.metrics.retried(rows[0].channel);
+    else this.metrics.settled({ ...rows[0], status });
   }
 
   /** Appelé par les workers à chaque échec, qu'il reste des essais ou non. */

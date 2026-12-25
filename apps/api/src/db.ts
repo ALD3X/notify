@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 
 /** Verrous consultatifs de Postgres : un numéro par tâche à ne pas faire à plusieurs. */
-export const LOCKS = { migrate: 727001, accounts: 727002, dispatch: 727003, watch: 727004 };
+export const LOCKS = { migrate: 727001, accounts: 727002, dispatch: 727003, watch: 727004, rekey: 727005 };
 
 /** Tout est écrit, ou rien. */
 export async function transaction<T>(

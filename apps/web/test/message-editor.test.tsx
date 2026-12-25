@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { MessageEditor } from '@/components/message-editor';
@@ -20,6 +20,8 @@ vi.mock('@/lib/app-actions', () => ({
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' });
+/** Changer les propriétés pendant un enregistrement perdrait parfois la mise à jour. */
+const finished = () => waitFor(() => expect(saveButton().disabled).toBe(false));
 const props = {
   app: 'boutique',
   sender: 'Ma Boutique',
@@ -86,6 +88,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
     anytime: false,
     link: null,
     label: null,
+    group: null,
     email: { title: 'Merci', body: 'Merci !', format: 'text', button: null },
     push: null,
     inbox: null,
@@ -114,6 +117,7 @@ test("n'enregistre que les canaux cochés, et seulement s'il y a un changement",
     anytime: false,
     link: message.link,
     label: null,
+    group: null,
     email: message.email,
     push: null,
     inbox: null,
@@ -150,6 +154,7 @@ test("un message urgent peut ignorer les horaires de l'app, si elle en a", async
   await userEvent.click(screen.getByLabelText('Envoyer à toute heure'));
   await userEvent.click(saveButton());
   expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({ anytime: true });
+  await finished();
   rerender(<MessageEditor {...props} hours={null} message={message} />);
   expect(screen.queryByLabelText('Envoyer à toute heure')).toBeNull();
 });
@@ -181,6 +186,7 @@ test("un message facultatif a besoin d'un nom, celui que voient les personnes", 
   fill('Nom affiché aux personnes', ' Suivi de colis ');
   await userEvent.click(saveButton());
   expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({ label: 'Suivi de colis' });
+  await finished();
   rerender(<MessageEditor {...props} canUnsubscribe={false} message={message} />);
   expect(screen.getByText(/l'email part sans lien pour se désinscrire/)).toBeTruthy();
   await userEvent.click(screen.getByLabelText('Les personnes peuvent refuser ce message'));
@@ -211,7 +217,7 @@ test("une version passée se reprend dans l'éditeur, sans rien enregistrer", as
   const { title, ...email } = message.email!;
   vi.mocked(readVersion).mockResolvedValue({
     ok: true,
-    data: { push: null, inbox: null, link: '/avant', label: null, anytime: true, email: { ...email, title: 'Avant' } },
+    data: { push: null, inbox: null, link: '/avant', label: null, group: null, anytime: true, email: { ...email, title: 'Avant' } },
   });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   render(<MessageEditor {...props} message={message} versions={versions} />);
@@ -225,4 +231,19 @@ test("une version passée se reprend dans l'éditeur, sans rien enregistrer", as
   expect(saveMessage).not.toHaveBeenCalled();
   fill('Objet', title);
   expect(saveButton().disabled).toBe(false);
+});
+
+test('regroupe ceux qui se suivent, sans demander une valeur pour leur nombre', async () => {
+  vi.mocked(saveMessage).mockResolvedValue({ ok: true, data: null });
+  render(<MessageEditor {...props} message={message} />);
+  await userEvent.click(screen.getByLabelText('Regrouper ceux qui se suivent'));
+  fill('Attendre les suivants pendant', '60');
+  fill('Titre du message regroupé', '{{nombre}} colis pour {{client}}');
+  expect(screen.queryByLabelText('nombre')).toBeNull();
+  expect(screen.getByLabelText('client')).toBeTruthy();
+  await userEvent.click(saveButton());
+  expect(vi.mocked(saveMessage).mock.lastCall![2].group).toEqual({
+    minutes: 60,
+    title: '{{nombre}} colis pour {{client}}',
+  });
 });

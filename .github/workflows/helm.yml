@@ -1,0 +1,25 @@
+# Vérifie le chart avec les réglages de chaque environnement.
+name: Helm
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        environment: [accp, prod]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+      - run: |
+          helm lint --strict helm/notify \
+            --values helm/notify/values-${{ matrix.environment }}.yaml \
+            --set api.host=api.exemple.fr,public.host=public.exemple.fr

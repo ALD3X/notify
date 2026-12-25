@@ -51,6 +51,7 @@ jobs:
           cache: pnpm
       # .version et .nvmrc font foi : échoue si une de leurs copies diffère
       - run: pnpm sync-versions --check
+      - run: pnpm check-lines # 100 lignes au plus par fichier
       - run: pnpm install --frozen-lockfile
       - if: matrix.browser
         run: pnpm --filter e2e exec playwright install --only-shell chromium
@@ -64,20 +65,7 @@ jobs:
           retention-days: 7
 
   helm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        environment: [accp, prod]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v5
-        with:
-          version: v4.3.3
-      - run: |
-          helm lint --strict helm/notify \
-            --values helm/notify/values-${{ matrix.environment }}.yaml \
-            --set api.host=api.exemple.fr,public.host=public.exemple.fr
+    uses: ./.github/workflows/helm.yml
 
   # Rien n'est publié depuis une pull request : inutile d'attendre les tests.
   images:

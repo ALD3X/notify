@@ -12,7 +12,8 @@
     "test": "turbo run test",
     "test:integration": "turbo run test:integration",
     "test:e2e": "turbo run test:e2e",
-    "sync-versions": "node scripts/sync-versions.mjs"
+    "sync-versions": "node scripts/sync-versions.mjs",
+    "check-lines": "node scripts/check-lines.mjs"
   },
   "devDependencies": {
     "turbo": "^2.11.17"

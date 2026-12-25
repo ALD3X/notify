@@ -3,8 +3,8 @@
 Service de notifications partagé par plusieurs apps : une app signale un événement, l'API envoie
 l'email (SendGrid, ou une boîte Microsoft 365) et le push (Firebase), un dashboard suit et règle le
 tout. L'usage et
-le déploiement sont dans [README.md](README.md), les technos dans
-[docs/stack.md](docs/stack.md).
+le déploiement sont dans [README.md](README.md), l'emploi depuis une app dans
+[docs/using-notify.md](docs/using-notify.md), les technos dans [docs/stack.md](docs/stack.md).
 
 ## Commandes
 
@@ -19,6 +19,7 @@ pnpm test               # tests unitaires, sans Docker
 pnpm test:integration   # API complète avec Postgres et Redis, environ 30 secondes
 pnpm test:e2e           # dashboard et API ensemble, dans un navigateur, environ 40 secondes
 pnpm sync-versions      # après avoir changé .version ou .nvmrc
+pnpm check-lines        # aucun fichier au-dessus de 100 lignes
 ```
 
 Un seul test :
@@ -31,13 +32,24 @@ pnpm turbo run build && pnpm --filter e2e test:e2e -g "suspendue"
 
 - Les tests de l'API portent sur `dist/` : sans recompiler, ils testent l'ancien code.
 - Dans `apps/api/test/*.test.mjs`, les tests d'un fichier se suivent et partagent leurs données :
-  lance le fichier entier. Chaque fichier a sa base Postgres et sa base Redis, d'un numéro
-  différent (`start(n)`, dans `service.mjs`).
+  lance le fichier entier. Ses étapes sont dans le dossier du même nom, dans l'ordre de ses imports. Chaque fichier a sa base Postgres et sa base Redis, d'un numéro
+  différent (`start(n)`, dans `service/start.mjs`).
 - `e2e/service.ts` démarre tout pour les tests du navigateur, avec des doublures de SendGrid, de
   Microsoft 365 et du fournisseur d'identité, et les données de la commande `demo`. Toute erreur dans la console du
   navigateur fait échouer le test. Une nouvelle page s'ajoute à la liste de `pages.spec.ts`, qui
   vérifie sa largeur et son accessibilité.
 - Il n'y a ni linter ni formateur.
+
+## Règles du code
+
+- **100 lignes au plus par fichier**, tests, styles et réglages compris. `pnpm check-lines` le vérifie, et
+  la CI aussi. Ses quelques exceptions sont dans `scripts/check-lines.mjs`, avec leur raison. Un fichier
+  qui dépasse s'occupe de plusieurs sujets : sépare-les, ne resserre pas les lignes.
+- **Les noms de fichiers et de fonctions sont en anglais.** Le reste est en français, voir « Langue ».
+- **Dans l'API**, un service trop long se découpe dans un dossier à son nom (`notify/`, `microsoft/`,
+  `admin/sso/`). Une classe s'ajoute à `providers.ts`, une route à `controllers.ts`, où l'ordre compte.
+- **Dans le dashboard**, un composant par fichier. Les styles sont dans `app/styles/`, dans l'ordre
+  d'`index.css`.
 
 ## Architecture
 
@@ -47,7 +59,8 @@ un job BullMQ dont l'identifiant est celui de la ligne. `EmailProcessor` et `Pus
 envoient et enregistrent le résultat.
 
 - **Postgres fait foi, pas Redis.** Un job perdu est remis en file par `MaintenanceService` tant
-  que la ligne est `queued`. Un worker ne traite donc que ce que `loadPending` lui rend.
+  que la ligne est `queued`. Un worker ne traite donc que ce que `loadPending` lui rend
+  (`notify/pending.service.ts`).
 - **Contenu d'un message** : `fill.ts` remplit les variables à la demande de l'app, en protégeant
   chaque valeur selon l'endroit où elle va. `email.ts` habille le texte simple (`markup.ts`) au
   moment de l'envoi. L'aperçu du dashboard passe par les mêmes fonctions, jamais par une copie.
@@ -59,36 +72,38 @@ envoient et enregistrent le résultat.
 - **Un job n'est dans Redis que s'il reste à envoyer** : il en sort dès qu'il est traité, sinon
   BullMQ refuserait de reprendre le même identifiant après une suspension ou un renvoi.
 - **Regroupement** (`messages.group_minutes`, `group.ts`) : le premier message attend, les suivants
-  prennent sa date (`INSERT` dans `notify.service.ts`). Au départ, `gather` les réunit dans la ligne de
+  prennent sa date (`notify/insert.ts`). Au départ, `gather`
+  (`notify/gather.service.ts`) les réunit dans la ligne de
   l'un d'eux et passe les autres en `grouped`. Le contenu réuni est écrit en base : un nouvel essai
   repart avec le même.
 - **Pièces jointes** (`files.ts`) : dans Postgres, une fois par contenu et par app, jusqu'au départ de
   l'email. Le ménage les efface ensuite, et `notification_files` n'en garde que le nom.
-- **L'ordre de passage** dépend de ce que l'app a déjà en attente (`priority` dans
-  `notify.service.ts`) : un envoi en masse ne retarde pas les autres apps.
+- **L'ordre de passage** dépend de ce que l'app a déjà en attente (`priority`, dans
+  `notify/queue.service.ts`) : un envoi en masse ne retarde pas les autres apps.
 - **Date de départ** : `send_at` est la date que demande l'app, `due_at` celle où le message peut
   partir, horaires compris. BullMQ le garde jusque-là (`delay`), et `loadPending` vérifie encore
   l'heure au dernier moment. Les calculs d'horaires sont dans `schedule.ts`, en SQL.
 - **Email de secours** (`mail.ts`) : une panne de SendGrid fait passer les emails par `SMTP_URL`
   pendant une minute. Une erreur propre à un email (adresse ou expéditeur refusé) ne change pas de
   serveur. `notifications.via` et `error` disent lesquels sont partis ainsi, et pourquoi.
-- **Microsoft 365** (`microsoft.ts` lui parle, `microsoft.service.ts` garde l'inscription) : un email
+- **Microsoft 365** (`microsoft.ts` lui parle, `microsoft/` garde l'inscription) : un email
   y passe si l'app a donné `from` (`notifications.sender`), ou si c'est son réglage
   (`apps.email_provider`). L'adresse doit être dans `apps.senders`, que seul un administrateur change :
   elle est vérifiée à la demande de l'app, puis juste avant l'envoi. Jamais de serveur de secours, qui
   écrirait au nom d'une personne sans passer par sa boîte.
-- **Le tour d'un email dans sa boîte** (`mailboxes`, `takeTurn`) : Microsoft limite le rythme de chaque
+- **Le tour d'un email dans sa boîte** (`mailboxes`, `microsoft/turns.service.ts`) : Microsoft limite le rythme de chaque
   boîte. Postgres donne à l'email son heure, et BullMQ le garde jusque-là : il n'occupe pas de place,
   et ne perd pas d'essai.
 - **App suspendue** (`apps.paused_at`) : `/notify` accepte et enregistre, sans mettre en file.
-  `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
+  `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`
+  (`notify/requeue.service.ts`).
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
   (10 essais espacés). Le message est affiché tel quel dans le dashboard. `MailError.setting` dit
   qu'un réglage est en cause, donc à signaler par une alerte. Un secret Microsoft refusé se réessaie :
   il se remplace dans le dashboard, et les emails l'attendent.
 - **Cloche** (canal `inbox`) : rien à envoyer, la ligne est `sent` dès la demande. Elle ne passe par
   sa file que pour attendre une date ou la reprise de l'app. Les statistiques la comptent à part
-  (`LEFT`, dans `stats.service.ts`).
+  (`LEFT`, dans `admin/stats/sql.ts`).
 - **Clés Firebase** : celle du dashboard, chiffrée en base (`SecretBox`, liée à son app), passe
   avant le fichier `<FCM_DIR>/<app>.json`. Elle est relue à chaque envoi, donc remplaçable sans
   redémarrage.
@@ -122,13 +137,13 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
   `delete` sur l'app de l'adresse, `admin`, ou `session`. Sans lui, `SessionGuard` la ferme à
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
 - **Rôles par groupe** : `user_roles.by_group` les distingue de ceux donnés à la main. Seule une
-  connexion les change (`syncRoles`).
+  connexion les change (`syncRoles`, dans `admin/sso/groups.service.ts`).
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
 - Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
 - **Réglages du compte de l'entreprise** (table `sso`) : ceux déposés (`draft`) ne remplacent ceux qui
   servent (`live`) qu'après une connexion réussie d'un administrateur. Un réglage faux ne ferme donc la
   porte à personne. Ils sont relus à chaque connexion, sans redémarrage.
-- **Compte de l'entreprise** (`sso.service.ts`) : l'adresse email ne relie une personne à son accès
+- **Compte de l'entreprise** (`admin/sso/`) : l'adresse email ne relie une personne à son accès
   qu'à sa première connexion, si le fournisseur en répond (`companyEmail`). Ensuite, seul compte
   `users.sso_subject`. `test/provider.mjs` est un faux fournisseur, pour les tests.
 - **Faux Microsoft 365** : `test/microsoft.mjs`. `MICROSOFT_LOGIN_URL` et `MICROSOFT_GRAPH_URL` y
@@ -146,17 +161,17 @@ ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
 
-- `apps/web/lib/types.ts` recopie à la main les réponses de l'API ;
+- `apps/web/lib/types/` recopie à la main les réponses de l'API ;
 - `apps/web/lib/variables.ts` et `apps/api/src/render.ts` partagent la syntaxe `{{variable}}` ;
 - `LEVELS` (`alerts/level.ts`), le type Postgres `alert_level`, `apps/web/lib/alerts.ts` et
   `client/notify.ts` : les mêmes niveaux, dans le même ordre ;
-- `Status` (`notify.service.ts`), la contrainte Postgres `notifications_status_check`, `CONDITIONS`
-  (`admin/log.service.ts`) et `client/notify.ts` : les mêmes états d'un envoi ;
-- `PROVIDERS` (`notify.service.ts`), la contrainte Postgres `apps_email_provider_check` et `Provider`
-  (`apps/web/lib/types.ts`) : ce qui peut envoyer un email ;
-- `nextStep` (`apps/web/lib/alerts.ts`) reconnaît les alertes du service à leur `key` ;
+- `Status` (`notify/notification.ts`), la contrainte Postgres `notifications_status_check`, `CONDITIONS`
+  (`admin/log-matching.ts`) et `client/notify.ts` : les mêmes états d'un envoi ;
+- `PROVIDERS` (`notify/notification.ts`), la contrainte Postgres `apps_email_provider_check` et `Provider`
+  (`apps/web/lib/types/`) : ce qui peut envoyer un email ;
+- `nextStep` (`apps/web/lib/alert-steps.ts`) reconnaît les alertes du service à leur `key` ;
 - `client/notify.ts` est recopié dans d'autres dépôts : l'API doit rester compatible avec les
-  anciennes copies.
+  anciennes copies, et `docs/using-notify.md` décrit ce qu'il fait et ce que l'API répond.
 
 ## Pièges
 
@@ -173,7 +188,7 @@ ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 - **Imports de l'API** : modules ES, donc avec l'extension `.js` (`./render.js` pour `render.ts`).
 - **`client/notify.ts` et `apps/demo-app`** : Node les lance sans compilation ni installation.
   Aucune dépendance, et pas de syntaxe TypeScript à transformer (`enum`, propriétés de
-  constructeur). `client/bell.tsx` ne dépend que de React. Le `package.json` de `client/` ne sert
+  constructeur). `client/bell/` ne dépend que de React. Le `package.json` de `client/` ne sert
   qu'à tester ces fichiers.
 - **Variables d'environnement** : Turbo ne transmet aux tâches que celles de `turbo.jsonc`.
 - **Images Docker** : construites depuis la racine, et `.dockerignore` exclut tout par défaut. Un
@@ -184,6 +199,6 @@ ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 
 ## Langue
 
-Tout est en français : interface, erreurs, commentaires, noms des tests, documentation. Le
+Tout est en français, sauf les noms dans le code : interface, erreurs, commentaires, noms des tests, documentation. Le
 dashboard et les erreurs qu'il affiche vouvoient, la documentation tutoie. Les commentaires disent
 pourquoi, pas quoi.

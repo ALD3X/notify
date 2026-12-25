@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   BadRequestException,
   type ValidationError,
@@ -8,6 +8,7 @@ import {
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
+import { ApiKeyGuard } from './api-key.guard.js';
 import { AppModule } from './app.module.js';
 import { migrate } from './migrate.js';
 
@@ -30,6 +31,21 @@ export async function createApp() {
   app.useBodyParser('json', {
     limit: '5mb',
     type: (req: IncomingMessage) => Boolean(req.url?.startsWith('/admin/')),
+  });
+  // Des pièces jointes. La clé se vérifie avant de lire autant de données d'un inconnu.
+  const keys = app.get(ApiKeyGuard);
+  app.use('/notify', (req: IncomingMessage, res: ServerResponse, next: (e?: unknown) => void) => {
+    const size = Number(req.headers['content-length'] ?? Infinity);
+    if (req.method !== 'POST' || size <= 1024 * 1024) return next();
+    keys.appOf(req.headers['x-api-key']).then((app) => {
+      if (app) return next();
+      res.writeHead(401, { 'Content-Type': 'application/json', Connection: 'close' });
+      res.end(JSON.stringify({ message: 'Unauthorized', statusCode: 401 }));
+    }, next);
+  });
+  app.useBodyParser('json', {
+    limit: '8mb',
+    type: (req: IncomingMessage) => Boolean(req.url?.startsWith('/notify')),
   });
   app.useBodyParser('json', { limit: '1mb' });
   app.useGlobalPipes(

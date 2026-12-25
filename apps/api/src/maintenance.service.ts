@@ -5,9 +5,14 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { Pool } from 'pg';
+import { AlertsService } from './alerts/alerts.service.js';
+import { alone, LOCKS } from './db.js';
 import { CHANNELS, NotifyService } from './notify.service.js';
+import { rekey } from './rekey.js';
 
 const MINUTE = 60_000;
+/** Le temps qu'une mise à jour remplace les anciens serveurs, qui n'ont pas la nouvelle clé. */
+const REKEY_AFTER = 5 * MINUTE;
 
 @Injectable()
 export class MaintenanceService
@@ -15,10 +20,12 @@ export class MaintenanceService
 {
   private readonly log = new Logger('maintenance');
   private timers: NodeJS.Timeout[] = [];
+  private rekeyAt?: NodeJS.Timeout;
 
   constructor(
     private readonly db: Pool,
     private readonly notify: NotifyService,
+    private readonly alerts: AlertsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -28,9 +35,13 @@ export class MaintenanceService
       every(MINUTE, () => this.requeue()),
       every(60 * MINUTE, () => this.purge()),
     ];
+    if (process.env.ENCRYPTION_KEY_OLD) {
+      this.rekeyAt = setTimeout(() => this.rekey().catch((e) => this.log.error(e)), REKEY_AFTER);
+    }
   }
 
   onModuleDestroy() {
+    clearTimeout(this.rekeyAt);
     this.timers.forEach(clearInterval);
   }
 
@@ -51,6 +62,31 @@ export class MaintenanceService
     }
   }
 
+  /** Une nouvelle clé de chiffrement : tout ce que l'ancienne protégeait passe à celle-ci. */
+  async rekey() {
+    await alone(this.db, LOCKS.rekey, async () => {
+      const { changed, lost } = await rekey(this.db);
+      if (lost.length) {
+        await this.alerts.found({
+          app: null,
+          key: 'rekey',
+          level: 'error',
+          title: 'Des secrets sont illisibles avec les deux clés de chiffrement',
+          detail: `À déposer de nouveau dans le dashboard : ${lost.join(', ')}. Vérifiez aussi ENCRYPTION_KEY_OLD.`,
+        });
+      } else if (changed) {
+        await this.alerts.found({
+          app: null,
+          key: 'rekey',
+          level: 'log',
+          title: 'Les secrets utilisent la nouvelle clé de chiffrement',
+          detail: `${changed} rechiffrés. Retirez ENCRYPTION_KEY_OLD des variables de l'API, puis détruisez l'ancienne clé.`,
+        });
+      }
+      this.log.log(`Secrets rechiffrés : ${changed}${lost.length ? `, illisibles : ${lost.join(', ')}` : ''}`);
+    });
+  }
+
   /** Efface le contenu des anciens messages. Les lignes restent pour les stats. */
   async purge() {
     const days = Number(process.env.CONTENT_RETENTION_DAYS ?? 30);
@@ -62,7 +98,15 @@ export class MaintenanceService
          AND created_at < now() - make_interval(days => $1)`,
       [days],
     );
+    // Un email parti n'a plus besoin de ses fichiers : le journal n'en garde que le nom. Une
+    // heure de marge pour ceux qu'une demande est en train d'enregistrer.
+    await this.db.query(
+      `DELETE FROM files f WHERE created_at < now() - interval '1 hour' AND NOT EXISTS (
+         SELECT FROM notification_files nf JOIN notifications n ON n.id = nf.notification_id
+         WHERE nf.file_id = f.id AND (n.status = 'queued' OR n.status = 'failed' AND n.body <> ''))`,
+    );
     await this.db.query('DELETE FROM sessions WHERE expires_at < now()');
+    await this.db.query('DELETE FROM login_challenges WHERE expires_at < now()');
     await this.db.query(
       `DELETE FROM login_attempts WHERE at < now() - interval '1 day'`,
     );

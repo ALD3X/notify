@@ -21,6 +21,10 @@ export interface Role extends RoleInput {
 export interface User {
   email: string;
   roles: string[];
+  /** Parmi eux, ceux que lui donne un groupe de l'entreprise. */
+  groupRoles: string[];
+  /** Son compte local demande un second facteur. */
+  twoFactor: boolean;
   /** Faux tant que la personne n'est jamais venue. */
   active: boolean;
   /** Se connecte avec le compte de l'entreprise. */
@@ -51,7 +55,10 @@ export class AccountsService {
            OR (u.last_login_at IS NOT NULL AND i.email IS NULL) AS active,
          u.sso_subject IS NOT NULL AS sso,
          i.expires_at AS "invitedUntil", u.last_login_at AS "lastLoginAt",
-         ARRAY(SELECT role_id::text FROM user_roles ur WHERE ur.email = u.email) AS roles
+         ARRAY(SELECT role_id::text FROM user_roles ur WHERE ur.email = u.email) AS roles,
+         ARRAY(SELECT role_id::text FROM user_roles ur WHERE ur.email = u.email AND ur.by_group)
+           AS "groupRoles",
+         u.totp_secret IS NOT NULL AS "twoFactor"
        FROM users u LEFT JOIN invitations i USING (email)
        ORDER BY u.email`,
     );
@@ -102,7 +109,8 @@ export class AccountsService {
     }
     return this.change(author, async (tx) => {
       const { rowCount } = await tx.query(
-        'UPDATE users SET password_hash = NULL, sso_subject = NULL WHERE email = $1',
+        `UPDATE users SET password_hash = NULL, sso_subject = NULL, totp_secret = NULL,
+           totp_pending = NULL, totp_step = NULL, recovery_codes = '{}' WHERE email = $1`,
         [email],
       );
       if (!rowCount) throw noUser(email);
@@ -191,10 +199,12 @@ export class AccountsService {
     }
   }
 
+  /** Les rôles donnés à la main. Ceux d'un groupe changent avec lui, chez le fournisseur. */
   private async assign(tx: PoolClient, email: string, roles: string[]) {
-    await tx.query('DELETE FROM user_roles WHERE email = $1', [email]);
+    await tx.query('DELETE FROM user_roles WHERE email = $1 AND NOT by_group', [email]);
     await tx.query(
-      'INSERT INTO user_roles (email, role_id) SELECT $1, id FROM roles WHERE id = ANY($2)',
+      `INSERT INTO user_roles (email, role_id) SELECT $1, id FROM roles WHERE id = ANY($2)
+       ON CONFLICT DO NOTHING`,
       [email, roles],
     );
   }

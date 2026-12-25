@@ -7,12 +7,13 @@ import {
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
 import * as oidc from 'openid-client';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { timezone } from '../config.js';
 import { LOCKS, transaction } from '../db.js';
 import { SecretBox } from '../secret-box.js';
 import { AuthService } from './auth.service.js';
+import { HistoryService } from './history.service.js';
 import type { Session } from './session.js';
 
 /** Ce que le navigateur garde pendant qu'il est chez le fournisseur. */
@@ -52,6 +53,14 @@ export interface SsoLink {
   savedBy: string;
 }
 
+/** Les membres de ce groupe reçoivent ce rôle. */
+export interface SsoGroup {
+  /** Tel que l'envoie le fournisseur. */
+  group: string;
+  name: string;
+  role: string;
+}
+
 interface Provider {
   issuer: string;
   clientId: string;
@@ -84,6 +93,7 @@ export class SsoService {
     private readonly db: Pool,
     private readonly auth: AuthService,
     private readonly alerts: AlertsService,
+    private readonly history: HistoryService,
   ) {
     // Surtout OIDC_ONLY : sans ce message, une mise à jour rouvrirait les mots de passe en silence.
     if (process.env.OIDC_ISSUER || process.env.OIDC_ONLY === 'true') {
@@ -330,7 +340,7 @@ export class SsoService {
       this.broken(`Le fournisseur refuse le secret client, expiré ou remplacé : ${reason(e)}`),
     );
     await this.alerts.fixed(null, ['sso'], null);
-    return this.auth.openSession(await this.identify(claims), SESSION_DAYS);
+    return this.auth.openSession(await this.identify(claims), SESSION_DAYS, 'sso');
   }
 
   /** Échange ce que rapporte la personne contre son identité. refused : le service est en cause. */
@@ -371,30 +381,114 @@ export class SsoService {
   }
 
   /**
-   * L'accès de cette personne. Il faut avoir été invité. L'adresse email ne sert qu'à la
-   * première connexion : elle est ensuite reconnue à son identifiant.
+   * L'accès de cette personne. Il faut avoir été invité, ou être dans un groupe qui donne un rôle.
+   * L'adresse email ne sert qu'à la première connexion : elle est ensuite reconnue à son identifiant.
    */
   private async identify(claims: oidc.IDToken): Promise<string> {
+    const groups = readGroups(claims);
+    if (!groups) await this.tooManyGroups();
+    const { email, created, gone } = await transaction(this.db, async (tx) => {
+      await tx.query('SELECT pg_advisory_xact_lock($1)', [LOCKS.accounts]);
+      const person = await this.find(tx, claims, groups);
+      return { ...person, gone: groups !== null && (await this.syncRoles(tx, person.email, groups)) };
+    });
+    // Elle n'était venue que par un groupe, qu'elle a quitté : son accès est déjà effacé.
+    if (gone) throw refuse('unknown');
+    if (created) await this.history.record(email, 'user.group', { target: email });
+    return email;
+  }
+
+  private async find(tx: PoolClient, claims: oidc.IDToken, groups: string[] | null) {
     const subject = subjectOf(claims);
-    const { rows: known } = await this.db.query<{ email: string }>(
+    const { rows: known } = await tx.query<{ email: string }>(
       'SELECT email FROM users WHERE sso_subject = $1',
       [subject],
     );
-    if (known[0]) return known[0].email;
+    if (known[0]) return { email: known[0].email, created: false };
 
     const email = companyEmail(claims);
     if (!email) throw refuse('outside');
-    const { rows } = await this.db.query<{ mine: boolean }>(
+    const { rows } = await tx.query<{ mine: boolean }>(
       `WITH linked AS (
          UPDATE users SET sso_subject = $2 WHERE email = $1 AND sso_subject IS NULL RETURNING email
        ), used AS (DELETE FROM invitations WHERE email IN (SELECT email FROM linked))
        SELECT EXISTS (SELECT FROM linked) AS mine FROM users WHERE email = $1`,
       [email, subject],
     );
-    if (!rows[0]) throw refuse('unknown');
     // L'adresse a changé de main : la nouvelle personne ne doit pas hériter de l'accès.
-    if (!rows[0].mine) throw refuse('taken');
-    return email;
+    if (rows[0] && !rows[0].mine) throw refuse('taken');
+    if (rows[0]) return { email, created: false };
+
+    const { rowCount } = await tx.query(
+      `INSERT INTO users (email, sso_subject, by_group)
+       SELECT $1, $2, true WHERE EXISTS (SELECT FROM sso_groups WHERE group_id = ANY($3))`,
+      [email, subject, groups ?? []],
+    );
+    if (!rowCount) throw refuse('unknown');
+    return { email, created: true };
+  }
+
+  /**
+   * Donne les rôles de ses groupes, et retire ceux des groupes quittés. Renvoie vrai si elle n'a
+   * plus aucun accès.
+   */
+  private async syncRoles(tx: PoolClient, email: string, groups: string[]): Promise<boolean> {
+    const wanted = 'SELECT role_id FROM sso_groups WHERE group_id = ANY($2)';
+    await tx.query(
+      `DELETE FROM user_roles WHERE email = $1 AND by_group AND role_id NOT IN (${wanted})`,
+      [email, groups],
+    );
+    await tx.query(
+      `INSERT INTO user_roles (email, role_id, by_group) SELECT DISTINCT $1, role_id, true
+       FROM sso_groups WHERE group_id = ANY($2) ON CONFLICT DO NOTHING`,
+      [email, groups],
+    );
+    const { rowCount } = await tx.query(
+      `DELETE FROM users WHERE email = $1 AND by_group AND password_hash IS NULL
+         AND NOT EXISTS (SELECT FROM user_roles WHERE email = $1)`,
+      [email],
+    );
+    return Boolean(rowCount);
+  }
+
+  /** Microsoft n'envoie plus la liste au-delà de 200 groupes. Les rôles restent alors tels quels. */
+  private async tooManyGroups() {
+    const { rowCount } = await this.db.query('SELECT FROM sso_groups LIMIT 1');
+    if (!rowCount) return;
+    await this.alerts.found({
+      app: null,
+      key: 'sso-groups',
+      level: 'warn',
+      title: "Les groupes d'une personne ne sont pas lus",
+      detail:
+        "Elle en a trop pour que Microsoft les envoie, donc ses rôles n'ont pas changé. Dans Entra, choisissez « Groupes affectés à l'application » dans la configuration du jeton.",
+    });
+  }
+
+  /** Les groupes qui donnent un rôle. */
+  async groups(): Promise<SsoGroup[]> {
+    const { rows } = await this.db.query<SsoGroup>(
+      'SELECT group_id AS "group", name, role_id AS role FROM sso_groups ORDER BY lower(name), group_id',
+    );
+    return rows;
+  }
+
+  async saveGroups(groups: SsoGroup[]) {
+    const unique = new Set(groups.map(({ group, role }) => `${group} ${role}`));
+    if (unique.size < groups.length) {
+      throw new BadRequestException('Le même groupe donne deux fois le même rôle.');
+    }
+    await transaction(this.db, async (tx) => {
+      await tx.query('SELECT pg_advisory_xact_lock($1)', [LOCKS.accounts]);
+      await tx.query('DELETE FROM sso_groups');
+      const { rowCount } = await tx.query(
+        `INSERT INTO sso_groups (group_id, role_id, name)
+         SELECT g."group", r.id, g.name FROM json_to_recordset($1) AS g ("group" text, name text, role uuid)
+         JOIN roles r ON r.id = g.role`,
+        [JSON.stringify(groups)],
+      );
+      if (rowCount !== groups.length) throw new BadRequestException("Un de ces rôles n'existe plus.");
+    });
   }
 
   /** Relu à chaque connexion : un nouveau secret sert aussitôt, sur tous les serveurs. */
@@ -497,6 +591,18 @@ export function readIssuer(input: string): string {
     }
   }
   return issuer;
+}
+
+/**
+ * Les groupes de la personne, et les rôles que l'application lui donne chez le fournisseur. null
+ * s'il dit qu'il y en a trop pour les envoyer : les croire vides retirerait des accès.
+ */
+export function readGroups(claims: oidc.IDToken): string[] | null {
+  const { groups, roles, _claim_names, hasgroups } = claims as Record<string, unknown>;
+  if (hasgroups || (_claim_names && typeof _claim_names === 'object' && 'groups' in _claim_names)) {
+    return null;
+  }
+  return [groups, roles].flat().filter((name): name is string => typeof name === 'string');
 }
 
 const subjectOf = ({ iss, sub }: oidc.IDToken) => `${iss} ${sub}`;

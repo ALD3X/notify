@@ -1,3 +1,4 @@
+import type { Attachment } from './files.js';
 import { sendBySendGrid } from './sendgrid.js';
 import { hasBackup, sendBySmtp } from './smtp.js';
 
@@ -12,6 +13,7 @@ export interface Mail {
   headers?: Record<string, string>;
   /** Affiché dans l'email sous l'adresse cid:logo. En base64. */
   logo?: { type: string; data: string } | null;
+  files?: Attachment[];
   /** Permet de filtrer dans SendGrid : le nom de l'app. */
   category: string;
   /** Renvoyé par le webhook de suivi de SendGrid. */
@@ -87,6 +89,9 @@ export interface Sent {
   /** Pourquoi SendGrid n'a pas pris cet email. */
   cause: string | null;
 }
+
+/** Le temps laissé à un envoi : un gros fichier met plus longtemps à partir. */
+export const patience = (mail: Mail) => (mail.files?.length ? 60_000 : 15_000);
 
 const PAUSE = 60_000;
 /** SendGrid est en panne : inutile de l'essayer à chaque email. */

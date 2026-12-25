@@ -18,9 +18,10 @@ import { HistoryService } from './history.service.js';
 import { type LogFilter, LogService, STATES } from './log.service.js';
 import { NewPasswordDto } from './login.controller.js';
 import { PeriodQuery } from './period.js';
-import { Me, Needs, refusal, type Session, SessionGuard } from './session.js';
+import { Enrolling, Me, Needs, refusal, type Session, SessionGuard } from './session.js';
 import { SsoService } from './sso.service.js';
 import { StatsService } from './stats.service.js';
+import { TwoFactorService } from './two-factor.service.js';
 
 export class ChangePasswordDto extends NewPasswordDto {
   @IsString() @MaxLength(200) current: string;
@@ -54,6 +55,7 @@ export class AdminController {
   constructor(
     private readonly auth: AuthService,
     private readonly sso: SsoService,
+    private readonly twoFactor: TwoFactorService,
     private readonly stats: StatsService,
     private readonly log: LogService,
     private readonly history: HistoryService,
@@ -61,19 +63,23 @@ export class AdminController {
   ) {}
 
   @Post('logout')
+  @Enrolling(true)
   @HttpCode(204)
   logout(@Me() me: Session) {
     return this.auth.logout(me.token);
   }
 
   @Get('session')
-  async session(@Me() { email, password, access }: Session) {
+  @Enrolling(true)
+  async session(@Me() me: Session) {
+    const { email, password, access, twoFactor, codesLeft, mustEnroll } = me;
     const { sso, passwords } = await this.sso.options();
     return {
       email,
       sso,
       passwords,
       password: password && passwords,
+      twoFactor: { on: twoFactor, codesLeft, required: await this.twoFactor.isRequired(me), mustEnroll },
       admin: access.admin,
       createApps: access.can('write'),
       timezone: timezone(),

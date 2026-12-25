@@ -10,15 +10,22 @@ export const toMessage = (mail: Mail): SendMailOptions => ({
   text: mail.text,
   html: mail.html,
   headers: mail.headers,
-  attachments: mail.logo
-    ? [
-        {
-          cid: 'logo',
-          filename: mail.logo.type === 'image/png' ? 'logo.png' : 'logo.jpg',
-          content: Buffer.from(mail.logo.data, 'base64'),
-          contentType: mail.logo.type,
-          contentDisposition: 'inline',
-        },
-      ]
-    : [],
+  attachments: [
+    ...(mail.logo
+      ? [
+          {
+            cid: 'logo',
+            filename: mail.logo.type === 'image/png' ? 'logo.png' : 'logo.jpg',
+            content: Buffer.from(mail.logo.data, 'base64'),
+            contentType: mail.logo.type,
+            contentDisposition: 'inline' as const,
+          },
+        ]
+      : []),
+    ...(mail.files ?? []).map(({ name, type, data }) => ({
+      filename: name,
+      content: Buffer.from(data, 'base64'),
+      contentType: type,
+    })),
+  ],
 });

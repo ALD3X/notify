@@ -1,10 +1,22 @@
 import { Body, Controller, Delete, Get, HttpCode, Post, Put, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsISO8601, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { HistoryService } from './history.service.js';
 import { FinishDto, StartDto } from './login.controller.js';
 import { Me, Needs, type Session, SessionGuard } from './session.js';
-import { SsoService } from './sso.service.js';
+import { type SsoGroup, SsoService } from './sso.service.js';
 
 // Ces messages d'erreur s'affichent tels quels dans le dashboard.
 const DATE = { message: "Indiquez la date d'expiration du secret." };
@@ -30,6 +42,23 @@ export class RequiredDto {
   @IsBoolean() required: boolean;
 }
 
+export class SsoGroupDto implements SsoGroup {
+  @Matches(/^\S(.{0,198}\S)?$/u, { message: "Copiez l'identifiant du groupe." })
+  group: string;
+
+  @MaxLength(60, { message: 'Le nom du groupe fait 60 caractères au plus.' })
+  @Matches(/\S/, { message: 'Donnez un nom au groupe.' })
+  name: string;
+
+  @IsUUID(undefined, { message: 'Choisissez un rôle.' })
+  role: string;
+}
+
+export class SsoGroupsDto {
+  @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => SsoGroupDto)
+  groups: SsoGroupDto[];
+}
+
 /** Les réglages de la connexion avec le compte de l'entreprise. Elle-même est dans LoginController. */
 @Controller('admin/sso')
 @UseGuards(SessionGuard)
@@ -43,12 +72,13 @@ export class SsoController {
 
   @Get()
   async get(@Me() { email, password }: Session) {
-    const [links, linked, withoutPassword] = await Promise.all([
+    const [links, linked, withoutPassword, groups] = await Promise.all([
       this.sso.links(),
       this.sso.linked(email),
       this.sso.withoutPassword(),
+      this.sso.groups(),
     ]);
-    return { ...links, canSave: this.sso.canSave, me: { linked, password }, withoutPassword };
+    return { ...links, canSave: this.sso.canSave, me: { linked, password }, withoutPassword, groups };
   }
 
   @Put()
@@ -85,6 +115,14 @@ export class SsoController {
   async require(@Me() me: Session, @Body() { required }: RequiredDto) {
     await this.sso.require(required, me);
     await this.history.record(me.email, required ? 'sso.required' : 'sso.optional');
+  }
+
+  @Put('groups')
+  @HttpCode(204)
+  async saveGroups(@Me() me: Session, @Body() { groups }: SsoGroupsDto) {
+    await this.sso.saveGroups(groups);
+    const detail = groups.map(({ name }) => name).join(', ').slice(0, 500) || 'aucun';
+    await this.history.record(me.email, 'sso.groups', { detail });
   }
 
   @Delete()

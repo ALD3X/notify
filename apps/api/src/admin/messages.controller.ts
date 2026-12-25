@@ -15,11 +15,14 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { AlertsService } from '../alerts/alerts.service.js';
@@ -84,6 +87,17 @@ export class InboxContentDto {
   body: string;
 }
 
+const DELAY = { message: 'Le regroupement attend de 1 à 1 440 minutes.' };
+
+export class GroupDto {
+  @IsInt(DELAY) @Min(1, DELAY) @Max(1_440, DELAY)
+  minutes: number;
+
+  @MaxLength(100, { message: 'Le titre du regroupement fait 100 caractères au plus.' })
+  @Matches(FILLED, { message: 'Donnez un titre au regroupement, comme « {{nombre}} commentaires ».' })
+  title: string;
+}
+
 export class MessageDto {
   @IsOptional() @IsBoolean()
   anytime?: boolean;
@@ -93,6 +107,9 @@ export class MessageDto {
 
   @IsOptional() @MaxLength(60, { message: 'Ce nom fait 60 caractères au plus.' })
   label?: string | null;
+
+  @IsOptional() @ValidateNested() @Type(() => GroupDto)
+  group?: GroupDto | null;
 
   @IsOptional() @ValidateNested() @Type(() => EmailContentDto)
   email?: EmailContentDto | null;
@@ -182,11 +199,12 @@ const readContent = (content?: PushContentDto | null) =>
   content ? { title: content.title, body: content.body } : null;
 
 export const readMessage = (dto: MessageDto) => {
-  const { anytime = false, link = null, label = null, email, push, inbox } = dto;
+  const { anytime = false, link = null, label = null, group, email, push, inbox } = dto;
   return {
     anytime,
     link,
     label,
+    group: group ? { minutes: group.minutes, title: group.title.trim() } : null,
     email: email ? readEmail(email) : null,
     push: readContent(push),
     inbox: readContent(inbox),

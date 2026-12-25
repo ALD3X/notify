@@ -65,7 +65,7 @@ test("personne ne voit la connexion avant qu'un essai réussisse", async () => {
   const { draft, live, ...rest } = await sso();
   assert.equal(live, null);
   assert.deepEqual([draft.issuer, draft.clientId, draft.name], [provider.url, 'notify', 'DVGroup']);
-  assert.deepEqual(rest, { canSave: true, me: { linked: false, password: true }, withoutPassword: 0 });
+  assert.deepEqual(rest, { canSave: true, me: { linked: false, password: true }, withoutPassword: 0, groups: [] });
   assert.ok(!JSON.stringify(draft).includes('secret'));
   const { rows } = await db.query('SELECT secret FROM sso');
   assert.ok(!rows[0].secret.includes('secret'), 'chiffré');
@@ -284,6 +284,46 @@ test("un accès retiré l'est aussi pour le compte de l'entreprise", async () =>
   assert.deepEqual(code(await signIn({ sub: 'zoe', email: 'zoe@dvgroup.fr' })), [403, 'unknown']);
 });
 
+test('un groupe de l’entreprise donne un rôle, et le reprend', async () => {
+  const readers = await role('Lecture par groupe', [{ app: 'app1', read: true, write: false, delete: false }]);
+  const groups = [{ group: 'g-support', name: 'Équipe support', role: readers }];
+  const eva = { sub: 'eva', email: 'eva@dvgroup.fr' };
+  assert.deepEqual(code(await signIn({ ...eva, groups: ['g-support'] })), [403, 'unknown']);
+  assert.equal((await admin('PUT', '/sso/groups', { groups })).status, 204);
+  assert.deepEqual((await sso()).groups, groups);
+  assert.equal((await admin('PUT', '/sso/groups', { groups: [...groups, ...groups] })).status, 400);
+
+  // Sans invitation, mais seulement avec le bon groupe et un compte de l'entreprise
+  assert.deepEqual(code(await signIn({ ...eva, groups: ['autre'] })), [403, 'unknown']);
+  assert.deepEqual(code(await signIn({ ...eva, email_verified: false, groups: ['g-support'] })), [403, 'outside']);
+  const { body } = await signIn({ ...eva, groups: ['autre', 'g-support'] });
+  assert.deepEqual((await as(body.token)('GET', '/apps')).body.map((a) => a.id), ['app1']);
+  const user = async (email) => (await admin('GET', '/users')).body.find((u) => u.email === email);
+  assert.deepEqual((await user(eva.email)).groupRoles, [readers]);
+
+  // Un rôle donné à la main reste, celui du groupe ne s'enlève pas d'ici.
+  assert.equal((await admin('PUT', '/users/eva@dvgroup.fr/roles', { roles: [support] })).status, 204);
+  assert.deepEqual((await user(eva.email)).roles.sort(), [readers, support].sort());
+  assert.equal((await signIn({ ...eva, groups: [] })).status, 200);
+  assert.deepEqual((await user(eva.email)).roles, [support]);
+
+  // Trop de groupes pour être envoyés : rien ne change, et une alerte le dit.
+  assert.equal((await signIn({ ...eva, groups: ['g-support'] })).status, 200);
+  assert.equal((await signIn({ ...eva, _claim_names: { groups: 'src1' } })).status, 200);
+  assert.equal((await user(eva.email)).roles.length, 2);
+  const { rows } = (await admin('GET', '/alerts?state=open')).body;
+  assert.ok(rows.some((a) => a.key === 'sso-groups') && !JSON.stringify(rows).includes('eva@'));
+
+  // Sans aucun rôle, qui était venue par un groupe n'a plus d'accès, et sa session se ferme.
+  await admin('PUT', '/users/eva@dvgroup.fr/roles', { roles: [] });
+  const last = await signIn({ ...eva, groups: ['g-support'] });
+  assert.deepEqual(code(await signIn({ ...eva, groups: [] })), [403, 'unknown']);
+  assert.equal((await as(last.body.token)('GET', '/session')).status, 401);
+  assert.equal(await user(eva.email), undefined);
+  // Une personne invitée garde son accès, même sans rôle.
+  await admin('PUT', '/sso/groups', { groups: [] });
+});
+
 test("retirer ce compte rend la page de connexion aux mots de passe, sauf à qui n'en a pas", async () => {
   const boss = await role('Direction', [], true);
   await admin('POST', '/users', { email: 'ana@dvgroup.fr', roles: [boss] });
@@ -296,7 +336,7 @@ test("retirer ce compte rend la page de connexion aux mots de passe, sauf à qui
   assert.deepEqual(await options(), { sso: null, passwords: true });
   const { rows } = (await admin('GET', '/history')).body;
   const actions = rows.map(({ action }) => action);
-  for (const action of ['sso.save', 'sso.open', 'sso.discard', 'sso.required', 'sso.remove']) {
+  for (const action of ['sso.save', 'sso.open', 'sso.discard', 'sso.required', 'sso.remove', 'sso.groups', 'user.group']) {
     assert.ok(actions.includes(action), action);
   }
   assert.ok(!JSON.stringify(rows).includes('nouveau'));

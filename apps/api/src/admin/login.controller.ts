@@ -17,6 +17,11 @@ export class LoginDto {
   @IsString() @MaxLength(200) password: string;
 }
 
+export class LoginCodeDto {
+  @IsString() @MaxLength(100) challenge: string;
+  @IsString() @MaxLength(20) code: string;
+}
+
 export class InvitationDto {
   @IsString() @MaxLength(100) token: string;
 }
@@ -67,6 +72,12 @@ export class LoginController {
   @HttpCode(200)
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto.email, dto.password);
+  }
+
+  @Post('login/code')
+  @HttpCode(200)
+  loginWithCode(@Body() { challenge, code }: LoginCodeDto) {
+    return this.auth.loginWithCode(challenge, code);
   }
 
   @Post('sso/start')

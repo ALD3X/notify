@@ -20,6 +20,8 @@ import { MicrosoftController } from './admin/microsoft.controller.js';
 import { SendingController } from './admin/sending.controller.js';
 import { SendingService } from './admin/sending.service.js';
 import { SessionGuard } from './admin/session.js';
+import { TwoFactorController } from './admin/two-factor.controller.js';
+import { TwoFactorService } from './admin/two-factor.service.js';
 import { SsoController } from './admin/sso.controller.js';
 import { SsoService } from './admin/sso.service.js';
 import { StatsService } from './admin/stats.service.js';
@@ -41,6 +43,7 @@ import { InboxController } from './inbox.controller.js';
 import { InboxProcessor } from './inbox.processor.js';
 import { InboxService } from './inbox.service.js';
 import { MaintenanceService } from './maintenance.service.js';
+import { MetricsService } from './metrics.service.js';
 import { MicrosoftService } from './microsoft.service.js';
 import { NotifyController } from './notify.controller.js';
 import { NotifyService } from './notify.service.js';
@@ -97,6 +100,7 @@ function createPool(config?: PoolConfig) {
     FirebaseController,
     MicrosoftController,
     SsoController,
+    TwoFactorController,
     AlertsController,
     AlertingController,
     SendGridWebhookController,
@@ -110,6 +114,7 @@ function createPool(config?: PoolConfig) {
     },
     ApiKeyGuard,
     AuthService,
+    TwoFactorService,
     SsoService,
     SessionGuard,
     AccountsService,
@@ -124,6 +129,7 @@ function createPool(config?: PoolConfig) {
     SendingService,
     FcmService,
     FirebaseSetupService,
+    MetricsService,
     MicrosoftService,
     NotifyService,
     InboxService,

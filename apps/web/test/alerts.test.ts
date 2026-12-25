@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { delay, describeRule, endOf, gapIn, nextStep } from '@/lib/alerts';
+import { delay, describeRule, gapIn } from '@/lib/alert-rules';
+import { nextStep } from '@/lib/alert-steps';
+import { endOf } from '@/lib/alerts';
 import { deviceName, subscribeToAlerts } from '@/lib/alert-push';
 import type { Alert, Alerting, AlertRule } from '@/lib/types';
 

@@ -1,12 +1,14 @@
 'use client';
 
-import { type ReactNode, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Field, FormError, keepValues } from '@/components/form';
 import { Link } from '@/components/link';
-import { plural } from '@/lib/format';
 import { saveRule } from '@/lib/alert-actions';
-import { channelKindName, delay, describeRule, LEVELS, levelOf } from '@/lib/alerts';
+import { channelKindName, delay, describeRule } from '@/lib/alert-rules';
+import { levelOf, LEVELS } from '@/lib/alerts';
+import { plural } from '@/lib/format';
 import type { AlertChannel, AlertRule, AlertRuleInput, Role } from '@/lib/types';
+import { Choice, Group, Pick } from './choices';
 
 const DELAYS = [0, 15, 30, 60];
 const REPEATS = [15, 30, 60, 240];
@@ -239,65 +241,5 @@ export function RuleForm({ apps, roles, users, channels, rule }: Props) {
         <span role="status">{saved && !pending && 'Enregistré.'}</span>
       </div>
     </form>
-  );
-}
-
-function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return (
-    <fieldset className="picks">
-      <legend>{title}</legend>
-      {note && <p className="hint">{note}</p>}
-      {children}
-    </fieldset>
-  );
-}
-
-interface PickProps {
-  type: 'checkbox' | 'radio';
-  /** Réunit les choix qui s'excluent. */
-  group?: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  name: string;
-  note?: string;
-}
-
-function Pick({ type, group, checked, onChange, name, note }: PickProps) {
-  return (
-    <label className="pick">
-      <input
-        type={type}
-        name={group}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span>
-        <strong>{name}</strong>
-        {note && <small>{note}</small>}
-      </span>
-    </label>
-  );
-}
-
-interface ChoiceProps {
-  id: string;
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  options: [number, string][];
-}
-
-function Choice({ id, label, value, onChange, options }: ChoiceProps) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {options.map(([option, name]) => (
-          <option key={option} value={option}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }

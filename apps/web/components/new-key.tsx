@@ -1,4 +1,4 @@
-import { CopyBlock } from './copy-block';
+import { CopyBlock } from '@/components/copy-block';
 
 /** La clé en clair, affichée une seule fois, prête à coller dans la config de l'app. */
 export function NewKey({ value, notifyUrl }: { value: string; notifyUrl: string }) {

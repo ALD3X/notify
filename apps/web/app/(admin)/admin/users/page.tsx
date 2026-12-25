@@ -2,7 +2,7 @@ import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { Table } from '@/components/table';
 import { getRoles, getSession, getUsers } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format-date';
 import type { User } from '@/lib/types';
 
 interface LastSeenProps {

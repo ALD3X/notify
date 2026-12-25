@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { mutate, type Result } from './api';
+import { mutate, type Result } from './api-call';
 import type { RegistrationInput } from './types';
 
 /** L'inscription change la page de chaque app : elles proposent ou non Microsoft 365. */

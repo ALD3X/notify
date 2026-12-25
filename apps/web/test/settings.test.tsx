@@ -3,13 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { HoursForm } from '@/app/(admin)/apps/[id]/settings/hours-form';
 import { KeyManager } from '@/app/(admin)/apps/[id]/settings/key-manager';
-import { createKey, revokeKey, saveHours } from '@/lib/app-actions';
+import { createKey, revokeKey } from '@/lib/app-actions';
+import { saveHours } from '@/lib/sending-actions';
 
-vi.mock('@/lib/app-actions', () => ({
-  createKey: vi.fn(),
-  revokeKey: vi.fn(),
-  saveHours: vi.fn(),
-}));
+vi.mock('@/lib/app-actions', () => ({ createKey: vi.fn(), revokeKey: vi.fn() }));
+vi.mock('@/lib/sending-actions', () => ({ saveHours: vi.fn() }));
 
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 const all = { write: true, delete: true };

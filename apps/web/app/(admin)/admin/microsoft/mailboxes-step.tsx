@@ -2,7 +2,8 @@
 
 import { Building2, UsersRound } from 'lucide-react';
 import { useState } from 'react';
-import { Choice, ExternalButton, Step, Todo } from '@/components/assistant';
+import { Choice, Todo } from '@/components/assistant-choice';
+import { ExternalButton, Step } from '@/components/assistant-step';
 import { CopyBlock } from '@/components/copy-block';
 import { TextArea } from '@/components/form';
 import { ENTRA_URL, exchangeCommands, GROUP, OBJECT_ID, readList } from '@/lib/microsoft';

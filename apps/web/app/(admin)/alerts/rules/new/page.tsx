@@ -1,6 +1,6 @@
 import { Panel } from '@/components/page';
 import { getAlerting, getApps, getRoles, getUsers } from '@/lib/api';
-import { RuleForm } from '../rule-form';
+import { RuleForm } from '@/app/(admin)/alerts/rules/rule-form';
 
 export default async function NewRulePage() {
   const [apps, roles, users, { channels }] = await Promise.all([

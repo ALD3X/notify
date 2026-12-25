@@ -1,19 +1,21 @@
 import { Link } from '@/components/link';
 import type { ReactNode } from 'react';
-import { bucketName, formatCount, formatPoint } from '@/lib/format';
+import { formatCount } from '@/lib/format';
+import { bucketName, formatPoint } from '@/lib/format-date';
 import { isPreset, type Period, withQuery } from '@/lib/period';
 import type { Point, Stats } from '@/lib/types';
-import { CausesPanel } from './causes-panel';
-import { ChannelPanels } from './channel-panels';
-import { EventsPanel } from './events-panel';
-import { HoursPanel } from './hours-panel';
-import { Kpis, Legend } from './kpis';
-import { Panel } from './page';
-import { RouteMap } from './route-map';
-import { SendTable } from './send-table';
-import { Table } from './table';
-import { TimeChart } from './time-chart';
-import { UsersPanel } from './users-panel';
+import { CausesPanel } from '@/components/causes-panel';
+import { ChannelPanels } from '@/components/channel-panels';
+import { EventsPanel } from '@/components/events-panel';
+import { HoursPanel } from '@/components/hours-panel';
+import { Kpis } from '@/components/kpis';
+import { Legend } from '@/components/legend';
+import { Panel } from '@/components/page';
+import { RouteMap } from '@/components/route-map';
+import { SendTable } from '@/components/send-table';
+import { Table } from '@/components/table';
+import { TimeChart } from '@/components/time-chart';
+import { UsersPanel } from '@/components/users-panel';
 
 /** Additionne les courbes de plusieurs apps, qui ont toutes les mêmes points. */
 const sum = (series: Point[][]): Point[] =>

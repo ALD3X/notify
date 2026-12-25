@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { appPath, mutate, type Result } from './api';
+import { appPath, mutate, type Result } from './api-call';
 
 const firebasePath = (id: string) => `${appPath(id)}/firebase`;
 

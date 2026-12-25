@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { invite, removeUser } from '@/lib/account-actions';
-import { mutate } from '@/lib/api';
+import { mutate } from '@/lib/api-call';
 
 const request = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock('next/headers', () => ({ headers: async () => request.headers }));
@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({
     throw new Error(`redirection ${path}`);
   },
 }));
-vi.mock('@/lib/api', () => ({ mutate: vi.fn() }));
+vi.mock('@/lib/api-call', () => ({ mutate: vi.fn() }));
 
 const form = new FormData();
 form.set('email', ' lea@exemple.fr ');

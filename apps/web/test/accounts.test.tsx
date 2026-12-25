@@ -5,11 +5,13 @@ import { RoleForm } from '@/app/(admin)/admin/roles/role-form';
 import { RolesForm } from '@/app/(admin)/admin/users/[email]/roles-form';
 import { InviteForm } from '@/app/(admin)/admin/users/new/invite-form';
 import { InvitationForm } from '@/app/invitation/invitation-form';
-import { invite, saveRole, saveRoles } from '@/lib/account-actions';
+import { invite, saveRoles } from '@/lib/account-actions';
+import { saveRole } from '@/lib/role-actions';
 import { acceptInvitation, readInvitation } from '@/lib/session-actions';
 import type { Permission, Right, Role } from '@/lib/types';
 
-vi.mock('@/lib/account-actions', () => ({ invite: vi.fn(), saveRole: vi.fn(), saveRoles: vi.fn() }));
+vi.mock('@/lib/account-actions', () => ({ invite: vi.fn(), saveRoles: vi.fn() }));
+vi.mock('@/lib/role-actions', () => ({ saveRole: vi.fn() }));
 vi.mock('@/lib/session-actions', () => ({ acceptInvitation: vi.fn(), readInvitation: vi.fn() }));
 
 const on = (app: string | null, ...rights: Right[]): Permission => ({

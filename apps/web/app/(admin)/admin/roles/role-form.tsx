@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { Field, FormError, keepValues } from '@/components/form';
 import { Table } from '@/components/table';
-import { saveRole } from '@/lib/account-actions';
+import { saveRole } from '@/lib/role-actions';
 import { RIGHTS } from '@/lib/rights';
 import type { Permission, Right, Role } from '@/lib/types';
 

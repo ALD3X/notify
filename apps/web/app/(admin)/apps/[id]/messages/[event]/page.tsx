@@ -4,7 +4,7 @@ import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
 import { Panel } from '@/components/page';
 import { getApp, getVersions, preview } from '@/lib/api';
-import { formatMoment } from '@/lib/format';
+import { formatMoment } from '@/lib/format-date';
 
 export default async function MessagePage({
   params,

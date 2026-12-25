@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { mutate, type Result } from './api';
+import { mutate, type Result } from './api-call';
 import { keep } from './session';
 import { callbackUrl, SSO_COOKIE, SSO_SECONDS } from './sso';
 import type { SsoGroup, SsoInput } from './types';

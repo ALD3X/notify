@@ -5,19 +5,19 @@ import { Devices } from '@/app/(admin)/account/devices';
 import { RuleForm } from '@/app/(admin)/alerts/rules/rule-form';
 import { Channels } from '@/app/(admin)/alerts/settings/channels';
 import { AlertActions } from '@/components/alert-actions';
-import { addChannel, addDevice, changeAlert, saveRule, testChannel } from '@/lib/alert-actions';
+import { changeAlert, saveRule } from '@/lib/alert-actions';
+import { addChannel, testChannel } from '@/lib/alert-channel-actions';
+import { addDevice } from '@/lib/alert-device-actions';
 import { subscribeToAlerts } from '@/lib/alert-push';
 import type { Alert, AlertChannel, AlertRule, Role } from '@/lib/types';
 
-vi.mock('@/lib/alert-actions', () => ({
+vi.mock('@/lib/alert-channel-actions', () => ({
   addChannel: vi.fn(),
-  addDevice: vi.fn(),
-  changeAlert: vi.fn(),
   removeChannel: vi.fn(),
-  removeDevice: vi.fn(),
-  saveRule: vi.fn(),
   testChannel: vi.fn(),
 }));
+vi.mock('@/lib/alert-device-actions', () => ({ addDevice: vi.fn(), removeDevice: vi.fn() }));
+vi.mock('@/lib/alert-actions', () => ({ changeAlert: vi.fn(), saveRule: vi.fn() }));
 vi.mock('@/lib/alert-push', () => ({ subscribeToAlerts: vi.fn() }));
 
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));

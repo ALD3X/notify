@@ -1,12 +1,14 @@
 import Form from 'next/form';
 import { Link } from '@/components/link';
-import { Field, Select } from '@/components/form';
+import { Field } from '@/components/form';
+import { Select } from '@/components/select';
 import { Panel } from '@/components/page';
 import { PageProgress } from '@/components/page-progress';
 import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
 import { Toolbar } from '@/components/toolbar';
-import { getApps, getLog, type LogFilters } from '@/lib/api';
+import { getApps } from '@/lib/api';
+import { getLog, type LogFilters } from '@/lib/api-log';
 import { channelName } from '@/lib/format';
 import { type Params, readPeriod, withQuery } from '@/lib/period';
 

@@ -4,11 +4,11 @@ import { expect, test, vi } from 'vitest';
 import { PausedActions } from '@/components/paused-actions';
 import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
-import { discardWaiting, resend, sendNow, setPaused } from '@/lib/app-actions';
+import { discardWaiting, resend, sendNow, setPaused } from '@/lib/sending-actions';
 import type { Send } from '@/lib/types';
 import { send } from './fixtures';
 
-vi.mock('@/lib/app-actions', () => ({
+vi.mock('@/lib/sending-actions', () => ({
   discardWaiting: vi.fn(),
   resend: vi.fn(),
   sendNow: vi.fn(),

@@ -1,6 +1,6 @@
 'use client';
 
-import { Step } from '@/components/assistant';
+import { Step } from '@/components/assistant-step';
 import { findApp } from '@/lib/push';
 import { ConfigFile } from './config-file';
 import { PushTest } from './push-test';

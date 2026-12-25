@@ -2,7 +2,7 @@
 
 import { CircleCheck } from 'lucide-react';
 import { useState, useTransition } from 'react';
-import { Step } from '@/components/assistant';
+import { Step } from '@/components/assistant-step';
 import { FormError } from '@/components/form';
 import { startTrial } from '@/lib/sso-actions';
 import { type Outcome, OUTCOMES } from '@/lib/sso-providers';

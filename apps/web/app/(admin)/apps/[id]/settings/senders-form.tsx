@@ -1,7 +1,7 @@
 'use client';
 
 import { FormError, keepValues, TextArea } from '@/components/form';
-import { saveSenders } from '@/lib/app-actions';
+import { saveSenders } from '@/lib/sender-actions';
 import { useFormAction } from '@/lib/use-form-action';
 
 /** Réservé aux administrateurs : écrire au nom d'une personne engage l'entreprise. */

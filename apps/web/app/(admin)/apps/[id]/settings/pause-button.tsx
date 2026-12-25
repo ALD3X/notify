@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { FormError } from '@/components/form';
-import { setPaused } from '@/lib/app-actions';
+import { setPaused } from '@/lib/sending-actions';
 
 export function PauseButton({ app }: { app: string }) {
   const [error, setError] = useState<string>();

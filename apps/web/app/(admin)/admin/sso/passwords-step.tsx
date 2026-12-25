@@ -2,7 +2,8 @@
 
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { useState, useTransition } from 'react';
-import { Choice, Step } from '@/components/assistant';
+import { Choice } from '@/components/assistant-choice';
+import { Step } from '@/components/assistant-step';
 import { requireSso } from '@/lib/sso-actions';
 import type { SsoLink } from '@/lib/types';
 

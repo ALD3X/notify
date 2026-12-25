@@ -1,21 +1,23 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
+import { delay } from '@/lib/alert-rules';
+import { saveMessage } from '@/lib/message-actions';
+import { notifySnippet } from '@/lib/snippet';
+import type { Hours, Message } from '@/lib/types';
+import { usePreview } from '@/lib/use-preview';
+import { findVariables } from '@/lib/variables';
 import { CopyBlock } from '@/components/copy-block';
 import { DeleteMessage } from '@/components/delete-message';
-import { Check, Field, FormError, keepValues, TextArea } from '@/components/form';
+import { Check, Field, FormError, keepValues } from '@/components/form';
 import { Link } from '@/components/link';
+import { type Draft, same, toDraft, toMessage } from '@/components/message-draft';
+import { Channel, EmailFields, ShortFields } from '@/components/message-fields';
 import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
 import { MessageVersions, type PastVersion } from '@/components/message-versions';
 import { Panel } from '@/components/page';
-import { delay } from '@/lib/alerts';
-import { saveMessage } from '@/lib/app-actions';
-import { notifySnippet } from '@/lib/snippet';
-import type { Content, EmailInput, Format, Group, Hours, Message, MessageInput } from '@/lib/types';
-import { usePreview } from '@/lib/use-preview';
-import { findVariables } from '@/lib/variables';
 
 interface Props {
   app: string;
@@ -33,64 +35,7 @@ interface Props {
   canDelete?: boolean;
 }
 
-const NEW_EMAIL: EmailInput = { title: '', body: '', format: 'text', button: null };
-const EMPTY: Content = { title: '', body: '' };
-const NEW_GROUP: Group = { minutes: 15, title: '' };
 const DELAYS = [5, 10, 15, 30, 60, 120, 240, 1440];
-
-/** Ce que contient le formulaire. Un canal décoché garde son texte, au cas où. */
-interface Draft {
-  anytime: boolean;
-  link: string;
-  /** La personne peut le refuser, sous ce nom. */
-  optional: boolean;
-  label: string;
-  grouped: boolean;
-  group: Group;
-  emailOn: boolean;
-  email: EmailInput;
-  pushOn: boolean;
-  push: Content;
-  inboxOn: boolean;
-  inbox: Content;
-}
-
-const toDraft = (message?: MessageInput): Draft => ({
-  anytime: message?.anytime ?? false,
-  link: message?.link ?? '',
-  optional: Boolean(message?.label),
-  label: message?.label ?? '',
-  grouped: Boolean(message?.group),
-  group: message?.group ?? NEW_GROUP,
-  emailOn: !message || message.email !== null,
-  email: message?.email ?? NEW_EMAIL,
-  pushOn: Boolean(message?.push),
-  push: message?.push ?? EMPTY,
-  inboxOn: Boolean(message?.inbox),
-  inbox: message?.inbox ?? EMPTY,
-});
-
-/** Le message à enregistrer, sans ce que l'API ignorerait. */
-const toMessage = ({ email, ...draft }: Draft): MessageInput => ({
-  anytime: draft.anytime,
-  link: draft.link.trim() || null,
-  label: (draft.optional && draft.label.trim()) || null,
-  // La cloche ne dérange pas : elle montre chaque message.
-  group: draft.grouped && (draft.emailOn || draft.pushOn) ? draft.group : null,
-  email: draft.emailOn
-    ? { ...email, button: (email.format === 'text' && email.button?.trim()) || null }
-    : null,
-  push: draft.pushOn ? draft.push : null,
-  inbox: draft.inboxOn ? draft.inbox : null,
-});
-
-const same = (a: MessageInput, b: MessageInput) =>
-  Object.entries(a).every(([key, value]) => {
-    const other = b[key as keyof MessageInput];
-    return JSON.stringify(sorted(value)) === JSON.stringify(sorted(other));
-  });
-const sorted = (value: unknown) =>
-  value && typeof value === 'object' ? Object.entries(value).sort() : value;
 
 export function MessageEditor({
   app,
@@ -354,120 +299,6 @@ export function MessageEditor({
           )}
         </>
       )}
-    </>
-  );
-}
-
-interface ChannelProps {
-  name: string;
-  on: boolean;
-  onToggle: (on: boolean) => void;
-  children: ReactNode;
-}
-
-function Channel({ name, on, onToggle, children }: ChannelProps) {
-  return (
-    <fieldset>
-      <legend>
-        <label className="check">
-          <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} />
-          {name}
-        </label>
-      </legend>
-      {on && children}
-    </fieldset>
-  );
-}
-
-interface EmailFieldsProps {
-  email: EmailInput;
-  onChange: (email: EmailInput) => void;
-}
-
-function EmailFields({ email, onChange }: EmailFieldsProps) {
-  const simple = email.format === 'text';
-  return (
-    <>
-      <Field
-        id="emailTitle"
-        label="Objet"
-        placeholder="Commande {{numero}} expédiée"
-        maxLength={200}
-        value={email.title}
-        onChange={(e) => onChange({ ...email, title: e.target.value })}
-        required
-      />
-      <div className="field">
-        <label htmlFor="emailFormat">Mise en forme</label>
-        <select
-          id="emailFormat"
-          value={email.format}
-          onChange={(e) => onChange({ ...email, format: e.target.value as Format })}
-        >
-          <option value="text">Texte simple, habillé aux couleurs de l&apos;app</option>
-          <option value="html">HTML, envoyé tel quel</option>
-        </select>
-      </div>
-      <TextArea
-        id="emailBody"
-        label={simple ? 'Contenu' : 'Contenu HTML'}
-        hint={
-          simple
-            ? '**gras**, [un lien](https://boutique.fr), - pour une liste, # pour un titre.'
-            : undefined
-        }
-        className={simple ? 'prose' : undefined}
-        rows={9}
-        spellCheck={simple}
-        placeholder={simple ? 'Bonjour {{prenom}},' : '<p>Bonjour {{prenom}},</p>'}
-        value={email.body}
-        onChange={(e) => onChange({ ...email, body: e.target.value })}
-        required
-      />
-      {simple && (
-        <Field
-          id="emailButton"
-          label="Bouton (facultatif)"
-          hint="Il ouvre la page indiquée plus bas."
-          placeholder="Suivre mon colis"
-          maxLength={60}
-          value={email.button ?? ''}
-          onChange={(e) => onChange({ ...email, button: e.target.value })}
-          autoComplete="off"
-        />
-      )}
-    </>
-  );
-}
-
-interface ShortFieldsProps {
-  id: 'push' | 'inbox';
-  content: Content;
-  onChange: (content: Content) => void;
-}
-
-/** Un titre et une phrase, pour un push ou pour la cloche. */
-function ShortFields({ id, content, onChange }: ShortFieldsProps) {
-  return (
-    <>
-      <Field
-        id={`${id}Title`}
-        label="Titre"
-        placeholder="Colis expédié"
-        maxLength={100}
-        value={content.title}
-        onChange={(e) => onChange({ ...content, title: e.target.value })}
-        required
-      />
-      <Field
-        id={`${id}Body`}
-        label="Texte"
-        placeholder="La commande {{numero}} est en route."
-        maxLength={1000}
-        value={content.body}
-        onChange={(e) => onChange({ ...content, body: e.target.value })}
-        required
-      />
     </>
   );
 }

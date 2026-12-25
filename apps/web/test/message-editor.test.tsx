@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
-import { previewMessage, readVersion, saveMessage } from '@/lib/app-actions';
+import { previewMessage, readVersion, saveMessage } from '@/lib/message-actions';
 import type { Preview } from '@/lib/types';
 import { message } from './fixtures';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
-vi.mock('@/lib/app-actions', () => ({
+vi.mock('@/lib/message-actions', () => ({
   previewMessage: vi.fn(),
   readVersion: vi.fn(),
   saveMessage: vi.fn(),

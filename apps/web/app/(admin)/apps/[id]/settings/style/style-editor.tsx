@@ -5,7 +5,7 @@ import { FileDrop } from '@/components/file-drop';
 import { Field, FormError, keepValues, TextArea } from '@/components/form';
 import { MessagePreview } from '@/components/message-preview';
 import { Panel } from '@/components/page';
-import { saveStyle } from '@/lib/app-actions';
+import { saveStyle } from '@/lib/message-actions';
 import type { AppDetails, PreviewInput, Style } from '@/lib/types';
 import { usePreview } from '@/lib/use-preview';
 

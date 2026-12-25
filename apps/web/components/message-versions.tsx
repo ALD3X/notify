@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { FormError } from '@/components/form';
-import { readVersion } from '@/lib/app-actions';
+import { readVersion } from '@/lib/message-actions';
 import type { MessageInput } from '@/lib/types';
 
 export interface PastVersion {

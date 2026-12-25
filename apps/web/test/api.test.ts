@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { getApp, getStats, mutate } from '@/lib/api';
+import { getApp } from '@/lib/api';
+import { mutate } from '@/lib/api-call';
+import { getStats } from '@/lib/api-log';
 
 const session = vi.hoisted(() => ({ token: 'jeton' as string | undefined }));
 vi.mock('next/headers', () => ({

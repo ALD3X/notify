@@ -2,9 +2,10 @@
 
 import { Mail, Send } from 'lucide-react';
 import { useState } from 'react';
-import { Choice } from '@/components/assistant';
-import { FormError, keepValues, SenderFields } from '@/components/form';
-import { updateSender } from '@/lib/app-actions';
+import { Choice } from '@/components/assistant-choice';
+import { FormError, keepValues } from '@/components/form';
+import { SenderFields } from '@/components/sender-fields';
+import { updateSender } from '@/lib/sender-actions';
 import type { AppDetails, Provider } from '@/lib/types';
 import { useFormAction } from '@/lib/use-form-action';
 

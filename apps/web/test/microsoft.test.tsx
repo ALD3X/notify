@@ -6,13 +6,13 @@ import { RemoveRegistration } from '@/app/(admin)/admin/microsoft/remove-registr
 import { SenderForm } from '@/app/(admin)/apps/[id]/settings/sender-form';
 import { ChannelPanels } from '@/components/channel-panels';
 import { SendTable } from '@/components/send-table';
-import { updateSender } from '@/lib/app-actions';
+import { updateSender } from '@/lib/sender-actions';
 import { daysLeft, exchangeCommands, readList } from '@/lib/microsoft';
 import { removeRegistration, saveRegistration, sendTestMail } from '@/lib/microsoft-actions';
 import type { Microsoft, Stats, Totals } from '@/lib/types';
 import { app, send } from './fixtures';
 
-vi.mock('@/lib/app-actions', () => ({ updateSender: vi.fn() }));
+vi.mock('@/lib/sender-actions', () => ({ updateSender: vi.fn() }));
 vi.mock('@/lib/microsoft-actions', () => ({
   saveRegistration: vi.fn(),
   removeRegistration: vi.fn(),

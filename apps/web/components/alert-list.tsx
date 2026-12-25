@@ -1,7 +1,8 @@
 import { AlertActions } from '@/components/alert-actions';
 import { Link } from '@/components/link';
 import { endOf, levelOf, SERVICE } from '@/lib/alerts';
-import { formatCount, formatDateTime, formatDuration, keepQuotes } from '@/lib/format';
+import { formatCount, formatDuration, keepQuotes } from '@/lib/format';
+import { formatDateTime } from '@/lib/format-date';
 import type { Alert } from '@/lib/types';
 
 /** Depuis quand, combien de fois, et où ça en est. */

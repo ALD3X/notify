@@ -2,7 +2,7 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { mutate, SESSION_COOKIE } from './api';
+import { mutate, SESSION_COOKIE } from './api-call';
 import { openSession, post } from './session';
 
 const NO_ANSWER = 'Le service de notifications ne répond pas.';

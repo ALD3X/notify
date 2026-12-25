@@ -2,14 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { mutate, type Result } from './api';
+import type { AlertRuleInput } from '@/lib/types';
+import { mutate } from './api-call';
 import { text } from './form-data';
-import type { AlertRuleInput } from './types';
 
-type FormState = { error?: string; saved?: boolean };
+export type FormState = { error?: string; saved?: boolean };
 
 // Le nombre d'alertes en attente s'affiche dans la navigation, sur toutes les pages.
-const refresh = () => revalidatePath('/', 'layout');
+export const refresh = () => revalidatePath('/', 'layout');
 
 export async function changeAlert(
   id: string,
@@ -60,47 +60,4 @@ export async function saveSettings(
 export async function sendTestEmail(): Promise<FormState> {
   const res = await mutate('POST', '/alerting/settings/test', undefined, 20_000);
   return res.ok ? { saved: true } : { error: res.error };
-}
-
-export async function addChannel(_previous: FormState, form: FormData): Promise<FormState> {
-  const res = await mutate('POST', '/alerting/channels', {
-    name: text(form, 'name'),
-    kind: text(form, 'kind'),
-    url: text(form, 'url'),
-  });
-  if (!res.ok) return { error: res.error };
-  refresh();
-  return { saved: true };
-}
-
-export async function testChannel(id: string): Promise<FormState> {
-  const res = await mutate('POST', `/alerting/channels/${id}/test`);
-  return res.ok ? { saved: true } : { error: res.error };
-}
-
-export async function removeChannel(id: string): Promise<FormState> {
-  const res = await mutate('DELETE', `/alerting/channels/${id}`);
-  if (!res.ok) return { error: res.error };
-  refresh();
-  return { saved: true };
-}
-
-export interface NewDevice {
-  name: string;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-}
-
-export async function addDevice(device: NewDevice): Promise<Result<{ id: string }>> {
-  const res = await mutate<{ id: string }>('POST', '/account/devices', device);
-  if (res.ok) revalidatePath('/account');
-  return res;
-}
-
-export async function removeDevice(id: string): Promise<FormState> {
-  const res = await mutate('DELETE', `/account/devices/${id}`);
-  if (!res.ok) return { error: res.error };
-  revalidatePath('/account');
-  return { saved: true };
 }

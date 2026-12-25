@@ -5,7 +5,7 @@ import { FileDrop } from '@/components/file-drop';
 import { FormError } from '@/components/form';
 import { Link } from '@/components/link';
 import { Table } from '@/components/table';
-import { compareMessages, importMessages } from '@/lib/app-actions';
+import { compareMessages, importMessages } from '@/lib/message-actions';
 import { plural } from '@/lib/format';
 import type { Comparison, MessagesFile } from '@/lib/types';
 

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { FormError } from '@/components/form';
-import { deleteMessage } from '@/lib/app-actions';
+import { deleteMessage } from '@/lib/message-actions';
 
 export function DeleteMessage({ app, event }: { app: string; event: string }) {
   const [error, setError] = useState<string>();

@@ -1,7 +1,8 @@
 'use client';
 
 import { type KeyboardEvent, type PointerEvent, useState } from 'react';
-import { formatCount, formatPoint, formatTick } from '@/lib/format';
+import { formatCount } from '@/lib/format';
+import { formatPoint, formatTick } from '@/lib/format-date';
 import type { Bucket, Point } from '@/lib/types';
 
 type Series = 'email' | 'push' | 'failed';

@@ -2,7 +2,8 @@
 
 import { Globe, Smartphone, TabletSmartphone } from 'lucide-react';
 import { useState, useTransition } from 'react';
-import { Choice, Step } from '@/components/assistant';
+import { Choice } from '@/components/assistant-choice';
+import { Step } from '@/components/assistant-step';
 import { Field } from '@/components/form';
 import { findApp } from '@/lib/push';
 import { type Devices, registerDevices } from '@/lib/push-actions';

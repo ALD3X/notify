@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { previewMessage } from './app-actions';
+import { previewMessage } from './message-actions';
 import type { Preview, PreviewInput } from './types';
 
 /** L'aperçu suit la saisie, avec un léger retard : c'est l'API qui le calcule. */

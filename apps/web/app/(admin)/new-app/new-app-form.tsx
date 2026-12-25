@@ -2,7 +2,8 @@
 
 import { Link } from '@/components/link';
 import { useActionState } from 'react';
-import { Field, FormError, SenderFields } from '@/components/form';
+import { Field, FormError } from '@/components/form';
+import { SenderFields } from '@/components/sender-fields';
 import { NewKey } from '@/components/new-key';
 import { Panel } from '@/components/page';
 import { createApp } from '@/lib/app-actions';

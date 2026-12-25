@@ -3,9 +3,11 @@ import { AlertStatus } from '@/components/alert-list';
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { Table } from '@/components/table';
-import { deliveryName, levelOf, nextStep } from '@/lib/alerts';
+import { nextStep } from '@/lib/alert-steps';
+import { deliveryName, levelOf } from '@/lib/alerts';
 import { getAlert, getSession } from '@/lib/api';
-import { formatExact, keepQuotes } from '@/lib/format';
+import { keepQuotes } from '@/lib/format';
+import { formatExact } from '@/lib/format-date';
 import type { AlertDelivery } from '@/lib/types';
 
 const viaName = { email: 'Email', push: 'Push', channel: 'Salon' };

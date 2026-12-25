@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { getAlertDevices, getAlerting, getSession } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format-date';
 import { Channels } from './channels';
 import { SettingsForm } from './settings-form';
 

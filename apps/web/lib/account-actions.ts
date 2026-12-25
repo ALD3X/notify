@@ -2,15 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { mutate, type Result } from './api';
+import { mutate, type Result } from './api-call';
 import { text } from './form-data';
 import { origin } from './origin';
-import type { RoleInput } from './types';
 
 const userPath = (email: string) => `/users/${encodeURIComponent(email)}`;
 
 /** Les droits changent ce que montrent toutes les pages, navigation comprise. */
-const refresh = () => revalidatePath('/', 'layout');
+export const refresh = () => revalidatePath('/', 'layout');
 
 export interface NewLink {
   email: string;
@@ -67,27 +66,6 @@ export async function removeUser(email: string): Promise<{ error?: string }> {
   if (!res.ok) return { error: res.error };
   refresh();
   redirect('/admin/users');
-}
-
-/** Sans id, crée le rôle. */
-export async function saveRole(
-  id: string | undefined,
-  role: RoleInput,
-): Promise<{ error?: string; saved?: boolean }> {
-  const res = id
-    ? await mutate('PUT', `/roles/${id}`, role)
-    : await mutate('POST', '/roles', role);
-  if (!res.ok) return { error: res.error };
-  refresh();
-  if (!id) redirect('/admin/roles');
-  return { saved: true };
-}
-
-export async function deleteRole(id: string): Promise<{ error?: string }> {
-  const res = await mutate('DELETE', `/roles/${id}`);
-  if (!res.ok) return { error: res.error };
-  refresh();
-  redirect('/admin/roles');
 }
 
 export async function changePassword(

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { ExternalButton, Step, Todo } from '@/components/assistant';
+import { Todo } from '@/components/assistant-choice';
+import { ExternalButton, Step } from '@/components/assistant-step';
 import { Field } from '@/components/form';
 import { cloudMessagingUrl, findApp } from '@/lib/push';
 import { saveWebPushKey } from '@/lib/push-actions';

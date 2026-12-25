@@ -2,7 +2,7 @@
 
 import { CircleCheck } from 'lucide-react';
 import { useState, useTransition } from 'react';
-import { Step } from '@/components/assistant';
+import { Step } from '@/components/assistant-step';
 import { Field, FormError } from '@/components/form';
 import { sendTestMail } from '@/lib/microsoft-actions';
 import type { Microsoft } from '@/lib/types';

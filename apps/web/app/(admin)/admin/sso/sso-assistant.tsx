@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Assistant, useAssistant } from '@/components/assistant';
+import { Assistant } from '@/components/assistant';
+import { useAssistant } from '@/components/use-assistant';
 import { formatDay } from '@/lib/microsoft';
 import { type Outcome, type ProviderId, providerOf } from '@/lib/sso-providers';
 import type { Sso } from '@/lib/types';

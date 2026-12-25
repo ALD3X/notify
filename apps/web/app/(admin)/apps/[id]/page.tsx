@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { Panel } from '@/components/page';
 import { StatsView } from '@/components/stats-view';
 import { Toolbar } from '@/components/toolbar';
-import { getStats } from '@/lib/api';
+import { getStats } from '@/lib/api-log';
 import { comparedTo, readPeriod } from '@/lib/period';
 
 export default async function AppStatistics({

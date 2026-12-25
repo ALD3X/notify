@@ -1,11 +1,16 @@
 import { Link } from '@/components/link';
-import { Delta, Legend, PushStatus, sentOf } from '@/components/kpis';
+import { Delta } from '@/components/delta';
+import { Legend } from '@/components/legend';
+import { PushStatus } from '@/components/push-status';
+import { sentOf } from '@/components/rates';
 import { PageHeader, Panel } from '@/components/page';
 import { StatsView } from '@/components/stats-view';
 import { TimeChart } from '@/components/time-chart';
 import { Toolbar } from '@/components/toolbar';
-import { getApps, getSession, getStats } from '@/lib/api';
-import { bucketName, formatCount, formatDuration, formatShare } from '@/lib/format';
+import { getApps, getSession } from '@/lib/api';
+import { getStats } from '@/lib/api-log';
+import { formatCount, formatDuration, formatShare } from '@/lib/format';
+import { bucketName } from '@/lib/format-date';
 import { comparedTo, readPeriod, withQuery } from '@/lib/period';
 
 export default async function Overview({ searchParams }: PageProps<'/'>) {

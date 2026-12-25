@@ -1,8 +1,8 @@
 import { formatDuration, plural } from '@/lib/format';
 import type { Stats } from '@/lib/types';
-import { BarList } from './bar-list';
-import { sentOf, untrackedOf } from './kpis';
-import { Panel } from './page';
+import { BarList } from '@/components/bar-list';
+import { sentOf, untrackedOf } from '@/components/rates';
+import { Panel } from '@/components/page';
 
 const DELAYS = ['Moins de 1 s', 'De 1 à 5 s', 'De 5 à 30 s', 'De 30 s à 5 min', 'Plus de 5 min'];
 

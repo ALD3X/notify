@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { FormError } from '@/components/form';
-import { addDevice, removeDevice } from '@/lib/alert-actions';
+import { addDevice, removeDevice } from '@/lib/alert-device-actions';
 import { subscribeToAlerts } from '@/lib/alert-push';
 
 /** Retient lequel des appareils de la liste est celui-ci. */

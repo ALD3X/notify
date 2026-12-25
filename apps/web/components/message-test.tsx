@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Field, FormError } from '@/components/form';
-import { sendTest } from '@/lib/app-actions';
+import { sendTest } from '@/lib/message-actions';
 import { channelName } from '@/lib/format';
 import type { TestReport } from '@/lib/types';
 

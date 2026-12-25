@@ -53,16 +53,19 @@ interface TileProps {
   label: string;
   value: ReactNode;
   delta?: ReactNode;
+  /** Le premier chiffre, celui qu'on vient chercher. */
+  lead?: boolean;
   children?: ReactNode;
 }
 
-function Tile({ label, value, delta, children }: TileProps) {
+function Tile({ label, value, delta, lead, children }: TileProps) {
   return (
-    <div>
+    <div className={lead ? 'lead' : undefined}>
       <dt>{label}</dt>
       <dd>
-        <span className="value">{value}</span>
-        {delta}
+        <span className="value">
+          {value} {delta}
+        </span>
         <small>{children}</small>
       </dd>
     </div>
@@ -85,8 +88,18 @@ export function Kpis({ totals, previous, queue, tracking, timezone }: Stats) {
         label="Messages envoyés"
         value={formatCount(sent)}
         delta={<Delta now={sent} before={sentOf(previous)} />}
+        lead
       >
-        {plural(totals?.email ?? 0, 'email', 'emails')}, {formatCount(totals?.push ?? 0)} push
+        {sent > 0 && (
+          <span className="share" aria-hidden>
+            <i className="key-email" style={{ flexGrow: totals!.email }} />
+            <i className="key-push" style={{ flexGrow: totals!.push }} />
+          </span>
+        )}
+        <span className="legend">
+          <span className="key-email">{plural(totals?.email ?? 0, 'email', 'emails')}</span>
+          <span className="key-push">{formatCount(totals?.push ?? 0)} push</span>
+        </span>
       </Tile>
       <Tile
         label="Taux de réussite"

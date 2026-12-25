@@ -68,7 +68,7 @@
 }
 
 .rights tbody th {
-  background: none;
+  border-bottom-color: var(--grey-border);
   color: inherit;
   white-space: normal;
   overflow-wrap: anywhere;

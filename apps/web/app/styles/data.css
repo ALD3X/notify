@@ -18,48 +18,149 @@
   --key: var(--error);
 }
 
+/* Le chiffre qu'on vient chercher, en grand. Les autres se lisent comme un relevé. */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px; /* les traits entre les cases sont le fond qui dépasse */
-  overflow: hidden;
-  border: 1px solid var(--grey-border);
-  border-radius: var(--radius);
-  background: var(--grey-border);
+  grid-template-columns: 19rem minmax(0, 1fr);
+  gap: 0 4rem;
+  padding-block: 0.5rem 1rem;
 }
 
 .kpis div {
-  padding: 1.1rem 1.5rem 1.2rem;
-  background: var(--white);
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: 12rem 11rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 1.5rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--grey-border);
 }
 
-.kpis dt {
+.kpis .lead + div {
+  border-top: 0;
+}
+
+.kpis dd {
+  display: contents;
+}
+
+.kpis dt,
+.kpis small {
   color: var(--blue-grey);
 }
 
+.kpis small {
+  font-size: 0.875rem;
+}
+
 .kpis .value {
-  margin-right: 0.6rem;
-  font-size: 2rem;
+  font-size: 1.375rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
 
-.kpis small {
-  display: block;
-  min-height: 1.5em;
-  color: var(--blue-grey);
+.kpis .delta {
+  margin-left: 0.35rem;
   font-size: 0.875rem;
+}
+
+.kpis .lead {
+  grid-row: 1 / span 5;
+  grid-column: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding-block: 0.5rem 0;
+  border-top: 0;
+}
+
+.kpis .lead .value {
+  font: 500 4.25rem/1.05 var(--font-title);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.kpis .lead .delta {
+  font: 500 1rem/1 var(--font-text);
+  letter-spacing: 0;
+}
+
+.kpis .lead small {
+  margin-top: 1.1rem;
+}
+
+.share {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 0.6rem;
+}
+
+.share i {
+  flex-basis: 0;
+  height: 8px;
+  background: var(--key);
+}
+
+/* Le trajet des messages */
+
+.route svg {
+  display: block;
+  width: 100%;
+  min-width: 46rem;
+  height: auto;
+}
+
+.route path {
+  fill: color-mix(in srgb, var(--blue) 38%, var(--white));
+  mix-blend-mode: multiply;
+}
+
+.route path.push {
+  fill: color-mix(in srgb, var(--blue-grey) 38%, var(--white));
+}
+
+.route path.failed {
+  fill: color-mix(in srgb, var(--error) 55%, var(--white));
+}
+
+.route path:hover {
+  fill: var(--blue);
+}
+
+.route path.push:hover {
+  fill: var(--blue-grey);
+}
+
+.route path.failed:hover {
+  fill: var(--error);
+}
+
+.route rect {
+  fill: var(--blue-dark);
+}
+
+.route text {
+  fill: var(--blue-dark);
+  font: 500 14px var(--font-text);
+}
+
+.route tspan {
+  fill: var(--blue-grey);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.route [data-alert] rect,
+.route [data-alert] text,
+.route [data-alert] tspan {
+  fill: var(--error);
 }
 
 .delta {
   color: var(--blue-grey);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.kpis .delta {
-  font-weight: 500;
 }
 
 .delta[data-tone='good'] {
@@ -95,8 +196,8 @@
 
 .panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.5rem 3rem;
 }
 
 .bars {
@@ -132,7 +233,7 @@
   background: var(--key);
 }
 
-.panel > .bars + .hint {
+.panel-body > .bars + .hint {
   margin-top: 1rem;
 }
 
@@ -189,8 +290,11 @@
   vertical-align: middle;
 }
 
-.heatmap th {
+.heatmap tbody tr:hover > th {
   background: none;
+}
+
+.heatmap th {
   font-weight: 400;
 }
 
@@ -448,7 +552,7 @@ td {
 }
 
 th {
-  background: var(--grey-light);
+  border-bottom-color: var(--blue-dark);
   color: var(--blue-grey);
   font-weight: 500;
   white-space: nowrap;
@@ -456,6 +560,26 @@ th {
 
 tbody tr:last-child td {
   border-bottom: 0;
+}
+
+tbody tr:hover > * {
+  background-color: var(--grey-light);
+}
+
+/* Le texte d'un tableau s'aligne sur celui de la page. */
+th:first-child,
+td:first-child,
+.dense th:first-child,
+.dense td:first-child {
+  padding-left: 0;
+}
+
+td .badge {
+  margin-left: 0.5rem;
+}
+
+td .badge:first-child {
+  margin-left: 0;
 }
 
 .num {
@@ -547,11 +671,21 @@ summary:hover {
 
 @media (max-width: 56rem) {
   .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .kpis div {
-    padding: 0.9rem 1.1rem;
+  .kpis div,
+  .kpis .lead {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .kpis .lead {
+    padding-bottom: 1.25rem;
+  }
+
+  .kpis .lead + div {
+    border-top: 1px solid var(--grey-border);
   }
 
   .panels {
@@ -560,12 +694,17 @@ summary:hover {
 }
 
 @media (max-width: 40rem) {
-  .kpis .value {
-    font-size: 1.625rem;
+  .kpis div:not(.lead) {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .kpis .delta {
-    display: block;
+  .kpis div:not(.lead) small {
+    grid-column: 1 / -1;
+  }
+
+  /* Trop large pour un téléphone, qui a les mêmes chiffres par canal plus bas. */
+  .panel:has(> .panel-body > .route) {
+    display: none;
   }
 
   .figures {

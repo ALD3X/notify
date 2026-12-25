@@ -9,6 +9,7 @@ import { EventsPanel } from './events-panel';
 import { HoursPanel } from './hours-panel';
 import { Kpis, Legend } from './kpis';
 import { Panel } from './page';
+import { RouteMap } from './route-map';
 import { SendTable } from './send-table';
 import { Table } from './table';
 import { TimeChart } from './time-chart';
@@ -65,6 +66,7 @@ export function StatsView({ stats, period, app, children }: Props) {
   return (
     <>
       <Kpis {...stats} />
+      <RouteMap events={stats.events} app={app} />
 
       <Panel title={`Envois par ${by}`} aside={<Legend />}>
         <TimeChart

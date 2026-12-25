@@ -5,12 +5,12 @@ import { StatsView } from '@/components/stats-view';
 import { TimeChart } from '@/components/time-chart';
 import { Toolbar } from '@/components/toolbar';
 import { getApps, getSession, getStats } from '@/lib/api';
-import { bucketName, formatCount, formatDuration, formatShare, plural } from '@/lib/format';
+import { bucketName, formatCount, formatDuration, formatShare } from '@/lib/format';
 import { comparedTo, readPeriod, withQuery } from '@/lib/period';
 
 export default async function Overview({ searchParams }: PageProps<'/'>) {
   const period = readPeriod(await searchParams);
-  const [result, { waitingAlerts, createApps }, apps] = await Promise.all([
+  const [result, { createApps }, apps] = await Promise.all([
     getStats(period),
     getSession(),
     getApps(),
@@ -62,18 +62,12 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
   return (
     <>
       {header}
-      {waitingAlerts > 0 && (
-        <p className="waiting-alerts">
-          {plural(waitingAlerts, 'alerte attend', 'alertes attendent')} quelqu&apos;un.{' '}
-          <Link href="/alerts">{waitingAlerts < 2 ? "Voir l'alerte" : 'Voir les alertes'}</Link>
-        </p>
-      )}
       <Toolbar
         path="/"
         period={period}
         range={{ ...stats.period, timezone: stats.timezone }}
         at={stats.at}
-        note={`Évolutions par rapport ${comparedTo(period)}`}
+        note={`Comparé ${comparedTo(period)}`}
       />
       <StatsView stats={stats} period={period}>
         <Panel

@@ -46,7 +46,10 @@ test("la fin d'une période est exclue, dans le fuseau du dashboard", () => {
   // Minuit à Paris est à 23 h UTC la veille, en hiver
   expect(range('2026-12-22T23:00:00Z', '2026-12-23T23:00:00Z')).toBe('Le 23 déc. 2026');
   expect(range('2026-11-23T23:00:00Z', '2026-12-23T23:00:00Z')).toBe(
-    'Du 24 nov. 2026 au 23 déc. 2026',
+    'Du 24 nov. au 23 déc. 2026',
+  );
+  expect(range('2026-12-23T23:00:00Z', '2027-01-04T23:00:00Z')).toBe(
+    'Du 24 déc. 2026 au 4 janv. 2027',
   );
   expect(
     formatRange('2026-12-23T17:55:00Z', '2026-12-23T18:55:00Z', 'minute', 'Europe/Paris'),

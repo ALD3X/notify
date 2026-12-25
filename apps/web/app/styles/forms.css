@@ -147,7 +147,7 @@ p + .form-inline {
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   align-items: end;
   gap: 0.75rem 1rem;
   margin-bottom: 1.5rem;
@@ -312,9 +312,22 @@ p + .form-inline {
 
 .editor {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   align-items: start;
-  gap: 1.25rem;
+  gap: 1.25rem 4rem;
+}
+
+.editor > .panel {
+  padding-top: 0.5rem;
+  border-top: 0;
+}
+
+/* L'aperçu reste sous les yeux pendant qu'on écrit. */
+@media (min-width: 72rem) and (min-height: 50rem) {
+  .editor > .panel:last-child {
+    position: sticky;
+    top: 1rem;
+  }
 }
 
 .previews {

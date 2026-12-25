@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CircleCheck,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -14,6 +15,7 @@ import { Link } from '@/components/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { logout } from '@/lib/session-actions';
+import { plural } from '@/lib/format';
 import { readPeriod, withQuery } from '@/lib/period';
 import type { Session } from '@/lib/types';
 
@@ -124,13 +126,19 @@ export function AppShell({ apps, session, children }: Props) {
       </aside>
       <div>
         <header className="topbar">
+          <Link href="/alerts" className="state" data-alert={session.waitingAlerts > 0 || undefined}>
+            {session.waitingAlerts > 0 ? <TriangleAlert aria-hidden /> : <CircleCheck aria-hidden />}
+            {session.waitingAlerts > 0
+              ? `${plural(session.waitingAlerts, 'alerte attend', 'alertes attendent')} quelqu'un`
+              : 'Aucune alerte en attente'}
+          </Link>
           <Link href="/account" className="account">
             {session.email}
           </Link>
           <form action={logout}>
             <button type="submit" className="quiet">
               <LogOut aria-hidden />
-              Se déconnecter
+              <span>Se déconnecter</span>
             </button>
           </form>
         </header>

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { ExternalButton, Step, Todo } from '@/components/assistant';
 import { Field } from '@/components/form';
 import { cloudMessagingUrl, findApp } from '@/lib/push';
 import { saveWebPushKey } from '@/lib/push-actions';
-import { ExternalButton, Step, type StepProps, Todo } from './step';
+import type { StepProps } from './step';
 
 /** Les deux réglages que Google et Apple réservent à leur site. */
 export function ConsoleStep({ app, onBack, onNext }: StepProps) {

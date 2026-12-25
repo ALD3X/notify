@@ -1,11 +1,12 @@
 'use client';
 
-import { Globe, type LucideIcon, Smartphone, TabletSmartphone } from 'lucide-react';
-import { type ReactNode, useState, useTransition } from 'react';
+import { Globe, Smartphone, TabletSmartphone } from 'lucide-react';
+import { useState, useTransition } from 'react';
+import { Choice, Step } from '@/components/assistant';
 import { Field } from '@/components/form';
 import { findApp } from '@/lib/push';
 import { type Devices, registerDevices } from '@/lib/push-actions';
-import { Step, type StepProps } from './step';
+import type { StepProps } from './step';
 
 type Props = Omit<StepProps, 'onNext'> & { onNext: (devices: Devices) => void };
 
@@ -100,35 +101,5 @@ export function DevicesStep({ app, onBack, onNext }: Props) {
         </Choice>
       </div>
     </Step>
-  );
-}
-
-interface ChoiceProps {
-  icon: LucideIcon;
-  name: string;
-  description?: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  /** Ce qu'il faut préciser une fois la case cochée. */
-  children?: ReactNode;
-}
-
-function Choice({ icon: Icon, name, description, checked, onChange, children }: ChoiceProps) {
-  return (
-    <div className="choice" data-checked={checked || undefined}>
-      <label>
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.currentTarget.checked)}
-        />
-        <Icon aria-hidden />
-        <span>
-          <strong>{name}</strong>
-          {description && <small>{description}</small>}
-        </span>
-      </label>
-      {checked && children}
-    </div>
   );
 }

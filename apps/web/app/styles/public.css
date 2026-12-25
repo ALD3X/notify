@@ -1,0 +1,57 @@
+/* Les pages ouvertes par le lien d'un email. Elles portent le logo de l'app, pas la charte. */
+
+.public,
+.public form {
+  display: grid;
+  gap: 1rem;
+}
+
+.public {
+  width: min(100% - 2.5rem, 34rem);
+  margin-inline: auto;
+  padding-block: 3rem 4rem;
+}
+
+.public > img {
+  width: auto;
+  max-width: 12.5rem;
+  height: auto;
+  max-height: 3.75rem;
+  margin-bottom: 1rem;
+}
+
+.public > strong {
+  margin-bottom: 1rem;
+  font-size: 1.125rem;
+}
+
+.public button {
+  justify-self: start;
+}
+
+.public ul {
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.public li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 1rem 1.25rem;
+}
+
+.public li + li {
+  border-top: 1px solid var(--grey-border);
+}
+
+.public li strong {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+
+.public .check {
+  font-weight: 400;
+}

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { alone, LOCKS, transaction } from '../db.js';
-import { sendMail } from '../sendgrid.js';
+import { sendMail } from '../mail.js';
 import { ChannelsService } from './channels.service.js';
 import { type Notice, toEmail, toPush } from './compose.js';
 import { SettingsService } from './settings.service.js';

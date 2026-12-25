@@ -21,8 +21,10 @@ export interface Role extends RoleInput {
 export interface User {
   email: string;
   roles: string[];
-  /** Faux tant que la personne n'a pas choisi son mot de passe. */
+  /** Faux tant que la personne n'est jamais venue. */
   active: boolean;
+  /** Se connecte avec le compte de l'entreprise. */
+  sso: boolean;
   /** Fin de validité de son lien, s'il n'a pas encore servi. */
   invitedUntil: Date | null;
   lastLoginAt: Date | null;
@@ -44,7 +46,8 @@ export class AccountsService {
 
   async users(): Promise<User[]> {
     const { rows } = await this.db.query<User>(
-      `SELECT u.email, u.password_hash IS NOT NULL AS active,
+      `SELECT u.email, u.password_hash IS NOT NULL OR u.sso_subject IS NOT NULL AS active,
+         u.sso_subject IS NOT NULL AS sso,
          i.expires_at AS "invitedUntil", u.last_login_at AS "lastLoginAt",
          ARRAY(SELECT role_id::text FROM user_roles ur WHERE ur.email = u.email) AS roles
        FROM users u LEFT JOIN invitations i USING (email)
@@ -87,14 +90,17 @@ export class AccountsService {
     });
   }
 
-  /** L'ancien mot de passe cesse de fonctionner, et la personne est déconnectée partout. */
+  /**
+   * L'ancien mot de passe cesse de fonctionner, et la personne est déconnectée partout. Son
+   * compte d'entreprise se relie de nouveau à sa prochaine connexion.
+   */
   reset(author: string, email: string): Promise<Invitation> {
     if (author === email) {
       throw new ConflictException('Changez votre mot de passe depuis la page « Mon compte ».');
     }
     return this.change(author, async (tx) => {
       const { rowCount } = await tx.query(
-        'UPDATE users SET password_hash = NULL WHERE email = $1',
+        'UPDATE users SET password_hash = NULL, sso_subject = NULL WHERE email = $1',
         [email],
       );
       if (!rowCount) throw noUser(email);

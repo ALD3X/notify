@@ -10,6 +10,7 @@ import {
   sendTestPush,
 } from '@/lib/push-actions';
 import type { AppDetails, FirebaseApp } from '@/lib/types';
+import { app } from './fixtures';
 
 vi.mock('@/lib/browser-push', () => ({ registerBrowser: vi.fn(), onPushReceived: vi.fn() }));
 vi.mock('@/lib/push-actions', () => ({
@@ -22,25 +23,6 @@ vi.mock('@/lib/push-actions', () => ({
 
 const web: FirebaseApp = { platform: 'web', identifier: 'boutique', config: '{"appId":"1"}' };
 const android: FirebaseApp = { platform: 'android', identifier: 'fr.exemple.app', config: '{}' };
-
-const app: AppDetails = {
-  id: 'boutique',
-  senderName: 'Boutique',
-  senderEmail: 'no-reply@exemple.fr',
-  firebase: null,
-  otherProjects: [],
-  canSaveFirebaseKey: true,
-  dryRun: false,
-  devices: 0,
-  keys: [],
-  messages: [],
-  timezone: 'Europe/Paris',
-  waiting: 0,
-  pausedAt: null,
-  pausedBy: null,
-  hourlyLimit: null,
-  rights: { write: true, delete: true },
-};
 
 /** L'app avec un projet Firebase, et ce qui y est déjà prêt. */
 const linked = (apps: FirebaseApp[] = [], webPushKey: string | null = null): AppDetails => ({

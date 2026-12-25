@@ -10,7 +10,8 @@ interface Props {
   app: string;
   event: string;
   email: boolean;
-  push: boolean;
+  /** Un push ou la cloche : il faut dire à qui. */
+  user: boolean;
   data: Record<string, string>;
   /** Le test envoie la version enregistrée, pas le brouillon. */
   dirty: boolean;
@@ -20,11 +21,12 @@ const statuses = {
   sent: { label: 'Envoyé', badge: 'badge success' },
   failed: { label: 'Échec', badge: 'badge error' },
   skipped: { label: 'Non envoyé', badge: 'badge' },
+  refused: { label: 'Refusé', badge: 'badge' },
   queued: { label: 'Nouvel essai en attente', badge: 'badge warning' },
   canceled: { label: 'Annulé', badge: 'badge' },
 };
 
-export function MessageTest({ app, event, email, push, data, dirty }: Props) {
+export function MessageTest({ app, event, email, user, data, dirty }: Props) {
   const [report, setReport] = useState<TestReport>();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -56,10 +58,10 @@ export function MessageTest({ app, event, email, push, data, dirty }: Props) {
             required
           />
         )}
-        {push && (
+        {user && (
           <Field
             id="testUser"
-            label="Utilisateur (userId), pour le push"
+            label="Utilisateur (userId), pour le push et la cloche"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
             autoComplete="off"

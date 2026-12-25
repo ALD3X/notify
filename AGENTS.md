@@ -15,7 +15,8 @@ docker compose up -d postgres redis   # pour dev et test:integration
 pnpm dev                # API sur 3100, dashboard sur 3000
 pnpm build              # vérifie aussi les types du dashboard et de ses tests
 pnpm test               # tests unitaires, sans Docker
-pnpm test:integration   # API complète avec Postgres et Redis, environ une minute
+pnpm test:integration   # API complète avec Postgres et Redis, environ 30 secondes
+pnpm test:e2e           # dashboard et API ensemble, dans un navigateur, environ 40 secondes
 pnpm sync-versions      # après avoir changé .version ou .nvmrc
 ```
 
@@ -24,11 +25,17 @@ Un seul test :
 ```bash
 pnpm turbo run build --filter=api && pnpm --filter api exec node --test --test-name-pattern="DRY_RUN" test/unit/email.processor.test.mjs
 pnpm --filter web exec vitest run test/period.test.ts -t "30 jours"
+pnpm turbo run build && pnpm --filter e2e test:e2e -g "suspendue"
 ```
 
 - Les tests de l'API portent sur `dist/` : sans recompiler, ils testent l'ancien code.
-- Dans `apps/api/test/api.test.mjs`, les tests se suivent et partagent leurs données. Lance le
-  fichier entier.
+- Dans `apps/api/test/*.test.mjs`, les tests d'un fichier se suivent et partagent leurs données :
+  lance le fichier entier. Chaque fichier a sa base Postgres et sa base Redis, d'un numéro
+  différent (`start(n)`, dans `service.mjs`).
+- `e2e/service.ts` démarre tout pour les tests du navigateur, avec des doublures de SendGrid et du
+  fournisseur d'identité, et les données de la commande `demo`. Toute erreur dans la console du
+  navigateur fait échouer le test. Une nouvelle page s'ajoute à la liste de `pages.spec.ts`, qui
+  vérifie sa largeur et son accessibilité.
 - Il n'y a ni linter ni formateur.
 
 ## Architecture
@@ -40,6 +47,11 @@ envoient et enregistrent le résultat.
 
 - **Postgres fait foi, pas Redis.** Un job perdu est remis en file par `MaintenanceService` tant
   que la ligne est `queued`. Un worker ne traite donc que ce que `loadPending` lui rend.
+- **Contenu d'un message** : `fill.ts` remplit les variables à la demande de l'app, en protégeant
+  chaque valeur selon l'endroit où elle va. `email.ts` habille le texte simple (`markup.ts`) au
+  moment de l'envoi. L'aperçu du dashboard passe par les mêmes fonctions, jamais par une copie.
+- **Refus** (`opt_outs`) : une ligne par message et par canal refusés. Vérifié à la demande de
+  l'app, puis juste avant l'envoi. Sans effet sur un message sans `label`, qui part toujours.
 - **Pas de doublon** : unicité sur (app, `idempotencyKey`, canal). SendGrid n'a pas
   d'équivalent : sans réponse de sa part, un seul nouvel essai, d'où `accepted` et `unconfirmed`
   dans le job.
@@ -47,10 +59,19 @@ envoient et enregistrent le résultat.
   BullMQ refuserait de reprendre le même identifiant après une suspension ou un renvoi.
 - **L'ordre de passage** dépend de ce que l'app a déjà en attente (`priority` dans
   `notify.service.ts`) : un envoi en masse ne retarde pas les autres apps.
+- **Date de départ** : `send_at` est la date que demande l'app, `due_at` celle où le message peut
+  partir, horaires compris. BullMQ le garde jusque-là (`delay`), et `loadPending` vérifie encore
+  l'heure au dernier moment. Les calculs d'horaires sont dans `schedule.ts`, en SQL.
+- **Email de secours** (`mail.ts`) : une panne de SendGrid fait passer les emails par `SMTP_URL`
+  pendant une minute. Une erreur propre à un email (adresse ou expéditeur refusé) ne change pas de
+  serveur. `notifications.via` et `error` disent lesquels sont partis ainsi, et pourquoi.
 - **App suspendue** (`apps.paused_at`) : `/notify` accepte et enregistre, sans mettre en file.
   `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
   (10 essais espacés). Le message est affiché tel quel dans le dashboard.
+- **Cloche** (canal `inbox`) : rien à envoyer, la ligne est `sent` dès la demande. Elle ne passe par
+  sa file que pour attendre une date ou la reprise de l'app. Les statistiques la comptent à part
+  (`LEFT`, dans `stats.service.ts`).
 - **Clés Firebase** : celle du dashboard, chiffrée en base (`SecretBox`, liée à son app), passe
   avant le fichier `<FCM_DIR>/<app>.json`. Elle est relue à chaque envoi, donc remplaçable sans
   redémarrage.
@@ -58,7 +79,8 @@ envoient et enregistrent le résultat.
   Firebase pour chaque type d'appareil, et garde les fichiers de configuration en base. Chaque
   étape peut être relancée : `FirebaseProject` reprend ce qui existe déjà chez Google.
 - **Deux pools Postgres** : les KPI et le journal passent par `STATS_DB`, pour ne jamais prendre
-  les connexions des envois.
+  les connexions des envois. Des KPI longs à calculer servent à tous ceux qui les regardent
+  (`SharedResults`).
 
 **Alertes** (`apps/api/src/alerts`). `AlertsService` ouvre et ferme : une seule alerte ouverte par
 (app, `key`). `AlertWatcher` mesure chaque minute, `AlertDispatcher` compare les alertes aux règles
@@ -73,26 +95,32 @@ et envoie.
   l'efface pas.
 - `alone` (`db.ts`) réserve une tâche à un seul serveur à la fois.
 
-**Accès** : les apps ont une clé (`/notify`, `/devices`, `/alerts`), le dashboard une session (`/admin`,
-jamais exposé par le chart Helm), SendGrid signe son webhook.
+**Accès** : les apps ont une clé (`/notify`, `/devices`, `/preferences`, `/alerts`), le dashboard une
+session (`/admin`, jamais exposé par le chart Helm), SendGrid signe son webhook. La page des
+préférences n'a que le lien chiffré reçu par email (`/public`, appelé par le serveur du dashboard).
 
 - **Chaque route de `/admin` annonce le droit qu'elle exige** avec `@Needs` : `read`, `write` ou
   `delete` sur l'app de l'adresse, `admin`, ou `session`. Sans lui, `SessionGuard` la ferme à
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
 - Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
+- **Compte de l'entreprise** (`sso.service.ts`) : l'adresse email ne relie une personne à son accès
+  qu'à sa première connexion, si le fournisseur en répond (`companyEmail`). Ensuite, seul compte
+  `users.sso_subject`. `test/provider.mjs` est un faux fournisseur, pour les tests.
 - Tout changement s'inscrit dans l'historique (`HistoryService.record`), jamais avec un secret.
 
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
 écritures dans les Server Actions `lib/*-actions.ts`. Seul le push d'essai appelle Google depuis
 le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeurs a besoin de
-`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré.
+`onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré. Une action
+qui a besoin d'autre chose que ses champs passe par `useFormAction`, jamais par `action.bind(...)`,
+qui peut faire tourner Next en boucle. La page publique des préférences est un formulaire HTML
+ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
 
 - `apps/web/lib/types.ts` recopie à la main les réponses de l'API ;
 - `apps/web/lib/variables.ts` et `apps/api/src/render.ts` partagent la syntaxe `{{variable}}` ;
-- `apps/web/lib/history.ts` a une phrase pour chaque action de `history.service.ts` ;
 - `LEVELS` (`alerts/level.ts`), le type Postgres `alert_level`, `apps/web/lib/alerts.ts` et
   `client/notify.ts` : les mêmes niveaux, dans le même ordre ;
 - `Status` (`notify.service.ts`), la contrainte Postgres `notifications_status_check`, `CONDITIONS`
@@ -115,7 +143,8 @@ le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeur
 - **Imports de l'API** : modules ES, donc avec l'extension `.js` (`./render.js` pour `render.ts`).
 - **`client/notify.ts` et `apps/demo-app`** : Node les lance sans compilation ni installation.
   Aucune dépendance, et pas de syntaxe TypeScript à transformer (`enum`, propriétés de
-  constructeur).
+  constructeur). `client/bell.tsx` ne dépend que de React. Le `package.json` de `client/` ne sert
+  qu'à tester ces fichiers.
 - **Variables d'environnement** : Turbo ne transmet aux tâches que celles de `turbo.jsonc`.
 - **Images Docker** : construites depuis la racine, et `.dockerignore` exclut tout par défaut. Un
   nouveau dossier utile au build doit y être ajouté. Sur Kubernetes, le disque est en lecture

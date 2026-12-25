@@ -2,39 +2,45 @@ import type { Pool } from 'pg';
 import { hashKey } from './api-key.js';
 import { timezone } from './config.js';
 
+/** app, événement, canal, titre, contenu, bouton */
 const templates = [
   [
     'boutique',
     'order.paid',
     'email',
     'Commande {{numero}} confirmée',
-    '<p>Bonjour {{prenom}},</p>\n<p>Merci pour votre commande {{numero}} de {{montant}}. Nous la préparons.</p>',
+    'Bonjour {{prenom}},\n\nMerci pour votre commande **{{numero}}** de {{montant}}. Nous la préparons.',
+    'Voir ma commande',
   ],
   [
     'boutique',
     'order.shipped',
     'email',
     'Commande {{numero}} expédiée',
-    '<p>Bonjour {{prenom}},</p>\n<p>Votre commande {{numero}} est en route. Livraison prévue sous 48 heures.</p>',
+    'Bonjour {{prenom}},\n\nVotre commande **{{numero}}** est en route. Livraison prévue sous 48 heures.',
+    'Suivre mon colis',
   ],
   ['boutique', 'order.shipped', 'push', 'Colis expédié', 'La commande {{numero}} est en route.'],
   ['boutique', 'cart.reminder', 'push', 'Votre panier vous attend', '{{articles}} articles sont toujours réservés.'],
+  ['boutique', 'order.paid', 'inbox', 'Commande confirmée', 'Nous préparons la commande {{numero}}.'],
+  ['boutique', 'order.shipped', 'inbox', 'Colis expédié', 'La commande {{numero}} est en route.'],
   ['agenda', 'reminder', 'push', '{{titre}}', 'Dans {{minutes}} minutes'],
   [
     'agenda',
     'invitation',
     'email',
     'Invitation : {{titre}}',
-    '<p>{{organisateur}} vous invite à « {{titre}} », le {{date}}.</p>',
+    '{{organisateur}} vous invite à « {{titre}} », le {{date}}.',
   ],
   ['colocation', 'expense.added', 'push', 'Nouvelle dépense', '{{prenom}} a ajouté {{montant}}'],
-  [
-    'colocation',
-    'rent.due',
-    'email',
-    'Loyer de {{mois}}',
-    '<p>Votre part du loyer est de {{montant}}.</p>',
-  ],
+  ['colocation', 'rent.due', 'email', 'Loyer de {{mois}}', 'Votre part du loyer est de **{{montant}}**.'],
+];
+
+/** Les pages de demo-app où mènent ses messages. */
+const links = [
+  ['order.paid', '/commandes/{{numero}}', null],
+  ['order.shipped', '/commandes/{{numero}}', null],
+  ['cart.reminder', '/panier', 'Rappels de panier'],
 ];
 
 /** Trois apps fictives et six mois d'historique, pour essayer le dashboard. */
@@ -47,11 +53,24 @@ export async function demo(db: Pool) {
     SELECT id, initcap(id) || ' <no-reply@' || id || '.exemple.fr>'
     FROM unnest(ARRAY['boutique', 'agenda', 'colocation']) AS id
     ON CONFLICT (id) DO NOTHING`);
-  for (const template of templates) {
+  // La boutique de démo doit répondre même le soir. Les autres gardent les horaires habituels.
+  await db.query(
+    `UPDATE apps SET opens_at = NULL, closes_at = NULL,
+       site_url = COALESCE(site_url, 'http://localhost:3102') WHERE id = 'boutique'`,
+  );
+  for (const [app, event, channel, title, body, button = null] of templates) {
     await db.query(
-      `INSERT INTO templates (app_id, event, channel, title, body)
-       VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-      template,
+      `INSERT INTO templates (app_id, event, channel, title, body, button, format)
+       VALUES ($1, $2, $3, $4, $5, $6, 'text') ON CONFLICT DO NOTHING`,
+      [app, event, channel, title, body, button],
+    );
+  }
+  for (const link of links) {
+    await db.query(
+      `INSERT INTO messages (app_id, event, link, label) VALUES ('boutique', $1, $2, $3)
+       ON CONFLICT (app_id, event) DO UPDATE SET link = COALESCE(messages.link, EXCLUDED.link),
+         label = COALESCE(messages.label, EXCLUDED.label)`,
+      link,
     );
   }
   // Définie dans docker-compose.yml seulement : c'est la clé de demo-app.
@@ -75,6 +94,8 @@ export async function demo(db: Pool) {
       ('boutique', 'order.paid', 'email', 42, 0.003, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
       ('boutique', 'order.shipped', 'email', 34, 0.003, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
       ('boutique', 'order.shipped', 'push', 26, 0.004, 'The registration token is not a valid FCM registration token (messaging/invalid-argument)'),
+      ('boutique', 'order.paid', 'inbox', 42, 0, NULL),
+      ('boutique', 'order.shipped', 'inbox', 34, 0, NULL),
       ('boutique', 'cart.reminder', 'push', 7, 0.004, 'The registration token is not a valid FCM registration token (messaging/invalid-argument)'),
       ('agenda', 'reminder', 'push', 55, 0.004, 'clé APNs absente ou révoquée dans la console Firebase (messaging/third-party-auth-error)'),
       ('agenda', 'invitation', 'email', 9, 0.01, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
@@ -110,7 +131,7 @@ export async function demo(db: Pool) {
         ELSE 'sent'
       END AS status,
       -- Presque tous partent en une seconde, les autres après un nouvel essai
-      CASE WHEN random() < 0.985 THEN 0.25 - ln(1 - random()) * 0.7
+      CASE WHEN channel = 'inbox' THEN 0 WHEN random() < 0.985 THEN 0.25 - ln(1 - random()) * 0.7
         ELSE 5 + random() * 90 END AS delay
       FROM draws WHERE at < now()
     ),
@@ -123,7 +144,8 @@ export async function demo(db: Pool) {
     )
     INSERT INTO notifications
       (app_id, user_id, event, channel, idempotency_key, recipient, title, body, status, error,
-       attempts, created_at, sent_at, delivered_at, opened_at, clicked_at, rejected_at, reject_reason)
+       attempts, created_at, sent_at, delivered_at, opened_at, clicked_at, rejected_at, reject_reason,
+       read_at)
     SELECT app, user_id, event, channel, 'demo:' || gen_random_uuid(),
       CASE WHEN channel = 'email' AND day < 30 THEN user_id || '@exemple.fr' END, '', '', status,
       CASE status
@@ -138,7 +160,8 @@ export async function demo(db: Pool) {
       CASE WHEN fate >= 0.88 AND at + until_open * 1.05 < now() THEN at + until_open * 1.05 END,
       CASE WHEN fate < 0.012 THEN sent_at + interval '4 seconds' END,
       CASE WHEN fate < 0.007 THEN 'Invalid Address' WHEN fate < 0.009 THEN 'Mailbox Unavailable'
-        WHEN fate < 0.012 THEN 'Bounced Address' END
+        WHEN fate < 0.012 THEN 'Bounced Address' END,
+      CASE WHEN channel = 'inbox' AND at + until_open < now() AND random() < 0.7 THEN at + until_open END
     FROM tracked`,
     [timezone()],
   );

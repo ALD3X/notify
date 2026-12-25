@@ -3,7 +3,8 @@ import { DeleteMessage } from '@/components/delete-message';
 import { MessageEditor } from '@/components/message-editor';
 import { MessagePreview } from '@/components/message-preview';
 import { Panel } from '@/components/page';
-import { getApp } from '@/lib/api';
+import { getApp, getVersions, preview } from '@/lib/api';
+import { formatMoment } from '@/lib/format';
 
 export default async function MessagePage({
   params,
@@ -15,16 +16,30 @@ export default async function MessagePage({
   const sender = app.senderName || app.senderEmail;
   const { rights } = app;
   if (!rights.write) {
+    const shown = await preview(id, { ...message, data: {} });
     return (
       <Panel
         title={message.event}
         aside={rights.delete && <DeleteMessage app={id} event={message.event} />}
       >
-        <MessagePreview {...message} sender={sender} values={{}} />
+        {shown.ok ? <MessagePreview {...shown.data} sender={sender} /> : <p>{shown.error}</p>}
       </Panel>
     );
   }
+  const versions = await getVersions(id, message.event);
   return (
-    <MessageEditor app={id} sender={sender} message={message} canDelete={rights.delete} />
+    <MessageEditor
+      app={id}
+      sender={sender}
+      hours={app.hours}
+      canUnsubscribe={app.canUnsubscribe}
+      message={message}
+      versions={versions.map(({ savedAt, savedBy, ...version }) => ({
+        ...version,
+        when: formatMoment(savedAt, app.timezone),
+        by: savedBy,
+      }))}
+      canDelete={rights.delete}
+    />
   );
 }

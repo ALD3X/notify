@@ -91,6 +91,9 @@ export const formatDateTime = dateTime({
   hour: '2-digit',
   minute: '2-digit',
 });
+/** "24 déc. à 08:00", dans une phrase. */
+export const formatMoment = (iso: string, timeZone: string) =>
+  formatDateTime(iso, timeZone).replace(', ', ' à ');
 export const formatExact = dateTime({
   day: 'numeric',
   month: 'short',
@@ -100,4 +103,4 @@ export const formatExact = dateTime({
 });
 export const formatClock = dateTime({ timeStyle: 'medium' });
 
-export const channelName = { email: 'Email', push: 'Push' } as const;
+export const channelName = { email: 'Email', push: 'Push', inbox: 'Cloche' } as const;

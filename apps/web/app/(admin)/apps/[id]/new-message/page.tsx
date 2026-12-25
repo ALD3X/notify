@@ -11,6 +11,8 @@ export default async function NewMessagePage({
     <MessageEditor
       app={app.id}
       sender={app.senderName || app.senderEmail}
+      hours={app.hours}
+      canUnsubscribe={app.canUnsubscribe}
       taken={app.messages.map((m) => m.event)}
     />
   );

@@ -1,6 +1,7 @@
 import { CalendarRange } from 'lucide-react';
 import Form from 'next/form';
 import { Link } from '@/components/link';
+import { PageProgress } from '@/components/page-progress';
 import { isPreset, type Params, type Period, PRESETS, withQuery } from '@/lib/period';
 
 interface Props {
@@ -45,6 +46,7 @@ export function PeriodPicker({ path, period, keep = {} }: Props) {
             <input id="to" name="to" type="date" defaultValue={custom?.to} required />
           </div>
           <button type="submit">Afficher</button>
+          <PageProgress />
         </Form>
       </details>
     </div>

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -22,6 +23,13 @@ export function newToken() {
   return { token, hash: hash(token) };
 }
 
+export interface Account {
+  email: string;
+  /** Faux si elle ne se connecte qu'avec le compte de l'entreprise. */
+  password: boolean;
+  access: Access;
+}
+
 @Injectable()
 export class AuthService {
   // Comparé quand l'email est inconnu, pour que la durée de réponse ne le révèle pas.
@@ -29,7 +37,13 @@ export class AuthService {
 
   constructor(private readonly db: Pool) {}
 
+  /** Faux si l'entreprise impose son propre compte, et sa double authentification. */
+  get passwords() {
+    return process.env.OIDC_ONLY !== 'true';
+  }
+
   async login(rawEmail: string, password: string) {
+    this.requirePasswords();
     const email = rawEmail.toLowerCase();
     if (!(await this.verify(email, password))) throw new UnauthorizedException();
     return this.openSession(email);
@@ -42,17 +56,19 @@ export class AuthService {
   }
 
   /** La personne connectée avec ce jeton et ses droits, ou null si la session est finie. */
-  async accountOf(token: string): Promise<{ email: string; access: Access } | null> {
+  async accountOf(token: string): Promise<Account | null> {
     const { rows } = await this.db.query<{
       email: string;
+      password: boolean;
       admin: boolean;
       permissions: Permission[];
     }>(
-      `SELECT s.email, COALESCE(bool_or(r.admin), false) AS admin,
+      `SELECT s.email, bool_and(u.password_hash IS NOT NULL) AS password,
+         COALESCE(bool_or(r.admin), false) AS admin,
          COALESCE(jsonb_agg(jsonb_build_object('app', p.app_id, 'read', p.can_read,
            'write', p.can_write, 'delete', p.can_delete)) FILTER (WHERE p.role_id IS NOT NULL),
            '[]') AS permissions
-       FROM sessions s
+       FROM sessions s JOIN users u ON u.email = s.email
        LEFT JOIN user_roles ur ON ur.email = s.email
        LEFT JOIN roles r ON r.id = ur.role_id
        LEFT JOIN permissions p ON p.role_id = r.id
@@ -61,8 +77,8 @@ export class AuthService {
       [hash(token)],
     );
     if (!rows[0]) return null;
-    const { email, admin, permissions } = rows[0];
-    return { email, access: new Access(admin, permissions) };
+    const { admin, permissions, ...account } = rows[0];
+    return { ...account, access: new Access(admin, permissions) };
   }
 
   /** À qui s'adresse un lien d'invitation. */
@@ -77,6 +93,7 @@ export class AuthService {
 
   /** La personne invitée choisit son mot de passe, et se trouve connectée. */
   async acceptInvitation(token: string, password: string) {
+    this.requirePasswords();
     const { email } = await this.invitation(token);
     const { rowCount } = await this.db.query(
       `WITH used AS (DELETE FROM invitations WHERE token_hash = $1 RETURNING email)
@@ -126,15 +143,20 @@ export class AuthService {
     return true;
   }
 
-  private async openSession(email: string) {
+  private requirePasswords() {
+    if (this.passwords) return;
+    throw new ForbiddenException("Connectez-vous avec le compte de l'entreprise.");
+  }
+
+  async openSession(email: string, days = SESSION_DAYS) {
     const { token, hash } = newToken();
     await this.db.query(
       `INSERT INTO sessions (token_hash, email, expires_at)
        VALUES ($1, $2, now() + make_interval(days => $3))`,
-      [hash, email, SESSION_DAYS],
+      [hash, email, days],
     );
     await this.db.query('UPDATE users SET last_login_at = now() WHERE email = $1', [email]);
-    return { token, maxAge: SESSION_DAYS * 24 * 3600 };
+    return { token, maxAge: days * 24 * 3600 };
   }
 }
 

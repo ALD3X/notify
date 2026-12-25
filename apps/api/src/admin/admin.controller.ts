@@ -11,6 +11,7 @@ import {
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { timezone } from '../config.js';
+import { CHANNELS } from '../notify.service.js';
 import type { Access } from './access.js';
 import { AuthService } from './auth.service.js';
 import { HistoryService } from './history.service.js';
@@ -18,6 +19,7 @@ import { type LogFilter, LogService, STATES } from './log.service.js';
 import { NewPasswordDto } from './login.controller.js';
 import { PeriodQuery } from './period.js';
 import { Me, Needs, refusal, type Session, SessionGuard } from './session.js';
+import { SsoService } from './sso.service.js';
 import { StatsService } from './stats.service.js';
 
 export class ChangePasswordDto extends NewPasswordDto {
@@ -31,7 +33,7 @@ export class StatsQuery extends PeriodQuery {
 export class LogQuery extends PeriodQuery implements LogFilter {
   @IsOptional() @IsString() app?: string;
   @IsOptional() @IsString() event?: string;
-  @IsOptional() @IsIn(['email', 'push']) channel?: string;
+  @IsOptional() @IsIn(CHANNELS) channel?: string;
   @IsOptional() @IsIn(STATES) state?: LogFilter['state'];
   @IsOptional() @IsString() search?: string;
   @IsOptional() @IsUUID() before?: string;
@@ -51,6 +53,7 @@ function readable(access: Access, app?: string): string[] | null {
 export class AdminController {
   constructor(
     private readonly auth: AuthService,
+    private readonly sso: SsoService,
     private readonly stats: StatsService,
     private readonly log: LogService,
     private readonly history: HistoryService,
@@ -64,9 +67,13 @@ export class AdminController {
   }
 
   @Get('session')
-  async session(@Me() { email, access }: Session) {
+  async session(@Me() { email, password, access }: Session) {
+    const { sso, passwords } = this.sso.options();
     return {
       email,
+      sso,
+      passwords,
+      password: password && passwords,
       admin: access.admin,
       createApps: access.can('write'),
       timezone: timezone(),

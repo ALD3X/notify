@@ -1,0 +1,18 @@
+{
+  // Les réglages d'une app Next, où ces fichiers sont recopiés
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["*.ts", "*.tsx", "test"],
+  "exclude": ["test/typed"] // d'autres types globaux : vérifié à part
+}

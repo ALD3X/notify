@@ -19,7 +19,7 @@
         margin: 0 auto;
         padding: 2.5rem 1.5rem 4rem;
       }
-      header { grid-column: 1 / -1; }
+      header { display: flex; grid-column: 1 / -1; align-items: start; justify-content: space-between; gap: 1rem; }
       h1, h2, p, ol { margin: 0; padding: 0; }
       h1, h2 { font-family: Borna, Inter, system-ui, sans-serif; font-weight: 500; }
       h1 { font-size: 1.75rem; }
@@ -54,15 +54,35 @@
       button:hover { background: #e5f1fd; }
       button:disabled { opacity: 0.6; }
       :focus-visible { outline: 2px solid #17223e; outline-offset: 2px; }
-      ol { list-style: none; }
-      li {
+      ol, ul { list-style: none; margin: 0; padding: 0; }
+      .bell { position: relative; }
+      .bell > button { width: auto; margin: 0; white-space: nowrap; }
+      .bell div {
+        position: absolute;
+        z-index: 1;
+        top: calc(100% + 0.4rem);
+        right: 0;
+        width: min(22rem, 100vw - 3rem);
+        max-height: 24rem;
+        overflow-y: auto;
+        border: 1px solid #cbd2e3;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 10px 28px rgb(23 34 62 / 0.16);
+      }
+      .bell div > * { padding: 0.75rem 1rem; }
+      .bell ul { padding: 0; }
+      .bell ul a { display: block; padding: 0.75rem 1rem; border-top: 1px solid #cbd2e3; text-decoration: none; }
+      .bell ul a.new { box-shadow: inset 3px 0 0 #3ea2f7; }
+      .bell ul b { display: block; }
+      ol li {
         margin-bottom: 1rem;
         padding: 1rem 1.25rem;
         border: 1px solid #cbd2e3;
         border-radius: 12px;
         background: #fff;
       }
-      li p { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+      ol li p { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
       time { color: #435686; font-weight: 400; }
       pre {
         margin: 0.6rem 0 0;
@@ -81,12 +101,19 @@
   <body>
     <main>
       <header>
-        <h1>Boutique de démo</h1>
-        <p>
-          Chaque bouton appelle le service de notifications comme le ferait une vraie app. Le statut
-          « queued » veut dire accepté : l'envoi se fait juste après.
-          <a href="%DASHBOARD_URL%/apps/boutique">Voir le résultat dans le dashboard</a>
-        </p>
+        <div>
+          <h1>Boutique de démo</h1>
+          <p>
+            Chaque bouton appelle le service de notifications comme le ferait une vraie app. Le statut
+            « queued » veut dire accepté : l'envoi se fait juste après.
+            <a href="%DASHBOARD_URL%/apps/boutique">Voir le résultat dans le dashboard</a>
+          </p>
+        </div>
+        <!-- La cloche du client. Pour une app React, elle est toute faite : client/bell.tsx -->
+        <div class="bell">
+          <button type="button" aria-expanded="false" aria-controls="bell-panel">Notifications</button>
+          <div id="bell-panel" hidden><p>Rien pour l'instant.</p><ul></ul></div>
+        </div>
       </header>
 
       <div>
@@ -96,9 +123,15 @@
         </label>
 
         <h2>Commandes</h2>
-        <button data-action="paid"><b>Commande payée</b> <small>Un email</small></button>
-        <button data-action="shipped"><b>Colis expédié</b> <small>Un email et un push</small></button>
+        <button data-action="paid"><b>Commande payée</b> <small>Un email et la cloche</small></button>
+        <button data-action="shipped"><b>Colis expédié</b> <small>Un email, un push et la cloche</small></button>
         <button data-action="cart"><b>Panier oublié</b> <small>Un push</small></button>
+        <button data-action="remind">
+          <b>Rappel dans une minute</b> <small>Un push programmé avec sendAt</small>
+        </button>
+        <button data-action="forget">
+          <b>Annuler ce rappel</b> <small>Tant qu'il n'est pas parti</small>
+        </button>
         <button data-action="rush">
           <b>200 commandes d'un coup</b> <small>Pour essayer la limite de sécurité</small>
         </button>
@@ -116,6 +149,10 @@
         <button id="browser">
           <b>Recevoir de vrais push dans ce navigateur</b>
           <small>Il remplace le téléphone. Configurez d'abord les push dans le dashboard</small>
+        </button>
+
+        <button data-action="preferences">
+          <b>Choisir ses notifications</b> <small>La page où le client refuse les rappels de panier</small>
         </button>
 
         <h2>Alertes</h2>
@@ -168,6 +205,7 @@
           button.disabled = true;
           show(button, await work().catch((e) => ({ error: e.message })));
           button.disabled = false;
+          refreshBell();
         });
       }
 
@@ -183,8 +221,44 @@
             ? element('pre', 'error', answer.error)
             : element('pre', 'result', format(answer.result)),
         );
+        if (/^https?:/.test(answer.result)) {
+          const link = element('a', '', 'Ouvrir cette page');
+          link.href = answer.result;
+          item.append(link);
+        }
         list.prepend(item);
       }
+
+      const bell = document.querySelector('.bell > button');
+      const panel = document.querySelector('#bell-panel');
+
+      /** Lit la cloche. En POST, tout ce qu'elle contient est lu. */
+      async function refreshBell(method = 'GET') {
+        const inbox = await fetch('/inbox', { method }).then((res) => res.json()).catch(() => null);
+        if (!inbox) return;
+        bell.textContent = inbox.unread ? `Notifications (${inbox.unread})` : 'Notifications';
+        panel.querySelector('p').hidden = inbox.items.length > 0;
+        if (method === 'POST') return; // les nouveaux restent en avant tant qu'elle est ouverte
+        panel.querySelector('ul').replaceChildren(
+          ...inbox.items.map(({ title, body, link, read }) => {
+            const line = document.createElement('li');
+            const page = element('a', read ? '' : 'new', '');
+            if (link) page.href = link;
+            page.append(element('b', '', title), element('span', '', body));
+            line.append(page);
+            return line;
+          }),
+        );
+      }
+
+      bell.addEventListener('click', async () => {
+        panel.hidden = !panel.hidden;
+        bell.setAttribute('aria-expanded', String(!panel.hidden));
+        await refreshBell();
+        if (!panel.hidden) await refreshBell('POST');
+      });
+      refreshBell();
+      setInterval(() => panel.hidden && !document.hidden && refreshBell(), 10_000);
 
       for (const button of document.querySelectorAll('[data-action]')) {
         onClick(button, () => ask(button.dataset.action));

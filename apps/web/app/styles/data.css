@@ -8,6 +8,7 @@
   --key: var(--blue-grey);
 }
 
+.key-inbox,
 .key-neutral {
   --key: var(--blue-dark);
 }

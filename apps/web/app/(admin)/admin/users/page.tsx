@@ -5,9 +5,16 @@ import { getRoles, getSession, getUsers } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import type { User } from '@/lib/types';
 
+interface LastSeenProps {
+  user: User;
+  timezone: string;
+  /** Sinon, personne n'a de lien à utiliser. */
+  passwords: boolean;
+}
+
 /** Où en est l'accès : la dernière connexion, ou l'invitation en attente. */
-function LastSeen({ user, timezone }: { user: User; timezone: string }) {
-  if (user.active) {
+function LastSeen({ user, timezone, passwords }: LastSeenProps) {
+  if (user.active || !passwords) {
     return user.lastLoginAt ? formatDateTime(user.lastLoginAt, timezone) : 'Jamais';
   }
   const valid = user.invitedUntil && new Date(user.invitedUntil) > new Date();
@@ -21,7 +28,7 @@ function LastSeen({ user, timezone }: { user: User; timezone: string }) {
 }
 
 export default async function UsersPage() {
-  const [users, roles, { email, timezone }] = await Promise.all([
+  const [users, roles, { email, timezone, passwords }] = await Promise.all([
     getUsers(),
     getRoles(),
     getSession(),
@@ -59,7 +66,7 @@ export default async function UsersPage() {
                   .join(', ') || <span className="badge warning">Aucun rôle, aucun accès</span>}
               </td>
               <td>
-                <LastSeen user={user} timezone={timezone} />
+                <LastSeen user={user} timezone={timezone} passwords={passwords} />
               </td>
             </tr>
           ))}

@@ -12,12 +12,14 @@ interface Props {
   /** Absent quand la période demandée est refusée. */
   range?: { from: string; to: string; bucket: Bucket; timezone: string };
   note?: ReactNode;
+  /** Quand les chiffres ont été lus, si ce n'est pas maintenant. */
+  at?: string;
   /** Met la page à jour toute seule si la période est en cours. */
   refresh?: boolean;
 }
 
 /** Au-dessus des chiffres : la période affichée, son choix et la mise à jour. */
-export function Toolbar({ path, period, keep, range, note, refresh = true }: Props) {
+export function Toolbar({ path, period, keep, range, note, at, refresh = true }: Props) {
   const seconds = refresh && range ? refreshDelay(period, range.to) : null;
   const now = new Date().toISOString();
   return (
@@ -31,7 +33,7 @@ export function Toolbar({ path, period, keep, range, note, refresh = true }: Pro
         <AutoRefresh
           seconds={seconds}
           readAt={now}
-          clock={formatClock(now, range.timezone)}
+          clock={formatClock(at ?? now, range.timezone)}
         />
       )}
     </div>

@@ -10,7 +10,8 @@ import {
 import type { Queue } from 'bullmq';
 import { Pool } from 'pg';
 import { alone, LOCKS } from '../db.js';
-import type { Channel } from '../notify.service.js';
+import { READY_SINCE } from '../schedule.js';
+import { checkBackup } from '../smtp.js';
 import { STATS_DB } from '../stats-db.js';
 import { AlertsService, type Problem } from './alerts.service.js';
 
@@ -18,7 +19,7 @@ const MINUTE = 60_000;
 
 const USUAL = 20; // messages en trois heures, pour que leur absence veuille dire quelque chose
 
-const many: Record<Channel, string> = { email: "d'emails", push: 'de push' };
+const many = { email: "d'emails", push: 'de push' };
 const percent = (share: number) => `${(share * 100).toFixed(1).replace('.', ',')} %`;
 
 function duration(seconds: number) {
@@ -39,6 +40,8 @@ const MEASURED = [
   'redis',
   'bounces',
   'complaints',
+  'fallback',
+  'backup',
 ];
 
 /** Cherche les problèmes chaque minute, sans attendre qu'une personne regarde le dashboard. */
@@ -47,6 +50,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('alerts');
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
+  private backupChecked = 0;
   private readonly busiest = new Map<string, { count: number; until: number }>();
 
   constructor(
@@ -77,6 +81,8 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         this.repeats(),
         this.silence(),
         this.rejections(),
+        this.fallback(),
+        this.backup(),
         this.redis(),
       ]);
       const problems = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
@@ -97,7 +103,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private async failures(): Promise<Problem[]> {
     const { rows } = await this.statsDb.query<{
       app: string;
-      channel: Channel;
+      channel: keyof typeof many;
       /** Les cinq derniers messages ont échoué, à n'importe quel moment depuis un jour. */
       dead: boolean;
       bad: number;
@@ -147,11 +153,12 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     const { rows } = await this.statsDb.query<{ count: number; age: number; moving: boolean }>(
       `SELECT count(*)::int AS count,
          -- Après une suspension, l'attente se compte depuis la reprise.
-         extract(epoch FROM now() - min(GREATEST(n.created_at, n.queued_at, a.resumed_at)))::float8 AS age,
+         extract(epoch FROM now() - min(GREATEST(${READY_SINCE}, a.resumed_at)))::float8 AS age,
          EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
-           AND s.created_at > now() - interval '1 day') AS moving
+           AND s.created_at > now() - interval '1 day' AND s.channel <> 'inbox') AS moving
        FROM notifications n JOIN apps a ON a.id = n.app_id
-       WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL`,
+       WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL
+         AND (n.due_at IS NULL OR n.due_at <= now())`,
     );
     const [{ count, age, moving }] = rows;
     if (!count || age < 5 * 60) return [];
@@ -326,6 +333,48 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     });
   }
 
+  /** SendGrid ne marche pas : les emails partent par le serveur de secours. */
+  private async fallback(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ count: number; cause: string }>(
+      `SELECT count(*)::int AS count, mode() WITHIN GROUP (ORDER BY error) AS cause
+       FROM notifications
+       WHERE via IS NOT NULL AND error IS NOT NULL AND sent_at > now() - interval '5 minutes'`,
+    );
+    const [{ count, cause }] = rows;
+    if (!count) return [];
+    const key = cause.includes('SendGrid 401')
+      ? "Vérifiez SENDGRID_API_KEY, et le crédit d'envois du compte SendGrid."
+      : 'Le service réessaie SendGrid chaque minute.';
+    return [
+      {
+        app: null,
+        key: 'fallback',
+        level: 'error',
+        title: 'Les emails partent par le serveur de secours',
+        detail: `${count} en 5 minutes. Cause : ${cause}. ${key} Ces emails n'ont pas de suivi : ni livrés, ni ouverts.`,
+      },
+    ];
+  }
+
+  /** Un secours en panne ne se remarquerait que le jour où il doit servir. */
+  private async backup(): Promise<Problem[]> {
+    if (Date.now() < this.backupChecked + 60 * MINUTE) return [];
+    const problem = await checkBackup();
+    if (!problem) {
+      this.backupChecked = Date.now();
+      return [];
+    }
+    return [
+      {
+        app: null,
+        key: 'backup',
+        level: 'warn',
+        title: "Le serveur d'email de secours ne répond pas",
+        detail: `Si SendGrid tombe, les emails attendront son retour. Vérifiez SMTP_URL. Détail : ${problem}.`,
+      },
+    ];
+  }
+
   private async redis(): Promise<Problem[]> {
     // Sans Redis, une commande attend son retour au lieu d'échouer, d'où la limite de temps.
     const answer = this.queue.isPaused().then(() => null, (e: Error) => e.message);
@@ -360,7 +409,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
          AND EXISTS (
            SELECT FROM notifications n
            WHERE n.sent_at > a.last_at AND n.created_at > a.last_at - interval '1 hour'
-             AND n.channel = split_part(a.key, ':', 2)
+             AND n.channel = split_part(a.key, ':', 2) AND n.via IS NULL
              AND (a.app_id IS NULL OR n.app_id = a.app_id))`,
     );
     // L'app demande de nouveau des envois.
@@ -375,7 +424,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
       `WITH forgotten AS (
          UPDATE alerts SET resolved_at = now(), forgotten = true
          WHERE resolved_at IS NULL
-           AND (reported OR key IN ('refused:apns', 'refused:call', 'unknown-event', 'blanks', 'silence'))
+           AND (reported OR key IN ('refused:apns', 'refused:call', 'unknown-event', 'blanks', 'silence', 'sso'))
            AND last_at < now() - CASE WHEN level >= 'error' THEN interval '7 days'
              ELSE interval '1 day' END
          RETURNING id

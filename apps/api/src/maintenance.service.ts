@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { Pool } from 'pg';
-import { NotifyService } from './notify.service.js';
+import { CHANNELS, NotifyService } from './notify.service.js';
 
 const MINUTE = 60_000;
 
@@ -36,7 +36,7 @@ export class MaintenanceService
 
   /** Remet en file ce que Redis a perdu ou n'a pas pu recevoir. */
   async requeue() {
-    for (const channel of ['email', 'push'] as const) {
+    for (const channel of CHANNELS) {
       // Compté en premier : un message qui part entre-temps ne passe pas pour perdu.
       const known = await this.notify.known(channel);
       if (known === null) continue;
@@ -55,7 +55,8 @@ export class MaintenanceService
   async purge() {
     const days = Number(process.env.CONTENT_RETENTION_DAYS ?? 30);
     await this.db.query(
-      `UPDATE notifications SET recipient = NULL, title = '', body = '', data = '{}'
+      `UPDATE notifications
+       SET recipient = NULL, title = '', body = '', button = NULL, link = NULL, data = '{}'
        WHERE status <> 'queued' AND body <> ''
          AND created_at < now() - make_interval(days => $1)`,
       [days],

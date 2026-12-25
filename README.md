@@ -11,7 +11,8 @@ alerté quand quelque chose ne va pas.
 | `apps/api/` | Service Nest : API, files BullMQ, envois, migrations |
 | `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
-| `client/notify.ts` | Fonction à copier dans tes apps |
+| `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `notify-types.mjs` pour vérifier ses appels, `bell.tsx` pour la cloche |
+| `e2e/` | Parcours du dashboard, joués dans un navigateur |
 | `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |
 | `env/` | Secrets de l'accp et de la prod, hors de Git |
 | `helm/` | Chart Kubernetes, envoi des secrets et accès limité pour la CI |
@@ -57,6 +58,7 @@ accès : `pnpm --filter api cli add-user moi@exemple.fr`.
 |---|---|
 | `pnpm test` | Tests unitaires de l'API et du dashboard, sans Docker |
 | `pnpm test:integration` | L'API complète, avec les vrais Postgres et Redis. SendGrid et Firebase sont simulés |
+| `pnpm test:e2e` | Le dashboard et l'API ensemble, dans un vrai navigateur. Aucun email ne sort. La première fois : `pnpm --filter e2e exec playwright install chromium` |
 | `pnpm build` | Compile l'API, construit le dashboard et vérifie ses types |
 
 Pour une seule app : `pnpm turbo run test --filter=web`. Lance toujours les tests depuis la
@@ -103,8 +105,10 @@ si tu l'as ajoutée, et `.git` si le projet est dans un dépôt.
 1. **Dashboard, « Ajouter une app »** : un identifiant et l'expéditeur de ses emails. La clé
    s'affiche une seule fois, avec les deux variables à copier dans l'app :
    `NOTIFY_URL` et `NOTIFY_API_KEY`.
-2. **Onglet « Messages »** : un message par événement, en email, en push ou les deux.
+2. **Onglet « Messages »** : un message par événement, en email, en push, dans la cloche de l'app,
+   ou les trois.
    `{{numero}}` est remplacé par `data.numero`. L'aperçu et l'envoi de test sont sur la page.
+   Un email s'écrit en texte simple, et le service l'habille aux couleurs de l'app.
 3. **Dans l'app**, copie `client/notify.ts` côté serveur et appelle-le. La page du message
    donne le code exact :
 
@@ -126,16 +130,35 @@ notify({
    [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
 
 5. **Quand un utilisateur supprime son compte**, appelle `forgetUser(user.id)`. Ses appareils, ses
-   adresses et le contenu de ses messages sont effacés. Les envois restent comptés dans les
+   adresses, ses choix et le contenu de ses messages sont effacés. Les envois restent comptés dans les
    statistiques, sous un nom qui ne mène plus à personne.
 
+**Ouvrir la bonne page** quand la personne touche la notification : remplis « Page à ouvrir » dans
+le message, par exemple `/commandes/{{numero}}`. L'adresse arrive dans `data.link` : une app
+mobile ouvre l'écran correspondant, et sur le web, `firebase-messaging-sw.js` s'en charge.
+
+**Vérifier ces appels avec TypeScript.** Un nom d'événement mal écrit, ou une variable oubliée, ne se
+voit sinon qu'une fois l'app en service. Copie `client/notify-types.mjs` dans ton app, puis lance :
+
+```bash
+node --env-file=.env notify-types.mjs src/notify-events.d.ts
+```
+
+Le fichier créé décrit les messages du dashboard : garde-le dans Git, et relance la commande quand
+un message change. Avec `--check`, elle ne modifie rien et échoue s'il n'est plus à jour, ce qui
+sert dans la CI de ton app. Sans ce fichier, `notify` accepte tout.
+
+**Un message pour plus tard**, comme le rappel d'un rendez-vous : ajoute `sendAt`, une date, à
+l'appel de `notify`. S'il n'a plus lieu d'être, `cancelNotification(idempotencyKey)` l'annule tant
+qu'il n'est pas parti.
+
 **Un message qui n'a d'intérêt qu'un moment**, comme un rappel « dans 15 minutes » : ajoute
-`ttl: 900`, en secondes, à l'appel de `notify`. Si une panne le retarde au-delà, il ne part plus,
-et un téléphone éteint ne le reçoit pas en se rallumant.
+`ttl: 900`, en secondes. Si une panne le retarde au-delà, il ne part plus, et un téléphone éteint
+ne le reçoit pas en se rallumant.
 
 **Les push d'un site web**, avec Next. Installe `firebase` et copie
 `apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
-notifications.
+notifications, et ouvre leur page au clic.
 
 ```ts
 // app/api/push/route.ts, côté serveur
@@ -167,6 +190,30 @@ export async function enablePush() {
 }
 ```
 
+**La cloche**, avec Next ou une autre app React : les messages reçus s'affichent dans l'app, avec le
+nombre de ceux qui n'ont pas été lus. Coche « Afficher dans la cloche de l'app » dans les messages
+voulus, copie `client/bell.tsx`, place `<Bell />` dans ton en-tête, et ajoute sa route :
+
+```ts
+// app/api/inbox/route.ts
+import { getInbox, markRead } from '@/lib/notify';
+
+export async function GET(req: Request) {
+  const before = new URL(req.url).searchParams.get('before') ?? undefined;
+  return Response.json(await getInbox(await currentUserId(), before));
+}
+
+export async function POST(req: Request) {
+  const { ids } = await req.json();
+  await markRead(await currentUserId(), ids);
+  return new Response(null, { status: 204 });
+}
+```
+
+La cloche ne dépend ni de SendGrid ni de Firebase. Elle n'a pas d'horaires, car elle ne dérange
+personne, et marche aussi avec `DRY_RUN=true`. Elle garde les messages pendant
+`CONTENT_RETENTION_DAYS`. Dans une app mobile, `getInbox` donne la même liste.
+
 ## Qui a accès à quoi
 
 - **Une app** s'identifie par sa clé. Elle n'envoie que ses propres messages, à ses propres
@@ -196,7 +243,107 @@ L'historique garde qui a changé quoi, et quand.
 **Plus aucun administrateur ne peut se connecter ?** La commande `add-user <email>` crée un
 administrateur, ou change le mot de passe d'un accès existant.
 
+## Se connecter avec le compte de l'entreprise
+
+Facultatif. Le dashboard peut accepter le compte Microsoft ou Google de l'entreprise, ou celui de tout
+autre fournisseur OpenID Connect : plus de mot de passe à retenir, et la double authentification de
+l'entreprise s'applique. Seules les personnes invitées entrent, avec les droits de leurs rôles.
+
+1. **Déclare le dashboard chez le fournisseur**, avec cette adresse de retour, de type web :
+   `https://<adresse du dashboard>/login/sso/callback`
+   - Microsoft, dans [Entra](https://entra.microsoft.com) : « App registrations », « New
+     registration », puis « Single tenant only ». L'adresse de retour s'ajoute ensuite dans
+     « Authentication », et la clé se crée dans « Certificates & secrets ».
+   - Google, dans [Google Auth Platform](https://console.cloud.google.com/auth/clients) : « Create
+     client », de type « Web application ». Dans « Audience », choisis « Internal ».
+2. **Donne ces réglages à l'API**, dans `.env` ou `env/<environnement>/api.env`, puis redémarre-la :
+
+   | Variable | Microsoft | Google |
+   |---|---|---|
+   | `OIDC_ISSUER` | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` | `https://accounts.google.com` |
+   | `OIDC_CLIENT_ID` | Application (client) ID | Client ID |
+   | `OIDC_CLIENT_SECRET` | La colonne « Value » de la clé, affichée une seule fois | Client secret |
+
+3. **Invite chaque personne à l'adresse de ce compte.** Elle n'a plus besoin du lien d'invitation.
+
+L'adresse ne sert qu'à la première connexion : la personne est ensuite reconnue à son identifiant chez
+le fournisseur. Si son adresse passe un jour à quelqu'un d'autre, il n'hérite pas de son accès.
+
+**N'accepter que ce compte** : vérifie d'abord que tu entres avec, puis mets `OIDC_ONLY=true`. Plus
+aucun mot de passe ne marche. Pour un dépannage, retire cette variable et lance `add-user`.
+
+**Quand quelqu'un quitte l'entreprise**, il ne peut plus se connecter une fois son compte fermé, et sa
+session dure un jour au plus. Retire aussi son accès, surtout s'il a gardé un mot de passe.
+
+**Chez Microsoft, la clé expire**, au bout de deux ans au plus : note la date. Une fois passée, personne
+n'entre plus avec ce compte. Une alerte prévient les administrateurs.
+
+## Habiller les emails
+
+« Accès et réglages », « Logo, couleur et pied de page » : ces choix valent pour tous les emails
+de l'app écrits en texte simple. Dans ce mode, `**gras**` met en gras, `[texte](adresse)` fait un
+lien, une ligne qui commence par `-` une liste, et par `#` un titre. Le bouton ouvre la page du
+message.
+
+- **L'adresse du site** complète les liens qui commencent par `/`. Donne-la avant d'ajouter un
+  bouton vers une page de ton site.
+- **Le logo** voyage dans chaque email, il s'affiche donc sans rien charger d'internet.
+- **Un email écrit en HTML** part tel quel, sans cet habillage. Pour y mettre le logo, écris
+  `<img src="cid:logo">`.
+- Chaque email part aussi en version texte, écrite par le service : les messageries sans HTML
+  l'affichent, et les filtres anti-spam l'attendent.
+
+## Laisser chacun choisir
+
+Un message part toujours, sauf si tu coches « Les personnes peuvent refuser ce message » sur sa
+page. Coche-le pour une promotion ou un rappel, pas pour une confirmation de commande ou un code
+de connexion. Chaque personne choisit alors message par message, et canal par canal :
+
+- **depuis l'email** : un lien s'ajoute en bas, et les messageries affichent leur bouton « Se
+  désinscrire ». Il ouvre une page à son nom, sans connexion ;
+- **depuis ton app** : `getPreferences(user.id)` donne ses choix, et l'adresse de cette même page.
+  `setPreference` en change un, si tu préfères les montrer dans tes propres réglages.
+
+Un message refusé apparaît dans le journal, avec sa raison, et la réponse de `notify` le dit. Tout
+cela est effacé par `forgetUser`.
+
+**L'adresse de cette page** est celle du dashboard. S'il n'est ouvert qu'en interne, tes clients ne
+peuvent pas l'ouvrir : donne un autre nom de domaine dans `public.host`, avec le chart Helm. Cette
+adresse-là ne montre que la page des choix, et reçoit le suivi de SendGrid.
+
+**Un email publicitaire à quelqu'un qui n'est pas client** demande en plus son accord avant le
+premier envoi. Recueille-le dans ton app, et n'appelle `notify` qu'ensuite.
+
+## Changer un message sans risque
+
+**Revenir en arrière** : chaque enregistrement d'un message garde l'état d'avant, avec sa date et
+son auteur, dans la limite de 50 par message. « Versions précédentes », en bas de sa page, permet
+de reprendre l'un d'eux. Un message supprimé retrouve ses versions si tu le recrées sous le même
+nom.
+
+**Passer les messages d'accp en prod** : onglet « Messages », « Exporter ou importer ». Télécharge
+le fichier en accp, puis importe-le sur la même page en prod. Tu vois d'abord ce qui est nouveau,
+modifié ou identique, et tu choisis. L'adresse du site et l'adresse de réponse ne sont pas
+copiées, car elles changent d'un environnement à l'autre.
+
 ## Garder la main sur les envois
+
+**Les horaires.** Une app envoie ses emails et ses push entre 8 h et 18 h, tous les jours, dans le
+fuseau de `TIMEZONE`. Un message demandé plus tard attend l'ouverture du lendemain, et la réponse
+de `notify` dit quand il partira. À l'ouverture, une centaine d'emails partent par seconde et par
+serveur. Les horaires de chaque app se changent dans « Accès et réglages ». Deux exceptions :
+
+- **un message urgent**, comme un code de connexion ou un mot de passe oublié : coche « Envoyer à
+  toute heure » sur sa page, sinon il n'arrive que le lendemain matin ;
+- **un message précis** : « Envoyer maintenant », dans le journal.
+
+Les alertes destinées à ton équipe partent toujours tout de suite.
+
+**Une panne passagère** de SendGrid ou de Firebase ne perd rien : le service fait jusqu'à 10 essais,
+de plus en plus espacés, pendant 43 minutes environ. Un refus définitif, comme une adresse invalide,
+passe tout de suite en échec. Si c'est le service lui-même qui ne répond pas, `notify` fait 3 essais
+en quelques secondes, puis lève une erreur : à ton app de redemander ce message plus tard, avec la
+même `idempotencyKey`.
 
 **Une app ne retarde pas les autres.** Plus elle a de messages en attente, plus les suivants
 passent tard : pendant un envoi de 50 000 emails, le code de connexion d'une autre app part
@@ -230,7 +377,7 @@ se répète ne fait qu'une alerte.
 
 **Ce que le service repère tout seul**
 
-| Dans les envois | Niveau |
+| Dans les envois et le service | Niveau |
 |---|---|
 | SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
 | Des messages attendent depuis 5 minutes et rien ne part | Critique |
@@ -239,7 +386,10 @@ se répète ne fait qu'une alerte.
 | 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
 | 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
 | 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
+| SendGrid ne marche plus, les emails partent par le serveur de secours | Erreur |
 | Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
+| Le serveur d'email de secours ne répond pas | Avertissement |
+| La connexion avec le compte de l'entreprise ne marche plus | Erreur |
 | Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
 
 | Dans ce que demande une app | Niveau |
@@ -296,9 +446,9 @@ toutes. Au départ, une seule règle : les erreurs, pour les administrateurs.
   `POST` un JSON `{ alerts: [{ id, event, app, level, title, detail, count, openedAt, resolvedAt,
   resolvedBy, url }] }`, où `event` vaut `opened`, `raised`, `reminder` ou `resolved`.
 
-Prévois deux moyens différents pour les alertes graves : si SendGrid tombe, un email d'alerte ne
-part pas non plus. Une même destination reçoit un message par minute au plus, qui réunit toutes
-les alertes de cette minute.
+Prévois deux moyens différents pour les alertes graves : si SendGrid tombe et que tu n'as pas de
+serveur de secours, un email d'alerte ne part pas non plus. Une même destination reçoit un message
+par minute au plus, qui réunit toutes les alertes de cette minute.
 
 **Et si le service lui-même s'arrête ?** Il ne peut pas te le dire. Mets dans `HEARTBEAT_URL`
 l'adresse d'une surveillance extérieure de type « push » ou « heartbeat », comme en proposent
@@ -311,6 +461,8 @@ qui te prévient quand l'appel ne vient plus.
 |---|---|---|---|
 | Clé d'accès au service | une ou plusieurs par app | Dashboard, « Accès et réglages » | Non, elle se révoque |
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
+| Serveur d'email de secours | un pour tout le service | Variable `SMTP_URL` | Selon ce serveur |
+| Clé de connexion avec le compte de l'entreprise | une pour tout le service | Variable `OIDC_CLIENT_SECRET` | Au bout de 2 ans au plus chez Microsoft |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
 | Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
 | Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
@@ -322,6 +474,16 @@ qui te prévient quand l'appel ne vient plus.
 **Emails.** Dans SendGrid, crée une clé limitée à « Mail Send », puis authentifie le domaine
 de chaque expéditeur (Settings, Sender Authentication) : il donne les enregistrements DNS à
 ajouter. Les statistiques SendGrid se filtrent par app, grâce à la catégorie du même nom.
+
+**Un secours pour les emails.** Si SendGrid tombe, ou refuse la clé, les emails peuvent partir par un
+autre serveur : mets son adresse dans `SMTP_URL`, par exemple
+`smtps://utilisateur:motdepasse@smtp.exemple.fr`. Les caractères spéciaux du mot de passe s'y
+écrivent encodés, comme `%40` pour `@`. Ce serveur doit avoir le droit d'envoyer pour les domaines
+de tes expéditeurs (SPF, DKIM), sinon ces emails finissent en indésirables.
+
+Le service passe par lui dès la première panne, réessaie SendGrid chaque minute, et ouvre une
+alerte. Il se connecte aussi à ce serveur une fois par heure, pour te prévenir s'il ne répond plus.
+Les alertes par email en profitent aussi. Ces envois n'ont pas de suivi : ni livrés, ni ouverts.
 
 **Suivre les emails après l'envoi.** Sans cette étape, le dashboard sait seulement que
 SendGrid a accepté l'email. Avec elle, il montre aussi ceux qui sont livrés, ouverts,
@@ -336,7 +498,7 @@ cliqués ou rejetés, et pourquoi.
    clé, l'adresse répond 404. Avec elle, tout appel mal signé est refusé.
 
 SendGrid doit pouvoir joindre cette adresse depuis internet. Si ton dashboard n'est ouvert
-qu'en interne, expose seulement ce chemin.
+qu'en interne, prends celle de `public.host`.
 
 L'ouverture se mesure avec un pixel invisible, et le service garde l'heure d'ouverture de
 chaque email. D'après la [FAQ de la CNIL](https://cnil.fr/fr/faq-recommandation-pixels-courriers-electroniques),
@@ -392,15 +554,19 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
 - **Périodes** : temps réel (les 60 dernières minutes), aujourd'hui, 7, 30 ou 90 jours, ou
   des dates au choix, jusqu'à un an. Les jours sont ceux du fuseau `TIMEZONE`.
 - **Mise à jour** : toutes les 3 secondes en temps réel, 10 secondes pour aujourd'hui, une
-  minute pour les autres périodes en cours. Elle s'arrête quand l'onglet est masqué.
+  minute pour les autres périodes en cours. Elle s'arrête quand l'onglet est masqué. Sur un très
+  gros volume, les chiffres d'une longue période servent à tous ceux qui les regardent, pendant une
+  minute au plus. L'heure affichée est celle où ils ont été lus.
 - **Évolution** : par rapport à la même durée juste avant. Aujourd'hui à 15 h se compare à
   hier jusqu'à 15 h.
+- **Cloche** : comptée à part, avec la part de messages lus. Rien n'est envoyé, elle n'entre donc
+  ni dans les messages envoyés, ni dans les délais.
 - **Taux de réussite** : messages partis, sur ceux partis ou en échec. Un push sans
   appareil n'est pas un échec, il est compté à part.
 - **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Les
   ouvertures déclenchées par Apple Mail, sans lecture réelle, sont ignorées.
-- **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un échec renvoyé, il se
-  compte depuis le renvoi.
+- **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un message programmé,
+  retenu par les horaires ou renvoyé après un échec, il se compte depuis cette date.
 - **Journal** : chaque envoi, avec son état et son erreur, à retrouver par utilisateur ou
   par adresse email. L'adresse est effacée après `CONTENT_RETENTION_DAYS`. Le contenu n'est
   jamais affiché, il peut contenir un code ou un lien personnel.
@@ -443,7 +609,8 @@ kubectl -n notify-accp create secret docker-registry ghcr --docker-server=ghcr.i
 ```
 
 **3. Dans `helm/notify/values-accp.yaml` et `values-prod.yaml`** : `dashboard.host`,
-l'adresse du dashboard. Si une app tourne hors du cluster, remplis aussi `api.host`.
+l'adresse du dashboard. Si une app tourne hors du cluster, remplis aussi `api.host`. Si le
+dashboard n'est ouvert qu'en interne, remplis `public.host`.
 
 **4. Dans GitHub**, onglet Settings du dépôt
 
@@ -458,9 +625,9 @@ runner auto-hébergé.
 
 **5. Déployer**
 
-- **En accp** : pousse sur `main`. GitHub teste, publie les images et déploie.
+- **En accp** : fusionne dans `master`. GitHub teste, publie les images et déploie.
 - **En prod** : onglet Actions, « Déploiement », « Run workflow », environnement `prod`. C'est
-  le dernier commit de `main` qui part : vérifie d'abord qu'il est validé en accp.
+  le dernier commit de `master` qui part : vérifie d'abord qu'il est validé en accp.
 
 Si une version ne démarre pas, le job échoue et l'ancienne continue de répondre.
 
@@ -501,27 +668,38 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 | Route | Rôle |
 |---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl? }` : un envoi par canal activé dans le message |
+| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt? }` : un envoi par canal activé dans le message |
+| `GET /events` | Les messages de l'app, leurs canaux et leurs variables, pour `client/notify-types.mjs` |
+| `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
+| `GET /inbox?userId=` | La cloche de cette personne, 20 messages à la fois. `before` donne la suite |
+| `POST /inbox/read` | `{ userId, ids? }` : marque ces messages comme lus, ou tous |
+| `GET /preferences?userId=` | Les messages que cette personne peut refuser, ses choix, et la page où elle les change |
+| `PUT /preferences` | `{ userId, event, channel, accepted }` : change un de ces choix |
 | `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
 | `DELETE /users` | `{ userId }` : efface tout ce qui mène à cet utilisateur |
 | `POST /alerts` | `{ level, title, detail?, key? }` : signale un problème de l'app |
 | `POST /alerts/resolve` | `{ key }` : annonce qu'il est réglé |
 | `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |
 
-L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` servent au dashboard et ne sont
-jamais exposées par le chart Helm.
+L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` et `/public` servent au dashboard et
+ne sont jamais exposées par le chart Helm.
 
 | Variable de l'API | Rôle | Défaut |
 |---|---|---|
 | `DATABASE_URL`, `REDIS_URL` | Connexions | obligatoires |
 | `SENDGRID_API_KEY` | Envoi des emails | |
 | `SENDGRID_API_URL` | `https://api.eu.sendgrid.com` pour un sous-compte UE | `https://api.sendgrid.com` |
+| `SMTP_URL` | Serveur d'email de secours, si SendGrid tombe | |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
 | `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |
+| `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |
 | `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Connexion au dashboard avec le compte de l'entreprise | |
+| `OIDC_NAME` | Le nom de ce compte, sur le bouton de connexion | Microsoft ou Google, selon `OIDC_ISSUER` |
+| `OIDC_ONLY` | `true` : les mots de passe ne marchent plus | `false` |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |
 | `CONTENT_RETENTION_DAYS` | Ensuite, le contenu des messages est effacé. Les stats restent. | `30` |

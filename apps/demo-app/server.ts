@@ -5,6 +5,10 @@ import { createServer } from 'node:http';
 import { json } from 'node:stream/consumers';
 import {
   type AlertInput,
+  cancelNotification,
+  getInbox,
+  getPreferences,
+  markRead,
   type NotifyInput,
   notify,
   raiseAlert,
@@ -21,6 +25,7 @@ let phone = { fid: 'telephone-demo' }; // un faux téléphone, ou le navigateur 
 
 let order = Date.now() % 1_000_000; // un numéro neuf à chaque lancement
 let last: NotifyInput | undefined;
+let reminder: string | undefined; // l'idempotencyKey du dernier rappel programmé
 
 /** Le code qu'une vraie app écrirait, et l'appel qu'il déclenche. */
 interface Call {
@@ -90,6 +95,24 @@ const actions: Record<string, (form: Form) => Call> = {
       idempotencyKey: `cart${++order}:reminder`,
       data: { articles: 3 },
     }),
+  remind: () => {
+    reminder = `cart${++order}:reminder`;
+    return call({
+      userId,
+      event: 'cart.reminder',
+      idempotencyKey: reminder,
+      data: { articles: 3 },
+      sendAt: new Date(Date.now() + 60_000),
+    });
+  },
+  forget: () => {
+    if (!reminder) throw new Error("Aucun rappel programmé pour l'instant.");
+    const key = reminder;
+    return {
+      code: `cancelNotification('${key}')`,
+      run: async () => ((await cancelNotification(key)) ? 'Rappel annulé' : 'Trop tard, il est parti'),
+    };
+  },
   rush: ({ email }) => ({
     code: 'for (const commande of commandes) {\n  notify({ event: \'order.paid\', … })\n}',
     run: () => rush(email),
@@ -105,6 +128,13 @@ const actions: Record<string, (form: Form) => Call> = {
   logout: () => ({
     code: `unregisterDevice(${JSON.stringify(phone)})`,
     run: () => unregisterDevice(phone),
+  }),
+  preferences: () => ({
+    code: `getPreferences('${userId}')`,
+    run: async () => {
+      const { url } = await getPreferences(userId);
+      return url ?? "Le service n'a pas d'adresse publique : définissez PUBLIC_URL.";
+    },
   }),
   /** Ce qu'il faut au navigateur pour s'inscrire chez Firebase. */
   config: () => ({ code: 'webPushConfig()', run: webPushConfig }),
@@ -144,6 +174,12 @@ const actions: Record<string, (form: Form) => Call> = {
   }),
 };
 
+/** La cloche du client connecté. Comme dans une vraie app, la page ne dit pas qui il est. */
+async function bell(method?: string) {
+  if (method === 'POST') await markRead(userId);
+  return getInbox(userId).catch(() => null);
+}
+
 /** Ce que la page affiche après un clic. */
 async function perform(action: string, form: Form) {
   let code = '';
@@ -163,6 +199,13 @@ async function perform(action: string, form: Form) {
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
 
+/** Les pages où mènent les push et les emails de la boutique. */
+function shopPage(path = '') {
+  const [, numero] = path.match(/^\/commandes\/(\d+)$/) ?? [];
+  const title = numero ? `Commande ${numero}` : path === '/panier' ? 'Votre panier' : undefined;
+  return title && file('./page.html').replaceAll('%TITLE%', title);
+}
+
 createServer(async (req, res) => {
   const reply = (status: number, type: string, body: string) =>
     res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8` }).end(body);
@@ -174,6 +217,11 @@ createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/firebase-messaging-sw.js') {
     return reply(200, 'text/javascript', file('./firebase-messaging-sw.js'));
   }
+  if (req.url === '/inbox') {
+    return reply(200, 'application/json', JSON.stringify(await bell(req.method)));
+  }
+  const page = req.method === 'GET' && shopPage(req.url);
+  if (page) return reply(200, 'text/html', page);
   const action = req.url?.slice(1) ?? '';
   if (req.method !== 'POST' || !Object.hasOwn(actions, action)) {
     return reply(404, 'text/plain', 'Introuvable');

@@ -27,7 +27,7 @@ const app = source('.version', /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/, '1.0.0')
 const node = source('.nvmrc', /^v?(\d+(?:\.\d+){0,2})$/, '24 ou 24.21.0');
 const major = node.split('.')[0];
 
-const packages = ['package.json', ...find('apps/*/package.json')];
+const packages = ['package.json', ...find('{apps/*,client,e2e}/package.json')];
 const typed = packages.filter((file) => read(file).includes('"@types/node"'));
 const images = [...find('apps/*/Dockerfile'), 'docker-compose.yml'];
 

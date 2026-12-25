@@ -1,10 +1,11 @@
 'use client';
 
-import { useActionState, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Field, FormError } from '@/components/form';
 import { NewKey } from '@/components/new-key';
 import { createKey, revokeKey } from '@/lib/app-actions';
 import type { Rights } from '@/lib/types';
+import { useFormAction } from '@/lib/use-form-action';
 
 interface KeyRow {
   id: string;
@@ -22,7 +23,7 @@ interface Props {
 }
 
 export function KeyManager({ app, rights, notifyUrl, keys }: Props) {
-  const [created, create, creating] = useActionState(createKey.bind(null, app), {});
+  const [created, create, creating] = useFormAction((form) => createKey(app, form), {});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [revoking, startRevoking] = useTransition();

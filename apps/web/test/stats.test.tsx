@@ -4,34 +4,26 @@ import { AutoRefresh } from '@/components/auto-refresh';
 import { Delta } from '@/components/kpis';
 import { SendTable } from '@/components/send-table';
 import type { Send } from '@/lib/types';
+import { send } from './fixtures';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 afterEach(() => vi.useRealTimers());
 
-const at = '2026-12-23T10:00:00.000Z';
-const later = (seconds: number) => new Date(Date.parse(at) + seconds * 1_000).toISOString();
-const send: Send = {
-  id: '1',
-  app: 'boutique',
-  event: 'order.paid',
-  channel: 'email',
-  userId: 'u1',
-  recipient: 'lea@exemple.fr',
-  status: 'sent',
-  error: null,
-  attempts: 1,
-  createdAt: at,
-  sentAt: later(2),
-  deliveredAt: null,
-  openedAt: null,
-  clickedAt: null,
-  complainedAt: null,
-  rejectedAt: null,
-  rejectReason: null,
-  queuedAt: null,
-  resendable: false,
-};
+const later = (seconds: number) =>
+  new Date(Date.parse(send.createdAt) + seconds * 1_000).toISOString();
+
+test('un message de la cloche est affiché, puis lu', () => {
+  const shown = { ...send, channel: 'inbox' as const, sentAt: send.createdAt };
+  const table = (more: Partial<Send>) => (
+    <SendTable sends={[{ ...shown, ...more }]} timezone="Europe/Paris" label="Journal" />
+  );
+  const { rerender } = render(table({}));
+  expect(screen.getByText('Affiché')).toBeTruthy();
+  rerender(table({ readAt: later(120) }));
+  expect(screen.getByText('Lu')).toBeTruthy();
+  expect(screen.getByText(/^Lu 2.min après$/)).toBeTruthy();
+});
 
 test("le journal montre l'étape la plus avancée de chaque envoi", () => {
   const cases: [Partial<Send>, string, string][] = [
@@ -75,7 +67,7 @@ test("une évolution n'est bonne ou mauvaise que si le sens compte", () => {
 test("se met à jour toute seule, sauf en pause ou si l'onglet est masqué", () => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-  render(<AutoRefresh seconds={3} readAt={at} clock="11:00:00" />);
+  render(<AutoRefresh seconds={3} readAt={send.createdAt} clock="11:00:00" />);
   act(() => vi.advanceTimersByTime(3_000));
   expect(router.refresh).not.toHaveBeenCalled();
 

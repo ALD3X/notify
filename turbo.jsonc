@@ -5,6 +5,18 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
+    // Ces fichiers se copient tels quels : il n'y a que leurs types à vérifier
+    "client#build": {
+      "outputs": []
+    },
+    "e2e#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/client/notify.ts",
+        "$TURBO_ROOT$/apps/api/test/provider.mjs"
+      ],
+      "outputs": []
+    },
     "test": {},
     // Les tests de l'API portent sur le code compilé
     "api#test": {
@@ -15,6 +27,12 @@
       "dependsOn": ["build"],
       "cache": false,
       "passThroughEnv": ["DATABASE_URL", "REDIS_URL"]
+    },
+    // Le service complet, dans un navigateur
+    "e2e#test:e2e": {
+      "dependsOn": ["api#build", "web#build"],
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL", "REDIS_URL", "PLAYWRIGHT_BROWSERS_PATH", "CI"]
     },
     // Sans passThroughEnv, Turbo ignorerait « DRY_RUN=true pnpm dev »
     "dev": {

@@ -1,35 +1,5 @@
+import { type Mail, MailError } from './mail.js';
 import { parseSender } from './sender.js';
-
-export interface Mail {
-  to: string;
-  /** « Ma Boutique <no-reply@boutique.fr> » */
-  from: string;
-  subject: string;
-  html: string;
-  text?: string;
-  /** Permet de filtrer dans SendGrid : le nom de l'app. */
-  category: string;
-  /** Renvoyé par le webhook de suivi. */
-  notificationId?: string;
-}
-
-/**
- * - unreachable : la connexion n'a pas abouti, SendGrid n'a rien reçu ;
- * - unconfirmed : pas de réponse, l'email est peut-être parti ;
- * - busy : à réessayer plus tard ;
- * - refused : réessayer ne changerait rien.
- */
-type Failure = 'unreachable' | 'unconfirmed' | 'busy' | 'refused';
-
-export class SendGridError extends Error {
-  constructor(
-    message: string,
-    readonly failure: Failure,
-    readonly status?: number,
-  ) {
-    super(message);
-  }
-}
 
 const NOT_CONNECTED = new Set([
   'EAI_AGAIN',
@@ -41,8 +11,8 @@ const NOT_CONNECTED = new Set([
   'UND_ERR_CONNECT_TIMEOUT',
 ]);
 
-/** Remet un email à SendGrid, ou lève une SendGridError. */
-export async function sendMail(mail: Mail): Promise<void> {
+/** Remet un email à SendGrid, ou lève une MailError. */
+export async function sendBySendGrid(mail: Mail): Promise<void> {
   const api = process.env.SENDGRID_API_URL || 'https://api.sendgrid.com';
   let res: Response;
   try {
@@ -56,10 +26,14 @@ export async function sendMail(mail: Mail): Promise<void> {
         personalizations: [{ to: [{ email: mail.to }] }],
         from: parseSender(mail.from),
         subject: mail.subject,
+        // SendGrid refuse un contenu vide, et veut le texte en premier.
         content: [
-          ...(mail.text ? [{ type: 'text/plain', value: mail.text }] : []),
+          { type: 'text/plain', value: mail.text || mail.subject },
           { type: 'text/html', value: mail.html },
         ],
+        ...(mail.replyTo && { reply_to: { email: mail.replyTo } }),
+        ...(mail.headers && { headers: mail.headers }),
+        ...(mail.logo && { attachments: [attachment(mail.logo)] }),
         categories: [mail.category],
         ...(mail.notificationId && { custom_args: { notification_id: mail.notificationId } }),
       }),
@@ -69,8 +43,8 @@ export async function sendMail(mail: Mail): Promise<void> {
     const { name, cause } = e as Error & { cause?: { code?: string } };
     const code = cause?.code ?? name;
     throw NOT_CONNECTED.has(code)
-      ? new SendGridError(`SendGrid est injoignable (${code})`, 'unreachable')
-      : new SendGridError(`SendGrid n'a pas confirmé l'envoi (${code})`, 'unconfirmed');
+      ? new MailError(`SendGrid est injoignable (${code})`, 'unreachable')
+      : new MailError(`SendGrid n'a pas confirmé l'envoi (${code})`, 'unconfirmed');
   }
   if (res.ok) return;
 
@@ -80,8 +54,16 @@ export async function sendMail(mail: Mail): Promise<void> {
     res.status === 429 ||
     // Après trop de requêtes invalides, tout le compte est bloqué quelques minutes.
     message.includes('temporarily blocked');
-  throw new SendGridError(message, busy ? 'busy' : 'refused', res.status);
+  throw new MailError(message, busy ? 'busy' : 'refused', res.status);
 }
+
+const attachment = ({ type, data }: NonNullable<Mail['logo']>) => ({
+  content: data,
+  type,
+  filename: type === 'image/png' ? 'logo.png' : 'logo.jpg',
+  disposition: 'inline',
+  content_id: 'logo',
+});
 
 /** SendGrid détaille ses erreurs en JSON : { errors: [{ message, field }] }. */
 function reason(body: string): string {

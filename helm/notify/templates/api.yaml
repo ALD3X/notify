@@ -33,6 +33,8 @@ spec:
           env:
             - name: FCM_DIR
               value: /secrets/fcm
+            - name: PUBLIC_URL
+              value: https://{{ .Values.public.host | default .Values.dashboard.host }}
             {{- range $name, $value := .Values.env }}
             - name: {{ $name }}
               value: {{ $value | quote }}
@@ -69,5 +71,9 @@ spec:
 {{ include "notify.service" $c }}
 {{- with .Values.api.host }}
 ---
-{{ include "notify.ingress" (merge (dict "host" . "paths" (list (dict "path" "/notify" "to" "api") (dict "path" "/devices" "to" "api") (dict "path" "/users" "to" "api") (dict "path" "/alerts" "to" "api"))) $c) }}
+{{- $paths := list }}
+{{- range list "/notify" "/events" "/devices" "/inbox" "/preferences" "/users" "/alerts" }}
+{{- $paths = append $paths (dict "path" . "to" "api") }}
+{{- end }}
+{{ include "notify.ingress" (merge (dict "host" . "paths" $paths) $c) }}
 {{- end }}

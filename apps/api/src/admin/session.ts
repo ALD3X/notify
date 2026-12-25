@@ -7,13 +7,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Access, Right } from './access.js';
-import { AuthService } from './auth.service.js';
+import type { Right } from './access.js';
+import { type Account, AuthService } from './auth.service.js';
 
-export interface Session {
+export interface Session extends Account {
   token: string;
-  email: string;
-  access: Access;
 }
 
 /** La personne qui appelle la route. */

@@ -9,7 +9,8 @@ import { type Device, NotifyService } from './notify.service.js';
 /** Au retry, le job retient les appareils restants et le nombre déjà servi. */
 type PushJob = { id: string; devices?: Device[]; delivered?: number };
 
-@Processor('push', { concurrency: 5 })
+// Comme pour les emails, c'est surtout l'attente de Firebase.
+@Processor('push', { concurrency: 20 })
 export class PushProcessor extends WorkerHost {
   private readonly log = new Logger('push');
 
@@ -22,7 +23,7 @@ export class PushProcessor extends WorkerHost {
   }
 
   async process(job: Job<PushJob>) {
-    const n = await this.service.loadPending(job.data.id);
+    const n = await this.service.loadPending(job);
     if (!n) return;
     const attempt = job.attemptsMade + 1;
 
@@ -57,7 +58,7 @@ export class PushProcessor extends WorkerHost {
           ...(isFid ? { fid: id } : { token: id }),
           notification: { title: n.title, body: n.body },
           // Identifiants pour ouvrir le bon écran (FCM n'accepte que des chaînes).
-          data: { event: n.event, notificationId: n.id },
+          data: { event: n.event, notificationId: n.id, ...(n.link && { link: n.link }) },
           ...expiry(n.expires_at),
         })),
       );

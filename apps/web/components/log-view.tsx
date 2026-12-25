@@ -2,10 +2,12 @@ import Form from 'next/form';
 import { Link } from '@/components/link';
 import { Field, Select } from '@/components/form';
 import { Panel } from '@/components/page';
+import { PageProgress } from '@/components/page-progress';
 import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
 import { Toolbar } from '@/components/toolbar';
 import { getApps, getLog, type LogFilters } from '@/lib/api';
+import { channelName } from '@/lib/format';
 import { type Params, readPeriod, withQuery } from '@/lib/period';
 
 const STATES = [
@@ -13,12 +15,9 @@ const STATES = [
   ['rejected', 'Rejetés'],
   ['failed', 'Échecs'],
   ['skipped', 'Non envoyés'],
+  ['refused', 'Refusés par la personne'],
   ['queued', 'En attente'],
   ['canceled', 'Annulés'],
-];
-const CHANNELS = [
-  ['email', 'Email'],
-  ['push', 'Push'],
 ];
 
 interface Props {
@@ -95,9 +94,10 @@ export async function LogView({ path, params, app, apps }: Props) {
             defaultValue={filters.event}
             autoComplete="off"
           />
-          <Select id="channel" label="Canal" options={CHANNELS} value={filters.channel} />
+          <Select id="channel" label="Canal" options={Object.entries(channelName)} value={filters.channel} />
           <Select id="state" label="État" options={STATES} value={filters.state} />
           <button type="submit">Filtrer</button>
+          <PageProgress />
           {filtered && <Link href={withQuery(path, { ...period })}>Effacer les filtres</Link>}
         </Form>
 

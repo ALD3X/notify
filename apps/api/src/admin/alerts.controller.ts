@@ -38,7 +38,7 @@ import { type Level, LEVELS } from '../alerts/level.js';
 import { type RuleInput, RulesService } from '../alerts/rules.service.js';
 import { type AlertSettings, SettingsService } from '../alerts/settings.service.js';
 import { type Subscription, WebPushService } from '../alerts/web-push.service.js';
-import { sendMail } from '../sendgrid.js';
+import { sendMail } from '../mail.js';
 import { HistoryService } from './history.service.js';
 import { Me, Needs, type Session, SessionGuard } from './session.js';
 
@@ -295,7 +295,7 @@ const example = (email: string): Notice => ({
 });
 
 /** Pourquoi l'essai n'est pas parti, prêt à afficher. */
-const shown = (sending: Promise<void>) =>
+const shown = (sending: Promise<unknown>) =>
   sending.catch((e: Error) => {
     throw new BadRequestException(`L'essai n'est pas parti : ${e.message}.`);
   });

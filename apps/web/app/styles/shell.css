@@ -304,9 +304,41 @@ main > .notice {
   }
 }
 
+/* La page demandée se fait attendre */
+.page-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 3px;
+  background: var(--blue);
+  transform-origin: left;
+  animation: advance 10s 0.2s cubic-bezier(0, 0.8, 0.2, 1) both;
+}
+
+@keyframes advance {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(0.95);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .refresh span::before {
     animation: none;
+  }
+
+  /* Entière d'un coup, mais toujours après l'attente */
+  .page-progress {
+    animation: appear 0s 0.2s both;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
   }
 }
 
@@ -338,8 +370,24 @@ main > .notice {
   color: var(--blue-grey);
 }
 
-.login .form {
+.login .panel > p.form-error {
+  margin-top: 1rem;
+  color: var(--error);
+}
+
+.login .form,
+.sso,
+.login .panel > p.or {
   margin-top: 1.5rem;
+}
+
+.sso {
+  width: 100%;
+}
+
+.login .or + .form,
+.or + .sso {
+  margin-top: 0.75rem;
 }
 
 .message {

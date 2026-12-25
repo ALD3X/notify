@@ -1,10 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
+import { HoursForm } from '@/app/(admin)/apps/[id]/settings/hours-form';
 import { KeyManager } from '@/app/(admin)/apps/[id]/settings/key-manager';
-import { createKey, revokeKey } from '@/lib/app-actions';
+import { createKey, revokeKey, saveHours } from '@/lib/app-actions';
 
-vi.mock('@/lib/app-actions', () => ({ createKey: vi.fn(), revokeKey: vi.fn() }));
+vi.mock('@/lib/app-actions', () => ({
+  createKey: vi.fn(),
+  revokeKey: vi.fn(),
+  saveHours: vi.fn(),
+}));
 
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 const all = { write: true, delete: true };
@@ -44,4 +49,18 @@ test('les boutons suivent les droits de la personne', () => {
   unmount();
   show({ write: false, delete: true });
   expect(names()).toEqual(['Révoquer']);
+});
+
+test("les horaires d'envoi s'effacent quand l'app envoie à toute heure", async () => {
+  vi.mocked(saveHours).mockResolvedValue({ saved: true });
+  render(<HoursForm app="boutique" hours={{ from: '08:00', to: '18:00' }} />);
+  expect(screen.getByLabelText<HTMLInputElement>('De').value).toBe('08:00');
+  await userEvent.click(screen.getByLabelText('Envoyer à toute heure'));
+  expect(screen.queryByLabelText('De')).toBeNull();
+  await click('Enregistrer');
+  const form = vi.mocked(saveHours).mock.lastCall?.[1];
+  expect([form?.has('always'), form?.has('from')]).toEqual([true, false]);
+  expect(await screen.findByText('Enregistré.')).toBeTruthy();
+  // React vide le formulaire après coup : la case doit rester cochée.
+  expect(screen.getByLabelText<HTMLInputElement>('Envoyer à toute heure').checked).toBe(true);
 });

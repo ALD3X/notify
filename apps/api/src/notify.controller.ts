@@ -17,6 +17,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
@@ -34,6 +35,16 @@ export class NotifyDto {
   @IsOptional() @IsObject() data?: Record<string, unknown>;
   /** Durée d'intérêt du message, en secondes. Au plus 28 jours, la limite de Firebase. */
   @IsOptional() @IsInt() @Min(1) @Max(28 * 24 * 3600) ttl?: number;
+  /** Date d'envoi souhaitée. Sans elle, dès que possible. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/, {
+    message: 'sendAt doit être une date avec son fuseau, comme 2027-01-04T09:00:00+01:00',
+  })
+  sendAt?: string;
+}
+
+export class CancelDto {
+  @IsString() @IsNotEmpty() idempotencyKey: string;
 }
 
 export class ForgetDto {
@@ -74,6 +85,18 @@ export class NotifyController {
   @HttpCode(202)
   notify(@Req() req: AppRequest, @Body() dto: NotifyDto) {
     return this.service.notify(req.appId, dto);
+  }
+
+  /** Pour vérifier les appels d'une app avant de la déployer : client/notify-types.mjs. */
+  @Get('events')
+  async events(@Req() req: AppRequest) {
+    return { events: await this.service.events(req.appId) };
+  }
+
+  /** Annule un message qui n'est pas encore parti. */
+  @Delete('notify')
+  async cancel(@Req() req: AppRequest, @Body() dto: CancelDto) {
+    return { canceled: await this.service.cancel(req.appId, dto.idempotencyKey) };
   }
 
   @Post('devices')

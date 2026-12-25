@@ -59,3 +59,9 @@ spec:
 {{- $webhook := dict "path" "/webhooks/sendgrid" "to" "api" }}
 {{- $pages := dict "path" "/" "to" "dashboard" }}
 {{ include "notify.ingress" (merge (dict "host" .Values.dashboard.host "paths" (list $webhook $pages)) $c) }}
+{{- with .Values.public.host }}
+---
+{{- $choices := dict "path" "/preferences" "to" "dashboard" }}
+{{- $assets := dict "path" "/_next/static" "to" "dashboard" }}
+{{ include "notify.ingress" (dict "root" $ "name" "public" "host" . "paths" (list $webhook $choices $assets)) }}
+{{- end }}

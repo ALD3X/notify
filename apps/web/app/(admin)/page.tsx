@@ -72,6 +72,7 @@ export default async function Overview({ searchParams }: PageProps<'/'>) {
         path="/"
         period={period}
         range={{ ...stats.period, timezone: stats.timezone }}
+        at={stats.at}
         note={`Évolutions par rapport ${comparedTo(period)}`}
       />
       <StatsView stats={stats} period={period}>

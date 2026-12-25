@@ -11,11 +11,16 @@ import type {
   App,
   AppDetails,
   HistoryEntry,
+  LoginOptions,
+  MessagesFile,
+  Preview,
+  PreviewInput,
   Role,
   Send,
   Session,
   Stats,
   User,
+  Version,
 } from './types';
 
 export const API_URL = process.env.API_URL ?? 'http://localhost:3100';
@@ -52,11 +57,16 @@ async function get<T>(path: string): Promise<T> {
   return res.json();
 }
 
-// La navigation et la page les demandent toutes les deux : un seul appel suffit.
+export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
+// Plusieurs parties d'une page les demandent : un seul appel suffit.
 export const getSession = cache(() => get<Session>('/session'));
 export const getApps = cache(() => get<App[]>('/apps'));
-export const appPath = (id: string) => `/apps/${encodeURIComponent(id)}`;
-export const getApp = (id: string) => get<AppDetails>(appPath(id));
+export const getApp = cache((id: string) => get<AppDetails>(appPath(id)));
+export const messagePath = (id: string, event: string) =>
+  `${appPath(id)}/messages/${encodeURIComponent(event)}`;
+export const getVersions = (id: string, event: string) =>
+  get<Version[]>(`${messagePath(id, event)}/versions`);
+export const getMessagesFile = (id: string) => get<MessagesFile>(`${appPath(id)}/export`);
 
 export type Result<T> =
   | { ok: true; data: T }
@@ -110,9 +120,9 @@ export const getAlert = (id: string) =>
 export const getAlerting = () => get<Alerting>('/alerting');
 export const getAlertDevices = () => get<AlertDevices>('/account/devices');
 
-/** Une modification. Le message d'erreur est prêt à afficher. */
+/** Ce qu'une personne demande d'un clic. Le message d'erreur est prêt à afficher. */
 export async function mutate<T = null>(
-  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
   timeout?: number,
@@ -132,3 +142,13 @@ export async function mutate<T = null>(
   const answer = JSON.parse(text);
   return { ok: false, error: readError(answer), status: res.status, link: answer.link };
 }
+
+/** Sans réponse de l'API, la page de connexion propose le mot de passe, qui dira pourquoi. */
+export const getLoginOptions = (): Promise<LoginOptions> =>
+  fetch(`${API_URL}/admin/login`, { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`${res.status}`))))
+    .catch(() => ({ sso: null, passwords: true }));
+
+/** Ce que la personne recevra, par le même code que les envois. Rien ne s'enregistre. */
+export const preview = (app: string, message: PreviewInput) =>
+  mutate<Preview>('POST', `${appPath(app)}/preview`, message);

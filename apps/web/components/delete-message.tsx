@@ -9,7 +9,8 @@ export function DeleteMessage({ app, event }: { app: string; event: string }) {
   const [pending, startTransition] = useTransition();
 
   function remove() {
-    if (!confirm(`Supprimer le message ${event} ? L'app ne pourra plus l'envoyer.`)) return;
+    const question = `Supprimer le message ${event} ? L'app ne pourra plus l'envoyer. Ses versions restent : recréez-le sous le même nom pour les retrouver.`;
+    if (!confirm(question)) return;
     startTransition(async () => setError((await deleteMessage(app, event)).error));
   }
 

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { IncomingMessage } from 'node:http';
 import {
   BadRequestException,
   type ValidationError,
@@ -25,7 +26,12 @@ export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true, // la signature de SendGrid porte sur le corps exact
   });
-  app.useBodyParser('json', { limit: '1mb' }); // contenu HTML des emails
+  // Un fichier de messages réunit parfois beaucoup d'emails en HTML.
+  app.useBodyParser('json', {
+    limit: '5mb',
+    type: (req: IncomingMessage) => Boolean(req.url?.startsWith('/admin/')),
+  });
+  app.useBodyParser('json', { limit: '1mb' });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

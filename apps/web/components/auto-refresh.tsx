@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react';
 
 interface Props {
   seconds: number;
-  /** Moment où les chiffres affichés ont été lus. Il change à chaque mise à jour. */
+  /** Moment où la page a été préparée. Il change à chaque mise à jour. */
   readAt: string;
-  /** Le même, prêt à afficher. */
+  /** L'heure des chiffres, prête à afficher. */
   clock: string;
 }
 
@@ -34,7 +34,7 @@ export function AutoRefresh({ seconds, readAt, clock }: Props) {
   return (
     <p className="refresh" data-paused={paused || undefined}>
       <span>
-        {paused ? 'En pause depuis' : 'À jour à'} <time dateTime={readAt}>{clock}</time>
+        {paused ? 'En pause depuis' : 'À jour à'} <time>{clock}</time>
       </span>
       <button type="button" className="quiet" onClick={() => setPaused(!paused)}>
         {paused ? <Play aria-hidden /> : <Pause aria-hidden />}

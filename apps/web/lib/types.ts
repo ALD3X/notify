@@ -1,4 +1,5 @@
-export type Channel = 'email' | 'push';
+/** inbox : la cloche, dans l'app elle-même. */
+export type Channel = 'email' | 'push' | 'inbox';
 
 export type Right = 'read' | 'write' | 'delete';
 
@@ -15,8 +16,18 @@ export interface App {
   rights: Rights;
 }
 
-export interface Session {
+/** Ce que propose la page de connexion. */
+export interface LoginOptions {
+  /** Le nom du compte d'entreprise, comme Microsoft. null s'il n'y en a pas. */
+  sso: string | null;
+  /** Faux si l'entreprise impose son compte. */
+  passwords: boolean;
+}
+
+export interface Session extends LoginOptions {
   email: string;
+  /** Cette personne se sert d'un mot de passe. */
+  password: boolean;
   /** Peut gérer les personnes et les rôles. */
   admin: boolean;
   createApps: boolean;
@@ -46,8 +57,10 @@ export interface User {
   email: string;
   /** Les identifiants de ses rôles. */
   roles: string[];
-  /** Faux tant que la personne n'a pas choisi son mot de passe. */
+  /** Faux tant que la personne n'est jamais venue. */
   active: boolean;
+  /** Se connecte avec le compte de l'entreprise. */
+  sso: boolean;
   invitedUntil: string | null;
   lastLoginAt: string | null;
 }
@@ -84,6 +97,9 @@ interface Tracking {
 export interface Totals extends Tracking {
   email: number;
   push: number;
+  /** Affichés dans la cloche, et lus. Rien n'est envoyé : ils ne comptent pas ailleurs. */
+  inbox: number;
+  read: number;
   failed: number;
   skipped: number;
   /** Partis après au moins un échec. */
@@ -110,7 +126,10 @@ export interface EventStats extends Tracking {
   previousSent: number;
   failed: number;
   skipped: number;
+  refused: number;
   queued: number;
+  /** Lus dans la cloche. */
+  read: number;
   median: number | null;
   last: string;
 }
@@ -135,8 +154,11 @@ export interface TopUser {
   last: string;
 }
 
-/** skipped : aucun appareil à joindre. canceled : abandonné, périmé ou effacé avant de partir. */
-export type SendStatus = 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+/**
+ * skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
+ * abandonné, périmé ou effacé avant de partir.
+ */
+export type SendStatus = 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
 
 /** Une ligne du journal. Le contenu du message n'y figure pas. */
 export interface Send {
@@ -152,6 +174,12 @@ export interface Send {
   createdAt: string;
   /** Quand une personne l'a renvoyé, après un échec. */
   queuedAt: string | null;
+  /** Date d'envoi demandée par l'app. */
+  sendAt: string | null;
+  /** Quand il peut partir, d'après cette date et les horaires de l'app. */
+  dueAt: string | null;
+  /** Attend encore cette date. */
+  planned: boolean;
   sentAt: string | null;
   deliveredAt: string | null;
   openedAt: string | null;
@@ -159,11 +187,17 @@ export interface Send {
   complainedAt: string | null;
   rejectedAt: string | null;
   rejectReason: string | null;
+  /** Lu dans la cloche. */
+  readAt: string | null;
+  /** smtp : parti par le serveur de secours. error dit alors pourquoi. */
+  via: string | null;
   /** En échec, avec un contenu qui existe encore. */
   resendable: boolean;
 }
 
 export interface Stats {
+  /** Quand les chiffres ont été lus. */
+  at: string;
   timezone: string;
   period: { from: string; to: string; bucket: Bucket };
   tracking: boolean;
@@ -176,7 +210,14 @@ export interface Stats {
   delays: number[];
   causes: Cause[];
   users: TopUser[];
-  queue: { waiting: number; retrying: number; oldest: string | null };
+  queue: {
+    waiting: number;
+    retrying: number;
+    oldest: string | null;
+    /** Ceux qui attendent une date ou l'ouverture des envois, et le premier à partir. */
+    planned: number;
+    next: string | null;
+  };
   devices: { total: number; users: number };
   recent: Send[];
 }
@@ -196,10 +237,96 @@ export interface Content {
   body: string;
 }
 
-export interface Message {
-  event: string;
-  email: Content | null;
+/** text : du texte simple, habillé par le service. html : envoyé tel quel. */
+export type Format = 'text' | 'html';
+
+export interface EmailInput extends Content {
+  format: Format;
+  /** Le texte du bouton qui ouvre la page du message. */
+  button: string | null;
+}
+
+export interface MessageInput {
+  /** Part à toute heure, même en dehors des horaires de l'app. */
+  anytime: boolean;
+  /** La page à ouvrir : /commandes/{{numero}}, ou une adresse complète. */
+  link: string | null;
+  /** Le nom sous lequel une personne peut le refuser. null : il part toujours. */
+  label: string | null;
+  email: EmailInput | null;
   push: Content | null;
+  /** Dans la cloche de l'app. */
+  inbox: Content | null;
+}
+
+/** Un état passé d'un message. */
+export interface Version {
+  id: string;
+  savedAt: string;
+  /** null : l'état d'avant la première version gardée. */
+  savedBy: string | null;
+  /** Ce qui a changé depuis la version précédente. */
+  changes: string[];
+}
+
+/** Un message qu'une personne peut refuser, et ce qu'elle a choisi. */
+export interface Preference {
+  event: string;
+  label: string;
+  /** true : elle le reçoit. Un canal absent n'est pas utilisé par ce message. */
+  channels: Partial<Record<Channel, boolean>>;
+}
+
+/** Des messages à passer d'un environnement à l'autre. Seule l'API en lit le contenu. */
+export interface MessagesFile {
+  type: string;
+}
+
+/** Ce que changerait l'import d'un fichier. */
+export interface Comparison {
+  /** L'app d'où il vient. */
+  from: string;
+  messages: { event: string; state: 'new' | 'changed' | 'same'; changes: string[] }[];
+  /** Les messages d'ici que le fichier n'a pas. */
+  others: string[];
+  /** L'habillage des emails est différent. */
+  style: boolean;
+}
+
+/** L'habillage des emails d'une app. */
+export interface Style {
+  color: string;
+  footer: string;
+  /** Complète les liens qui commencent par /. */
+  siteUrl: string | null;
+  replyTo: string | null;
+}
+
+interface PreviewContent extends Content {
+  link: string | null;
+}
+
+/** Ce que la personne recevra, calculé par l'API. */
+export interface Preview {
+  email: { title: string; html: string; text: string } | null;
+  push: PreviewContent | null;
+  inbox: PreviewContent | null;
+}
+
+export interface PreviewInput extends Omit<MessageInput, 'anytime'> {
+  data: Record<string, string>;
+  /** Un habillage pas encore enregistré. logo absent : celui en place. */
+  style?: Style & { logo?: string | null };
+}
+
+export interface Message extends MessageInput {
+  event: string;
+}
+
+/** Les heures où une app envoie, chaque jour. */
+export interface Hours {
+  from: string;
+  to: string;
 }
 
 export type Platform = 'web' | 'android' | 'ios';
@@ -229,6 +356,7 @@ export interface AppDetails {
   id: string;
   senderName: string;
   senderEmail: string;
+  style: Style & { logo: boolean };
   firebase: FirebaseLink | null;
   /** Les projets Firebase déjà reliés à d'autres apps. */
   otherProjects: { project: string; apps: string[] }[];
@@ -236,6 +364,8 @@ export interface AppDetails {
   canSaveFirebaseKey: boolean;
   /** Le service tourne en mode simulation. */
   dryRun: boolean;
+  /** Faux si l'API n'a pas de PUBLIC_URL. */
+  canUnsubscribe: boolean;
   devices: number;
   /** Messages acceptés et pas encore partis. */
   waiting: number;
@@ -244,6 +374,8 @@ export interface AppDetails {
   pausedBy: string | null;
   /** Messages par heure. null : sans limite. */
   hourlyLimit: number | null;
+  /** null : à toute heure. */
+  hours: Hours | null;
   keys: ApiKey[];
   messages: Message[];
   timezone: string;

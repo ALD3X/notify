@@ -27,33 +27,138 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
   }
 }
 
-export interface NotifyInput {
+declare global {
+  /**
+   * Les messages écrits dans le dashboard. Vide au départ : tout est accepté. notify-types.mjs le
+   * remplit, et un événement inconnu ou une variable oubliée devient une erreur TypeScript.
+   */
+  interface NotifyEvents {}
+  type NotifyValue = string | number | boolean | null;
+}
+
+interface NotifyOptions {
   userId: string;
-  event: string;
   /** Unique par événement métier, ex. "order42:shipped" */
   idempotencyKey: string;
-  /** Sans adresse, seul le push part. */
-  email?: string;
-  data?: Record<string, unknown>;
   /**
    * Durée d'intérêt, en secondes. Un rappel « dans 15 minutes » retardé par une panne ne part
-   * plus une fois ce délai passé.
+   * plus une fois ce délai passé. Avec sendAt, il court à partir de cette date.
    */
   ttl?: number;
+  /** Date d'envoi souhaitée, dans l'année qui vient. Sans elle, dès que possible. */
+  sendAt?: Date;
 }
+
+interface AnyMessage {
+  event: string;
+  /** Sans adresse, l'email ne part pas. */
+  email?: string;
+  data?: Record<string, unknown>;
+}
+
+/** Ce que demande chaque message connu. L'adresse peut manquer, mais pas être oubliée. */
+type KnownMessage = {
+  [E in keyof NotifyEvents]: { event: E } & (NotifyEvents[E] extends {
+    channels: infer Channels;
+    data: infer Data;
+  }
+    ? ('email' extends Channels ? { email: string | undefined } : { email?: string }) &
+        (keyof Data extends never
+          ? { data?: Record<string, unknown> }
+          : { data: Data & Record<string, unknown> })
+    : never);
+}[keyof NotifyEvents];
+
+export type NotifyInput = NotifyOptions &
+  (keyof NotifyEvents extends never ? AnyMessage : KnownMessage);
+
+/** inbox : la cloche, dans l'app elle-même. */
+export type Channel = 'email' | 'push' | 'inbox';
 
 /**
  * Ce que le service a accepté, par canal. L'envoi lui-même se fait juste après. Un appel
  * rejoué renvoie l'état actuel du message.
  */
 export interface NotifyResult {
-  channel: 'email' | 'push';
+  channel: Channel;
   id?: string;
-  status: 'queued' | 'sent' | 'skipped' | 'failed' | 'canceled';
+  /** skipped : aucun appareil à joindre. refused : la personne n'en veut pas. */
+  status: 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
+  /** Quand il partira, s'il attend sendAt ou l'ouverture des envois. */
+  dueAt?: string;
 }
 
 export async function notify(input: NotifyInput): Promise<NotifyResult[]> {
   return (await call('POST', '/notify', input)).json();
+}
+
+/**
+ * Renonce à un message qui n'est pas encore parti, comme le rappel d'un rendez-vous annulé.
+ * Renvoie faux s'il est trop tard, ou s'il n'existe pas.
+ */
+export async function cancelNotification(idempotencyKey: string): Promise<boolean> {
+  const { canceled } = await (await call('DELETE', '/notify', { idempotencyKey })).json();
+  return canceled > 0;
+}
+
+/** Un message de la cloche. */
+export interface InboxItem {
+  id: string;
+  event: string;
+  title: string;
+  body: string;
+  /** La page à ouvrir. */
+  link: string | null;
+  at: string;
+  read: boolean;
+}
+
+export interface Inbox {
+  /** 100 au plus. */
+  unread: number;
+  items: InboxItem[];
+  /** À donner à before, pour lire la suite. */
+  next: string | null;
+}
+
+/** Les messages de sa cloche, du plus récent au plus ancien, 20 à la fois. */
+export async function getInbox(userId: string, before?: string): Promise<Inbox> {
+  const query = new URLSearchParams({ userId, ...(before && { before }) });
+  return (await call('GET', `/inbox?${query}`)).json();
+}
+
+/** Sans ids, toute la cloche est lue. */
+export async function markRead(userId: string, ids?: string[]): Promise<void> {
+  await call('POST', '/inbox/read', { userId, ids });
+}
+
+/** Un message que l'utilisateur peut refuser, et ce qu'il a choisi. */
+export interface Preference {
+  event: string;
+  label: string;
+  /** true : il le reçoit. Un canal absent n'est pas utilisé par ce message. */
+  channels: Partial<Record<Channel, boolean>>;
+}
+
+export interface Preferences {
+  preferences: Preference[];
+  /** Une page toute faite où il choisit, à son nom. À ne donner qu'à lui. */
+  url: string | null;
+}
+
+/** Pour montrer ces choix dans les réglages de l'app, ou mener à la page toute faite. */
+export async function getPreferences(userId: string): Promise<Preferences> {
+  return (await call('GET', `/preferences?userId=${encodeURIComponent(userId)}`)).json();
+}
+
+/** accepted : faux si l'utilisateur ne veut plus recevoir ce message par ce canal. */
+export async function setPreference(
+  userId: string,
+  event: string,
+  channel: Channel,
+  accepted: boolean,
+): Promise<void> {
+  await call('PUT', '/preferences', { userId, event, channel, accepted });
 }
 
 /** fid : Firebase Installation ID. token : ancien identifiant, déprécié par Firebase. */
@@ -69,7 +174,10 @@ export async function unregisterDevice(device: Device): Promise<void> {
   await call('DELETE', '/devices', device);
 }
 
-/** À appeler quand un utilisateur supprime son compte : efface son nom, ses adresses, ses appareils. */
+/**
+ * À appeler quand un utilisateur supprime son compte : efface son nom, ses adresses, ses
+ * appareils et ses choix.
+ */
 export async function forgetUser(userId: string): Promise<void> {
   await call('DELETE', '/users', { userId });
 }

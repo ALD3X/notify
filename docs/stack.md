@@ -1,7 +1,7 @@
 # Stack technique
 
 Tout ce que le projet utilise. Les versions données ici sont celles installées le
-23 décembre 2026. En cas de doute, `pnpm-lock.yaml` fait foi, et `.nvmrc` pour Node. La version
+25 décembre 2026. En cas de doute, `pnpm-lock.yaml` fait foi, et `.nvmrc` pour Node. La version
 de l'app est dans `.version`.
 
 Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
@@ -33,9 +33,12 @@ Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
 | PostgreSQL | 17 | Apps, clés, messages, appareils, envois, personnes, rôles et alertes |
 | pg | 8.23 | Requêtes SQL écrites à la main, sans ORM. Les migrations sont des fichiers `.sql` |
 | Redis | 7 | Stocke les files d'attente |
-| BullMQ | 6.9 | Files `email` et `push`, nouveaux essais espacés, tour de passage entre les apps |
+| BullMQ | 6.9 | Files `email`, `push` et `inbox`, nouveaux essais espacés, tour de passage entre les apps |
 | firebase-admin | 14.7 | Envoie les push des apps |
+| nodemailer | 11.1 | Envoie les emails par le serveur de secours |
+| html-to-text | 10.0 | Écrit la version texte des emails |
 | web-push | 4.0 | Chiffre et signe les push d'alerte, envoyés aux navigateurs sans passer par Firebase |
+| openid-client | 6.9 | Connexion avec le compte de l'entreprise |
 | class-validator, class-transformer | 0.15, 0.5 | Vérifient les données reçues |
 | `node:crypto` | celle de Node | AES-256-GCM pour les clés Firebase et les adresses des salons, scrypt pour les mots de passe, SHA-256 pour les clés d'API et les sessions |
 
@@ -66,11 +69,13 @@ SDK web de Firebase (13.5) depuis le CDN de Google.
 | Techno | Version | Rôle |
 |---|---|---|
 | `node:test` | celle de Node | Tests unitaires et d'intégration de l'API |
-| Vitest | 5.1 | Tests du dashboard |
+| Vitest | 5.1 | Tests du dashboard, et de la cloche à copier dans les apps |
 | Testing Library, jsdom | 16.3, 31.3 | Affichent et manipulent les composants dans un navigateur simulé |
+| Playwright | 1.66 | Joue les parcours du dashboard dans Chromium |
+| axe-core | 4.14 | Vérifie l'accessibilité de chaque page |
 
-Les tests d'intégration utilisent de vrais Postgres et Redis. Seuls SendGrid et Firebase sont
-simulés.
+Les tests d'intégration et ceux du navigateur utilisent de vrais Postgres et Redis. Seuls SendGrid,
+Firebase et le fournisseur d'identité sont simulés.
 
 ## Déploiement
 
@@ -91,6 +96,8 @@ simulés.
 | Firebase Cloud Messaging | Envoie les push Android et navigateur, et ceux des iPhone par l'APNs d'Apple |
 | Services de push des navigateurs | Ceux de Google, Mozilla, Apple et Microsoft livrent les push d'alerte du dashboard |
 | Teams, Slack ou un webhook | Facultatifs : reçoivent les alertes |
+| Un serveur SMTP | Facultatif : envoie les emails quand SendGrid ne marche plus |
+| Microsoft Entra, Google ou un autre fournisseur OpenID Connect | Facultatif : connecte au dashboard avec le compte de l'entreprise |
 
 ## Changer une version
 

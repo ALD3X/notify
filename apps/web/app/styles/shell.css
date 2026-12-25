@@ -170,13 +170,14 @@ main > .notice {
 
 /* La période sur une ligne : le choix, ce qu'il couvre, et l'heure des chiffres. */
 .toolbar {
+  gap: 0.75rem 1rem;
   justify-content: flex-start;
   padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--grey-border);
 }
 
 .toolbar > p {
-  flex: 1 1 12rem;
+  flex: 1 1 13rem;
 }
 
 .toolbar small {

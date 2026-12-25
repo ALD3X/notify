@@ -58,6 +58,7 @@ export default async function UsersPage() {
               <td data-main>
                 <Link href={`/admin/users/${encodeURIComponent(user.email)}`}>{user.email}</Link>
                 {user.email === email && <small>Vous</small>}
+                {user.twoFactor && <small>Double authentification active</small>}
               </td>
               <td>
                 {roles

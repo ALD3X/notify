@@ -32,6 +32,15 @@ export interface Session extends LoginOptions {
   admin: boolean;
   createApps: boolean;
   timezone: string;
+  /** La double authentification de son compte local. */
+  twoFactor: {
+    on: boolean;
+    codesLeft: number;
+    /** Un administrateur l'impose à cette personne. */
+    required: boolean;
+    /** Rien ne s'ouvre avant qu'elle l'ait activée. */
+    mustEnroll: boolean;
+  };
   /** Alertes ouvertes que personne n'a prises en charge. */
   waitingAlerts: number;
 }
@@ -57,6 +66,9 @@ export interface User {
   email: string;
   /** Les identifiants de ses rôles. */
   roles: string[];
+  /** Parmi ses rôles, ceux que lui donne un groupe de l'entreprise. */
+  groupRoles: string[];
+  twoFactor: boolean;
   /** Faux tant que la personne n'est jamais venue. */
   active: boolean;
   /** Se connecte avec le compte de l'entreprise. */
@@ -158,10 +170,17 @@ export interface TopUser {
 }
 
 /**
- * skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
+ * grouped : réuni avec d'autres dans un seul message. skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
  * abandonné, périmé ou effacé avant de partir.
  */
-export type SendStatus = 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
+export type SendStatus =
+  | 'queued'
+  | 'sent'
+  | 'grouped'
+  | 'skipped'
+  | 'refused'
+  | 'failed'
+  | 'canceled';
 
 /** Une ligne du journal. Le contenu du message n'y figure pas. */
 export interface Send {
@@ -196,6 +215,12 @@ export interface Send {
   via: 'smtp' | 'microsoft' | null;
   /** La boîte Microsoft 365 que l'app a choisie, au lieu de son expéditeur. */
   sender: string | null;
+  /** Il attend ceux qui le suivent, pour partir en un seul message. */
+  groupable: boolean;
+  /** Le nombre de messages qu'il réunit. */
+  groupCount: number | null;
+  /** Les noms de ses pièces jointes. */
+  files: string[] | null;
   /** En échec, avec un contenu qui existe encore. */
   resendable: boolean;
 }
@@ -251,6 +276,14 @@ export interface EmailInput extends Content {
   button: string | null;
 }
 
+/** Réunit les messages qui se suivent de près. */
+export interface Group {
+  /** Le temps pendant lequel le premier attend les suivants. */
+  minutes: number;
+  /** Le titre de l'ensemble, qui connaît {{nombre}}. */
+  title: string;
+}
+
 export interface MessageInput {
   /** Part à toute heure, même en dehors des horaires de l'app. */
   anytime: boolean;
@@ -258,6 +291,7 @@ export interface MessageInput {
   link: string | null;
   /** Le nom sous lequel une personne peut le refuser. null : il part toujours. */
   label: string | null;
+  group: Group | null;
   email: EmailInput | null;
   push: Content | null;
   /** Dans la cloche de l'app. */
@@ -318,7 +352,7 @@ export interface Preview {
   inbox: PreviewContent | null;
 }
 
-export interface PreviewInput extends Omit<MessageInput, 'anytime'> {
+export interface PreviewInput extends Omit<MessageInput, 'anytime' | 'group'> {
   data: Record<string, string>;
   /** Un habillage pas encore enregistré. logo absent : celui en place. */
   style?: Style & { logo?: string | null };
@@ -384,6 +418,27 @@ export interface Sso {
   me: { linked: boolean; password: boolean };
   /** Le nombre de personnes qui n'entrent qu'avec ce compte. */
   withoutPassword: number;
+  groups: SsoGroup[];
+}
+
+/** Les membres de ce groupe reçoivent ce rôle. */
+export interface SsoGroup {
+  /** Tel que l'envoie le fournisseur : un identifiant, chez Microsoft. */
+  group: string;
+  name: string;
+  /** L'identifiant du rôle. */
+  role: string;
+}
+
+export type TwoFactorPolicy = 'optional' | 'admins' | 'everyone';
+
+export interface TwoFactorSettings {
+  policy: TwoFactorPolicy;
+  /** Faux sans ENCRYPTION_KEY. */
+  available: boolean;
+  /** Les comptes locaux, et ceux qui l'ont activée. */
+  accounts: number;
+  enabled: number;
 }
 
 export interface SsoInput {

@@ -86,6 +86,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
     anytime: false,
     link: null,
     label: null,
+    group: null,
     email: { title: 'Merci', body: 'Merci !', format: 'text', button: null },
     push: null,
     inbox: null,
@@ -114,6 +115,7 @@ test("n'enregistre que les canaux cochés, et seulement s'il y a un changement",
     anytime: false,
     link: message.link,
     label: null,
+    group: null,
     email: message.email,
     push: null,
     inbox: null,
@@ -211,7 +213,7 @@ test("une version passée se reprend dans l'éditeur, sans rien enregistrer", as
   const { title, ...email } = message.email!;
   vi.mocked(readVersion).mockResolvedValue({
     ok: true,
-    data: { push: null, inbox: null, link: '/avant', label: null, anytime: true, email: { ...email, title: 'Avant' } },
+    data: { push: null, inbox: null, link: '/avant', label: null, group: null, anytime: true, email: { ...email, title: 'Avant' } },
   });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   render(<MessageEditor {...props} message={message} versions={versions} />);
@@ -225,4 +227,19 @@ test("une version passée se reprend dans l'éditeur, sans rien enregistrer", as
   expect(saveMessage).not.toHaveBeenCalled();
   fill('Objet', title);
   expect(saveButton().disabled).toBe(false);
+});
+
+test('regroupe ceux qui se suivent, sans demander une valeur pour leur nombre', async () => {
+  vi.mocked(saveMessage).mockResolvedValue({ ok: true, data: null });
+  render(<MessageEditor {...props} message={message} />);
+  await userEvent.click(screen.getByLabelText('Regrouper ceux qui se suivent'));
+  fill('Attendre les suivants pendant', '60');
+  fill('Titre du message regroupé', '{{nombre}} colis pour {{client}}');
+  expect(screen.queryByLabelText('nombre')).toBeNull();
+  expect(screen.getByLabelText('client')).toBeTruthy();
+  await userEvent.click(saveButton());
+  expect(vi.mocked(saveMessage).mock.lastCall![2].group).toEqual({
+    minutes: 60,
+    title: '{{nombre}} colis pour {{client}}',
+  });
 });

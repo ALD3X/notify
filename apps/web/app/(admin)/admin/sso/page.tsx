@@ -1,17 +1,21 @@
 import { Fact, SecretLife } from '@/components/facts';
 import { Panel } from '@/components/page';
-import { getSession, getSso } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { getRoles, getSession, getSso, getTwoFactor } from '@/lib/api';
+import { formatDateTime, plural } from '@/lib/format';
 import { callbackUrl } from '@/lib/sso';
-import { readOutcome } from '@/lib/sso-providers';
+import { providerOf, readOutcome } from '@/lib/sso-providers';
 import type { SsoLink } from '@/lib/types';
 import { DiscardDraft } from './discard-draft';
+import { GroupsForm } from './groups-form';
 import { RemoveSso } from './remove-sso';
 import { SsoAssistant } from './sso-assistant';
+import { TwoFactorPolicyForm } from './two-factor-policy';
 
 export default async function SsoPage({ searchParams }: PageProps<'/admin/sso'>) {
-  const [sso, { email, timezone }, callback, { essai }] = await Promise.all([
+  const [sso, twoFactor, roles, { email, timezone }, callback, { essai }] = await Promise.all([
     getSso(),
+    getTwoFactor(),
+    getRoles(),
     getSession(),
     callbackUrl(),
     searchParams,
@@ -50,6 +54,31 @@ export default async function SsoPage({ searchParams }: PageProps<'/admin/sso'>)
       </Panel>
 
       {live && (
+        <Panel title="Accès par groupe" description={GROUPS_HELP[providerOf(live)]}>
+          {providerOf(live) !== 'google' && (
+            <GroupsForm
+              groups={sso.groups}
+              roles={roles}
+              microsoft={providerOf(live) === 'microsoft'}
+            />
+          )}
+        </Panel>
+      )}
+
+      {!live?.required && (
+        <Panel
+          title="Double authentification des comptes locaux"
+          description={
+            twoFactor.available
+              ? `Un code du téléphone, en plus du mot de passe. Activée par ${twoFactor.enabled} sur ${plural(twoFactor.accounts, 'compte local', 'comptes locaux')}. Avec le compte de l'entreprise, c'est elle qui décide.`
+              : "Elle a besoin de la variable ENCRYPTION_KEY dans l'API, comme expliqué dans le README."
+          }
+        >
+          {twoFactor.available && <TwoFactorPolicyForm policy={twoFactor.policy} />}
+        </Panel>
+      )}
+
+      {live && (
         <Panel
           title="Retirer cette connexion"
           description="Le dashboard ne s'ouvrira plus qu'avec un mot de passe. Les sessions ouvertes le restent."
@@ -67,6 +96,16 @@ export default async function SsoPage({ searchParams }: PageProps<'/admin/sso'>)
     </>
   );
 }
+
+const EVERY_LOGIN =
+  "Les membres d'un groupe entrent sans invitation, avec son rôle. Il est relu à chaque connexion : qui quitte le groupe perd ce rôle en un jour au plus.";
+
+const GROUPS_HELP = {
+  microsoft: `${EVERY_LOGIN} Dans Entra, l'inscription doit envoyer les groupes : Configuration du jeton, Ajouter une revendication de groupes, puis Groupes affectés à l'application.`,
+  google:
+    "Google n'envoie pas les groupes lors de la connexion. Donnez les rôles depuis la page de chaque personne.",
+  other: `${EVERY_LOGIN} Votre fournisseur doit les envoyer dans la revendication groups du jeton.`,
+};
 
 function Settings({ link, timezone }: { link: SsoLink; timezone: string }) {
   return (

@@ -21,6 +21,7 @@ import type {
   Session,
   Sso,
   Stats,
+  TwoFactorSettings,
   User,
   Version,
 } from './types';
@@ -48,6 +49,10 @@ async function call(method: string, path: string, body?: unknown, timeout = 15_0
     signal: AbortSignal.timeout(timeout),
   }).catch(() => null);
   if (res?.status === 401) redirect('/login');
+  if (res?.status === 403) {
+    const { code } = await res.clone().json().catch(() => ({}));
+    if (code === 'two-factor') redirect('/double-authentification');
+  }
   return res;
 }
 
@@ -121,6 +126,7 @@ export const getAlert = (id: string) =>
 /** Règles, salons et réglages. Réservé aux administrateurs. */
 export const getAlerting = () => get<Alerting>('/alerting');
 /** Réservé aux administrateurs, lui aussi. */
+export const getTwoFactor = () => get<TwoFactorSettings>('/two-factor');
 export const getSso = () => get<Sso>('/sso');
 export const getMicrosoft = () => get<Microsoft>('/microsoft');
 export const getAlertDevices = () => get<AlertDevices>('/account/devices');

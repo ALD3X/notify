@@ -10,9 +10,10 @@ import { MessagePreview } from '@/components/message-preview';
 import { MessageTest } from '@/components/message-test';
 import { MessageVersions, type PastVersion } from '@/components/message-versions';
 import { Panel } from '@/components/page';
+import { delay } from '@/lib/alerts';
 import { saveMessage } from '@/lib/app-actions';
 import { notifySnippet } from '@/lib/snippet';
-import type { Content, EmailInput, Format, Hours, Message, MessageInput } from '@/lib/types';
+import type { Content, EmailInput, Format, Group, Hours, Message, MessageInput } from '@/lib/types';
 import { usePreview } from '@/lib/use-preview';
 import { findVariables } from '@/lib/variables';
 
@@ -34,6 +35,8 @@ interface Props {
 
 const NEW_EMAIL: EmailInput = { title: '', body: '', format: 'text', button: null };
 const EMPTY: Content = { title: '', body: '' };
+const NEW_GROUP: Group = { minutes: 15, title: '' };
+const DELAYS = [5, 10, 15, 30, 60, 120, 240, 1440];
 
 /** Ce que contient le formulaire. Un canal décoché garde son texte, au cas où. */
 interface Draft {
@@ -42,6 +45,8 @@ interface Draft {
   /** La personne peut le refuser, sous ce nom. */
   optional: boolean;
   label: string;
+  grouped: boolean;
+  group: Group;
   emailOn: boolean;
   email: EmailInput;
   pushOn: boolean;
@@ -55,6 +60,8 @@ const toDraft = (message?: MessageInput): Draft => ({
   link: message?.link ?? '',
   optional: Boolean(message?.label),
   label: message?.label ?? '',
+  grouped: Boolean(message?.group),
+  group: message?.group ?? NEW_GROUP,
   emailOn: !message || message.email !== null,
   email: message?.email ?? NEW_EMAIL,
   pushOn: Boolean(message?.push),
@@ -68,6 +75,8 @@ const toMessage = ({ email, ...draft }: Draft): MessageInput => ({
   anytime: draft.anytime,
   link: draft.link.trim() || null,
   label: (draft.optional && draft.label.trim()) || null,
+  // La cloche ne dérange pas : elle montre chaque message.
+  group: draft.grouped && (draft.emailOn || draft.pushOn) ? draft.group : null,
   email: draft.emailOn
     ? { ...email, button: (email.format === 'text' && email.button?.trim()) || null }
     : null,
@@ -108,13 +117,14 @@ export function MessageEditor({
   const variables = findVariables(
     ...[draft.email, draft.push, draft.inbox].flatMap((c) => (c ? [c.title, c.body] : [])),
     draft.email?.button ?? '',
+    draft.group?.title.replace(/\{\{\s*nombre\s*\}\}/g, '') ?? '', // compté par le service
     link,
   );
   // Une variable sans valeur d'exemple reste visible telle quelle.
   const data = Object.fromEntries(
     variables.map((name) => [name, values[name] || `{{${name}}}`]),
   );
-  const { anytime: _, ...content } = draft;
+  const { anytime: _, group: __, ...content } = draft;
   const { preview, error: previewError } = usePreview(app, { ...content, data });
 
   function save() {
@@ -210,6 +220,48 @@ export function MessageEditor({
                 autoComplete="off"
                 required
               />
+            )}
+            {(form.emailOn || form.pushOn) && (
+              <Check
+                id="grouped"
+                label="Regrouper ceux qui se suivent"
+                hint="Pour des commentaires ou des mentions : la personne reçoit un seul message au lieu de plusieurs."
+                checked={form.grouped}
+                onChange={(e) => change({ grouped: e.target.checked })}
+              />
+            )}
+            {draft.group && (
+              <>
+                <div className="field">
+                  <label htmlFor="groupMinutes">Attendre les suivants pendant</label>
+                  <select
+                    id="groupMinutes"
+                    value={form.group.minutes}
+                    onChange={(e) =>
+                      change({ group: { ...form.group, minutes: Number(e.target.value) } })
+                    }
+                  >
+                    {[...new Set([...DELAYS, form.group.minutes])]
+                      .sort((a, b) => a - b)
+                      .map((minutes) => (
+                        <option key={minutes} value={minutes}>
+                          {delay(minutes)}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <Field
+                  id="groupTitle"
+                  label="Titre du message regroupé"
+                  hint="{{nombre}} est compté pour vous. La liste des messages réunis s'affiche dessous. S'il n'y en a qu'un, il part tel quel."
+                  placeholder="{{nombre}} nouveaux commentaires"
+                  maxLength={100}
+                  value={form.group.title}
+                  onChange={(e) => change({ group: { ...form.group, title: e.target.value } })}
+                  autoComplete="off"
+                  required
+                />
+              </>
             )}
             {hours && (
               <Check

@@ -5,6 +5,7 @@ import { getAlertDevices, getApps, getSession } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { Devices } from './devices';
 import { PasswordForm } from './password-form';
+import { TwoFactor } from './two-factor';
 
 export const metadata: Metadata = { title: 'Votre compte' };
 
@@ -14,7 +15,7 @@ export default async function AccountPage() {
     getSession(),
     getAlertDevices(),
   ]);
-  const { email, admin, timezone, sso, password } = session;
+  const { email, admin, timezone, sso, password, twoFactor } = session;
   return (
     <>
       <PageHeader title="Votre compte" description={email} />
@@ -43,6 +44,14 @@ export default async function AccountPage() {
               added: formatDateTime(addedAt, timezone),
             }))}
           />
+        </Panel>
+      )}
+      {password && (
+        <Panel
+          title="Double authentification"
+          description="Un code de votre téléphone, en plus du mot de passe : le voler ne suffit plus pour entrer."
+        >
+          <TwoFactor {...twoFactor} />
         </Panel>
       )}
       {password ? (

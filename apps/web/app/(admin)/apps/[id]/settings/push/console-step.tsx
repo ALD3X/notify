@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { ExternalButton, Step, Todo } from '@/components/assistant';
+import { Todo } from '@/components/assistant-choice';
+import { ExternalButton, Step } from '@/components/assistant-step';
 import { Field } from '@/components/form';
 import { cloudMessagingUrl, findApp } from '@/lib/push';
 import { saveWebPushKey } from '@/lib/push-actions';
+import { AppleKey } from './apple-key';
 import type { StepProps } from './step';
 
 /** Les deux réglages que Google et Apple réservent à leur site. */
@@ -73,32 +75,7 @@ export function ConsoleStep({ app, onBack, onNext }: StepProps) {
           </ol>
         </section>
       )}
-      {ios && (
-        <section>
-          <h4>Clé APNs, pour l&apos;iPhone</h4>
-          <ol className="todo">
-            <Todo
-              title="Créez-la chez Apple, ou reprenez la vôtre"
-              action={
-                <ExternalButton href="https://developer.apple.com/account/resources/authkeys/list">
-                  Ouvrir Apple
-                </ExternalButton>
-              }
-            >
-              <p>
-                Un fichier <code>.p8</code>, qui peut servir à toutes vos apps. Il doit
-                couvrir la production.
-              </p>
-            </Todo>
-            <Todo title="Importez-la dans Firebase" action={messaging}>
-              <p>
-                Dans «&nbsp;Configuration de l&apos;application iOS&nbsp;», choisissez{' '}
-                <code>{ios.identifier}</code>, puis «&nbsp;Clé d&apos;authentification APNs&nbsp;».
-              </p>
-            </Todo>
-          </ol>
-        </section>
-      )}
+      {ios && <AppleKey bundle={ios.identifier} messaging={messaging} />}
     </Step>
   );
 }

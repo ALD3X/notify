@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { type ResendFilter, resend, sendNow } from '@/lib/app-actions';
+import { resend, type ResendFilter, sendNow } from '@/lib/sending-actions';
 import { plural } from '@/lib/format';
 
 /** Dit ce qui est reparti, ou pourquoi rien ne l'est. */

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Panel } from '@/components/page';
 import { getAlerting, getApps, getRoles, getUsers } from '@/lib/api';
-import { RuleForm } from '../rule-form';
+import { RuleForm } from '@/app/(admin)/alerts/rules/rule-form';
 import { DeleteRule } from './delete-rule';
 
 export default async function RulePage({ params }: PageProps<'/alerts/rules/[id]'>) {

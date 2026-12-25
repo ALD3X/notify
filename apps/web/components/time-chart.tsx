@@ -1,32 +1,12 @@
 'use client';
 
 import { type KeyboardEvent, type PointerEvent, useState } from 'react';
-import { formatCount, formatPoint, formatTick } from '@/lib/format';
+import { ChartDates } from '@/components/chart-dates';
+import { axisMax, type Series } from '@/components/chart-scale';
+import { ChartTooltip } from '@/components/chart-tooltip';
+import { formatCount } from '@/lib/format';
+import { formatPoint } from '@/lib/format-date';
 import type { Bucket, Point } from '@/lib/types';
-
-type Series = 'email' | 'push' | 'failed';
-
-const names: Record<Series, string> = {
-  email: 'Email',
-  push: 'Push',
-  failed: 'Échecs',
-};
-
-/** Plus petit maximum d'axe « rond » dont la moitié est aussi un entier. */
-function axisMax(value: number) {
-  const unit = 10 ** Math.floor(Math.log10(Math.max(value, 1)));
-  const steps = [1, 2, 3, 4, 5, 6, 8, 10].map((s) => s * unit);
-  return steps.find((max) => max >= value && max % 2 === 0) ?? 10 * unit;
-}
-
-/** Les points datés sous l'axe : des heures rondes, ou des jours en partant du dernier. */
-function hasTick(points: Point[], i: number, bucket: Bucket) {
-  const { at } = points[i];
-  if (bucket === 'minute') return Number(at.slice(14)) % 15 === 0;
-  if (bucket === 'hour') return Number(at.slice(11, 13)) % (points.length > 24 ? 12 : 4) === 0;
-  const step = points.length > 60 ? 15 : points.length > 31 ? 9 : points.length > 10 ? 7 : 2;
-  return (points.length - 1 - i) % step === 0;
-}
 
 interface Props {
   points: Point[];
@@ -112,39 +92,9 @@ export function TimeChart({ points, bucket, series, label, axis, markFailures }:
             {markFailures && <b data-on={p.failed > 0 || undefined} />}
           </div>
         ))}
-        {active !== null && (
-          <div
-            className="tooltip"
-            style={{ left: `${position}%`, translate: `-${position}% 0` }}
-          >
-            <p>{formatPoint(shown.at, bucket)}</p>
-            <dl>
-              {(['email', 'push', 'failed'] as const).map((key) => (
-                <div key={key}>
-                  <dt className={`key-${key}`}>{names[key]}</dt>
-                  <dd>{formatCount(shown[key])}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        )}
+        {active !== null && <ChartTooltip point={shown} bucket={bucket} position={position} />}
       </div>
-      {axis && (
-        <div className="dates" aria-hidden>
-          {points.map(
-            (p, i) =>
-              hasTick(points, i, bucket) && (
-                <span
-                  key={p.at}
-                  data-edge={i === last ? 'end' : i === 0 ? 'start' : undefined}
-                  style={{ left: `${((i + 0.5) / points.length) * 100}%` }}
-                >
-                  {formatTick(p.at, bucket, points.length > 24)}
-                </span>
-              ),
-          )}
-        </div>
-      )}
+      {axis && <ChartDates points={points} bucket={bucket} />}
     </div>
   );
 }

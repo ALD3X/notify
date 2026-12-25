@@ -83,26 +83,3 @@ spec:
             defaultMode: 0440
 ---
 {{ include "notify.service" $c }}
-{{- if and .Values.metrics.enabled .Values.metrics.podMonitor }}
----
-apiVersion: monitoring.coreos.com/v1
-kind: PodMonitor
-metadata:
-  name: {{ .Release.Name }}-api
-  labels:
-    {{- include "notify.labels" $c | nindent 4 }}
-spec:
-  selector:
-    matchLabels:
-      {{- include "notify.selector" $c | nindent 6 }}
-  podMetricsEndpoints:
-    - port: metrics
-{{- end }}
-{{- with .Values.api.host }}
----
-{{- $paths := list }}
-{{- range list "/notify" "/events" "/devices" "/inbox" "/preferences" "/users" "/alerts" }}
-{{- $paths = append $paths (dict "path" . "to" "api") }}
-{{- end }}
-{{ include "notify.ingress" (merge (dict "host" . "paths" $paths) $c) }}
-{{- end }}

@@ -1,0 +1,96 @@
+/* Onglets d'une app, et choix de la période */
+
+.tabs {
+  display: flex;
+  gap: 0.25rem 1.75rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--grey-border);
+}
+
+.tabs a {
+  padding: 0.5rem 0;
+  border-bottom: 3px solid transparent;
+  color: var(--blue-grey);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tabs a:hover {
+  background: none;
+  color: var(--blue-dark);
+}
+
+.tabs a[aria-current] {
+  border-color: var(--blue-dark);
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+
+.tabs :focus-visible {
+  outline-offset: -2px;
+}
+
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--blue-light);
+}
+
+.switch a,
+.custom-period summary {
+  padding: 0.3rem 0.8rem;
+  border-radius: 6px;
+  color: var(--blue-grey);
+  text-decoration: none;
+}
+
+.switch a[aria-current],
+.custom-period summary[data-active] {
+  background: var(--blue-dark);
+  color: var(--white);
+  font-weight: 500;
+}
+
+.custom-period {
+  position: relative;
+  margin: 0;
+}
+
+.custom-period summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: calc(0.3rem + 3px);
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--white);
+  list-style: none;
+}
+
+.custom-period summary::-webkit-details-marker {
+  display: none;
+}
+
+.custom-period form {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--grey-border);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: 0 8px 24px rgb(23 34 62 / 0.14);
+}

@@ -1,7 +1,8 @@
 'use client';
 
 import { AppWindow, Globe, KeyRound } from 'lucide-react';
-import { Choice, Step } from '@/components/assistant';
+import { Choice } from '@/components/assistant-choice';
+import { Step } from '@/components/assistant-step';
 import type { ProviderId } from '@/lib/sso-providers';
 
 const PROVIDERS = [

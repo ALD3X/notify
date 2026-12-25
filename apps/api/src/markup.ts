@@ -1,11 +1,8 @@
 // Le « texte simple » des emails. Il connaît **le gras**, [un lien](https://exemple.fr), les
 // listes (- un point) et les titres (# un titre). Tout le reste s'affiche tel quel.
 import { renderLink } from './link.js';
-import { escapeHtml, render, VARIABLE } from './render.js';
-
-// [texte](adresse), dans un modèle : l'adresse peut contenir des variables.
-const LINK = /\[([^[\]]{1,500})\]\(((?:\{\{[^{}]*\}\}|[^()\s])+)\)/;
-const LINK_OR_VARIABLE = new RegExp(`${LINK.source}|${VARIABLE.source}`, 'gu');
+import { inline, LINK_OR_VARIABLE, read, type Writer } from './markup-read.js';
+import { escapeHtml, render } from './render.js';
 
 /** Une valeur reste du texte : ni gras, ni lien, ni liste ne peut en sortir. */
 const protect = (value: string) => value.replace(/[\\*[\]()#-]/g, '\\$&');
@@ -18,48 +15,6 @@ export function fillMarkup(template: string, data: Record<string, unknown>): str
     const link = renderLink(url, data)?.replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'));
     return link ? `[${text}](${link})` : text;
   });
-}
-
-interface Writer {
-  text(text: string): string;
-  bold(content: string): string;
-  link(content: string, href: string): string;
-}
-
-const INLINE =
-  /\\([\s\S])|\[((?:\\[\s\S]|[^[\]\\]){1,1000})\]\(([^()\s]+)\)|\*\*((?:\\[\s\S]|[^*\\]|\*(?!\*))+)\*\*/g;
-
-function inline(source: string, to: Writer): string {
-  let result = '';
-  let end = 0;
-  for (const match of source.matchAll(INLINE)) {
-    const [all, escaped, label, href, bold] = match;
-    result += to.text(source.slice(end, match.index));
-    if (escaped !== undefined) result += to.text(escaped);
-    else if (bold !== undefined) result += to.bold(inline(bold, to));
-    else result += to.link(inline(label, to), href);
-    end = match.index + all.length;
-  }
-  return result + to.text(source.slice(end));
-}
-
-type Block = { kind: 'title' | 'list' | 'text'; lines: string[] };
-
-/** Une ligne vide sépare deux paragraphes. Une liste ou un titre se passent de ligne vide. */
-function read(source: string): Block[] {
-  const blocks: Block[] = [];
-  let open: Block | undefined;
-  for (const line of source.split(/\r?\n/).map((l) => l.trim())) {
-    if (!line) {
-      open = undefined;
-      continue;
-    }
-    const [, mark, rest] = /^([#-])\s+(.+)$/.exec(line) ?? [];
-    const kind = mark === '#' ? 'title' : mark === '-' ? 'list' : 'text';
-    if (open?.kind !== kind || kind === 'title') blocks.push((open = { kind, lines: [] }));
-    open.lines.push(rest ?? line);
-  }
-  return blocks;
 }
 
 /** complete donne l'adresse entière d'un lien, ou null s'il ne peut pas s'ouvrir. */

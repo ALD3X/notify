@@ -1,0 +1,70 @@
+/* Heures d'envoi : le bleu de la charte, du plus clair au plus foncé */
+
+[data-level='1'] {
+  background: var(--blue-light);
+}
+
+[data-level='2'] {
+  background: color-mix(in srgb, var(--blue-light) 60%, var(--blue));
+}
+
+[data-level='3'] {
+  background: var(--blue);
+}
+
+[data-level='4'] {
+  background: color-mix(in srgb, var(--blue), var(--blue-dark));
+  color: var(--white);
+}
+
+[data-level='5'] {
+  background: var(--blue-dark);
+  color: var(--white);
+}
+
+.levels {
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--blue-grey);
+}
+
+.levels i {
+  width: 1.1rem;
+  height: 0.8rem;
+}
+
+.heatmap {
+  table-layout: fixed;
+  min-width: 52rem;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+
+.heatmap th,
+.heatmap td {
+  padding: 0;
+  border: 0;
+  background-clip: padding-box;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.heatmap tbody tr:hover > th {
+  background: none;
+}
+
+.heatmap th {
+  font-weight: 400;
+}
+
+.heatmap th:first-child {
+  width: 5.5rem;
+  text-align: left;
+}
+
+.heatmap td {
+  height: 2rem;
+  border-radius: 3px;
+}

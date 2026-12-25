@@ -8,17 +8,9 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from 'prom-client';
-import { CHANNELS, type Channel, type Status } from './notify.service.js';
-import { READY_SINCE } from './schedule.js';
+import { readBacklog, type Settled } from './metrics/backlog.js';
+import { type Channel, CHANNELS } from './notify/notification.js';
 import { STATS_DB } from './stats-db.js';
-
-export interface Settled {
-  app: string;
-  channel: Channel;
-  status: Status;
-  /** Secondes depuis le moment où il pouvait partir. */
-  waited: number;
-}
 
 /**
  * Les mesures pour Prometheus. Les compteurs sont ceux de ce serveur : Prometheus les additionne.
@@ -93,27 +85,12 @@ export class MetricsService implements OnApplicationBootstrap, OnApplicationShut
   }
 
   async read(): Promise<string> {
-    const [queue, others] = await Promise.all([
-      this.db.query<{ channel: Channel; count: number; age: number }>(
-        `SELECT n.channel, count(*)::int AS count,
-           extract(epoch FROM now() - min(GREATEST(${READY_SINCE}, a.resumed_at)))::float8 AS age
-         FROM notifications n JOIN apps a ON a.id = n.app_id
-         WHERE n.status = 'queued' AND a.paused_at IS NULL AND (n.due_at IS NULL OR n.due_at <= now())
-         GROUP BY n.channel`,
-      ),
-      this.db.query<{ paused: number; levels: Record<string, number> }>(
-        `SELECT (SELECT count(*)::int FROM apps WHERE paused_at IS NOT NULL) AS paused,
-           (SELECT jsonb_object_agg(l.level, (SELECT count(*) FROM alerts a
-              WHERE a.resolved_at IS NULL AND a.level = l.level))
-            FROM unnest(enum_range(NULL::alert_level)) AS l (level)) AS levels`,
-      ),
-    ]);
+    const { queue, paused, levels } = await readBacklog(this.db);
     for (const channel of CHANNELS) {
-      const row = queue.rows.find((r) => r.channel === channel);
+      const row = queue.find((r) => r.channel === channel);
       this.waiting.set({ channel }, row?.count ?? 0);
       this.oldest.set({ channel }, row?.age ?? 0);
     }
-    const [{ paused, levels }] = others.rows;
     this.paused.set(paused);
     for (const [level, count] of Object.entries(levels)) this.alerts.set({ level }, count);
     return this.registry.metrics();

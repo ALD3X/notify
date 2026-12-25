@@ -1,7 +1,8 @@
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
 import { Table } from '@/components/table';
-import { describeRule, levelOf } from '@/lib/alerts';
+import { describeRule } from '@/lib/alert-rules';
+import { levelOf } from '@/lib/alerts';
 import { getAlerting, getRoles } from '@/lib/api';
 
 export default async function RulesPage() {

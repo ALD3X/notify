@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PageHeader, Panel } from '@/components/page';
 import { RightsTable } from '@/components/rights-table';
 import { getAlertDevices, getApps, getSession } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format-date';
 import { Devices } from './devices';
 import { PasswordForm } from './password-form';
 

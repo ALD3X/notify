@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { companyEmail, readIssuer } from '../../dist/admin/sso.service.js';
+import { companyEmail, readIssuer } from '../../dist/admin/sso/claims.js';
 
 const MICROSOFT = 'https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0';
 const GOOGLE = 'https://accounts.google.com';

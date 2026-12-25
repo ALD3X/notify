@@ -1,0 +1,19 @@
+/* Chiffres clés, graphiques et tableaux */
+
+.key-email {
+  --key: var(--blue);
+}
+
+.key-push {
+  --key: var(--blue-grey);
+}
+
+.key-inbox,
+.key-neutral {
+  --key: var(--blue-dark);
+}
+
+.key-failed,
+.key-mark {
+  --key: var(--error);
+}

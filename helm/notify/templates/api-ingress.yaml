@@ -1,0 +1,8 @@
+{{- $c := dict "root" $ "name" "api" "port" 3100 -}}
+{{- with .Values.api.host }}
+{{- $paths := list }}
+{{- range list "/notify" "/events" "/devices" "/inbox" "/preferences" "/users" "/alerts" }}
+{{- $paths = append $paths (dict "path" . "to" "api") }}
+{{- end }}
+{{ include "notify.ingress" (merge (dict "host" . "paths" $paths) $c) }}
+{{- end }}

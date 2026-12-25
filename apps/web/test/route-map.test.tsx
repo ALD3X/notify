@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { RouteMap, routes } from '@/components/route-map';
+import { RouteMap } from '@/components/route-map';
+import { routes } from '@/components/routes';
 import type { Stats } from '@/lib/types';
 
 type Event = Stats['events'][number];

@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["*.ts", "*.tsx", "test"],
+  "include": ["*.ts", "bell", "test"],
   "exclude": ["test/typed"] // d'autres types globaux : vérifié à part
 }

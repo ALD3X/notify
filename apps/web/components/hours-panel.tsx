@@ -1,7 +1,7 @@
 import type { Stats } from '@/lib/types';
 import { formatCount } from '@/lib/format';
-import { Panel } from './page';
-import { Table } from './table';
+import { Panel } from '@/components/page';
+import { Table } from '@/components/table';
 
 const WEEKDAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);

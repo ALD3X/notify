@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { ImportMessages } from '@/app/(admin)/apps/[id]/copy-messages/import-messages';
-import { compareMessages, importMessages } from '@/lib/app-actions';
+import { compareMessages, importMessages } from '@/lib/message-actions';
 
-vi.mock('@/lib/app-actions', () => ({ compareMessages: vi.fn(), importMessages: vi.fn() }));
+vi.mock('@/lib/message-actions', () => ({ compareMessages: vi.fn(), importMessages: vi.fn() }));
 
 const drop = (content: string) =>
   userEvent.upload(

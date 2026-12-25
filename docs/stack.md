@@ -4,7 +4,7 @@ Tout ce que le projet utilise. Les versions données ici sont celles installées
 25 décembre 2026. En cas de doute, `pnpm-lock.yaml` fait foi, et `.nvmrc` pour Node. La version
 de l'app est dans `.version`.
 
-Le parcours d'une notification est dessiné dans [principe.svg](principe.svg).
+Le parcours d'une notification est dessiné dans [message-flow.svg](message-flow.svg).
 
 ## En bref
 

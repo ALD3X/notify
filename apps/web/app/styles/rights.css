@@ -1,0 +1,74 @@
+/* Droits par app : une ligne par app, une colonne par droit */
+
+.rights th:not(:first-child),
+.rights td {
+  width: 7rem;
+  text-align: center;
+}
+
+.rights tbody th {
+  border-bottom-color: var(--grey-border);
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rights tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.rights [data-all] > * {
+  background: var(--blue-light);
+}
+
+.rights [data-all] th {
+  font-weight: 600;
+}
+
+.rights small {
+  display: block;
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.rights td {
+  vertical-align: middle;
+}
+
+.rights td:has(label) {
+  padding: 0;
+}
+
+.rights td > span {
+  color: var(--blue-grey);
+}
+
+.rights td svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Toute la case se clique, pas seulement le petit carré. */
+.rights label {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.rights label:hover {
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+
+.rights label:has(:disabled) {
+  background: none;
+  cursor: default;
+}
+
+.rights input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--blue-dark);
+}

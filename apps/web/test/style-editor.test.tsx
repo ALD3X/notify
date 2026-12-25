@@ -2,10 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { StyleEditor } from '@/app/(admin)/apps/[id]/settings/style/style-editor';
-import { previewMessage, saveStyle } from '@/lib/app-actions';
+import { previewMessage, saveStyle } from '@/lib/message-actions';
 import { app } from './fixtures';
 
-vi.mock('@/lib/app-actions', () => ({ previewMessage: vi.fn(), saveStyle: vi.fn() }));
+vi.mock('@/lib/message-actions', () => ({ previewMessage: vi.fn(), saveStyle: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(previewMessage).mockResolvedValue({ ok: true, data: { email: null, push: null, inbox: null } });

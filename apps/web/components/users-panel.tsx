@@ -1,9 +1,10 @@
 import { Link } from '@/components/link';
-import { formatCount, formatDateTime } from '@/lib/format';
+import { formatCount } from '@/lib/format';
+import { formatDateTime } from '@/lib/format-date';
 import { type Period, withQuery } from '@/lib/period';
 import type { Stats } from '@/lib/types';
-import { Panel } from './page';
-import { Table } from './table';
+import { Panel } from '@/components/page';
+import { Table } from '@/components/table';
 
 interface Props {
   stats: Stats;

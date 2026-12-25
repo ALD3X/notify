@@ -1,7 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
-import { type Look, StyleService } from '../style.service.js';
-import { type Message, MessagesService } from './messages.service.js';
+import type { Look } from '../style.js';
+import { StyleService } from '../style.service.js';
+import { MessagesService } from './messages.service.js';
+import type { Message } from './messages/message.js';
+import { MessageStore } from './messages/store.service.js';
 import { differences } from './versions.js';
 
 export const FILE_TYPE = 'notify-messages';
@@ -32,6 +35,7 @@ export interface Comparison {
 export class CopyService {
   constructor(
     private readonly messages: MessagesService,
+    private readonly store: MessageStore,
     private readonly style: StyleService,
   ) {}
 
@@ -41,7 +45,7 @@ export class CopyService {
     return {
       type: FILE_TYPE,
       app,
-      messages: await this.messages.list(app),
+      messages: await this.store.list(app),
       style: { color, footer, logo: file?.data ?? null },
     };
   }

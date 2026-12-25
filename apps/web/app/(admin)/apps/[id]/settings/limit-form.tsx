@@ -1,7 +1,7 @@
 'use client';
 
 import { Field, FormError } from '@/components/form';
-import { saveLimit } from '@/lib/app-actions';
+import { saveLimit } from '@/lib/sending-actions';
 import { useFormAction } from '@/lib/use-form-action';
 
 export function LimitForm({ app, limit }: { app: string; limit: number | null }) {

@@ -1,5 +1,5 @@
 import 'server-only';
-import { API_URL } from './api';
+import { API_URL } from './api-call';
 import type { Channel, Preference } from './types';
 
 // Les pages ouvertes à tous. Le lien reçu par email suffit : ni session, ni cookie.

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { formatClock, formatRange } from '@/lib/format';
+import { formatClock, formatRange } from '@/lib/format-date';
 import { type Params, type Period, refreshDelay } from '@/lib/period';
 import type { Bucket } from '@/lib/types';
-import { AutoRefresh } from './auto-refresh';
-import { PeriodPicker } from './period-picker';
+import { AutoRefresh } from '@/components/auto-refresh';
+import { PeriodPicker } from '@/components/period-picker';
 
 interface Props {
   path: string;

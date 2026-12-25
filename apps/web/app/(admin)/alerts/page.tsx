@@ -2,9 +2,9 @@ import { AlertList } from '@/components/alert-list';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
-import { gapIn } from '@/lib/alerts';
+import { gapIn } from '@/lib/alert-rules';
 import { getAlerting, getAlerts, getSession } from '@/lib/api';
-import { formatClock } from '@/lib/format';
+import { formatClock } from '@/lib/format-date';
 
 export default async function OpenAlertsPage() {
   const [{ rows }, { admin, timezone }] = await Promise.all([getAlerts(), getSession()]);

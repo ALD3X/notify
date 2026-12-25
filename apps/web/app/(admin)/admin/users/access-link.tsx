@@ -1,6 +1,6 @@
 import { CopyBlock } from '@/components/copy-block';
 import type { NewLink } from '@/lib/account-actions';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format-date';
 import type { LoginOptions } from '@/lib/types';
 
 interface Props extends LoginOptions {

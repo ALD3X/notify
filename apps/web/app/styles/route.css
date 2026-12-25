@@ -1,0 +1,89 @@
+/* Le trajet des messages */
+
+.route svg {
+  display: block;
+  width: 100%;
+  min-width: 46rem;
+  height: auto;
+}
+
+.route path {
+  fill: color-mix(in srgb, var(--blue) 38%, var(--white));
+  mix-blend-mode: multiply;
+}
+
+.route path.push {
+  fill: color-mix(in srgb, var(--blue-grey) 38%, var(--white));
+}
+
+.route path.failed {
+  fill: color-mix(in srgb, var(--error) 55%, var(--white));
+}
+
+.route path:hover {
+  fill: var(--blue);
+}
+
+.route path.push:hover {
+  fill: var(--blue-grey);
+}
+
+.route path.failed:hover {
+  fill: var(--error);
+}
+
+.route rect {
+  fill: var(--blue-dark);
+}
+
+.route text {
+  fill: var(--blue-dark);
+  font: 500 14px var(--font-text);
+}
+
+.route tspan {
+  fill: var(--blue-grey);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.route [data-alert] rect,
+.route [data-alert] text,
+.route [data-alert] tspan {
+  fill: var(--error);
+}
+
+.delta {
+  color: var(--blue-grey);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.delta[data-tone='good'] {
+  color: var(--success);
+}
+
+.delta[data-tone='bad'] {
+  color: var(--error);
+}
+
+.legend span::before {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.5em;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.legend .key-mark::before {
+  height: 0.25em;
+  vertical-align: 0.25em;
+}

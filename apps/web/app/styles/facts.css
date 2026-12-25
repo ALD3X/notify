@@ -1,0 +1,36 @@
+/* Assistant de configuration des push, et son résumé dans la page de réglages */
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding-block: 0.9rem;
+  border-bottom: 1px solid var(--grey-border);
+}
+
+.facts > div:first-child {
+  padding-top: 0;
+}
+
+.facts dt,
+.facts p {
+  color: var(--blue-grey);
+}
+
+.facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.facts strong {
+  font-weight: 600;
+}
+
+.facts + .submit {
+  margin-top: 1.5rem;
+}

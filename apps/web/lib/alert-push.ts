@@ -1,4 +1,4 @@
-import type { NewDevice } from './alert-actions';
+import type { NewDevice } from './alert-device-actions';
 
 // À part du service worker des essais Firebase : chacun a son propre abonnement.
 const WORKER = '/alerts-sw.js';

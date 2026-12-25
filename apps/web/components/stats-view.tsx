@@ -1,19 +1,19 @@
-import { Link } from '@/components/link';
 import type { ReactNode } from 'react';
-import { bucketName, formatCount, formatPoint } from '@/lib/format';
-import { isPreset, type Period, withQuery } from '@/lib/period';
+import { CausesPanel } from '@/components/causes-panel';
+import { ChannelPanels } from '@/components/channel-panels';
+import { EventsPanel } from '@/components/events-panel';
+import { HoursPanel } from '@/components/hours-panel';
+import { Kpis } from '@/components/kpis';
+import { Legend } from '@/components/legend';
+import { Panel } from '@/components/page';
+import { PointsTable } from '@/components/points-table';
+import { RecentSends } from '@/components/recent-sends';
+import { RouteMap } from '@/components/route-map';
+import { TimeChart } from '@/components/time-chart';
+import { UsersPanel } from '@/components/users-panel';
+import { bucketName } from '@/lib/format-date';
+import { isPreset, type Period } from '@/lib/period';
 import type { Point, Stats } from '@/lib/types';
-import { CausesPanel } from './causes-panel';
-import { ChannelPanels } from './channel-panels';
-import { EventsPanel } from './events-panel';
-import { HoursPanel } from './hours-panel';
-import { Kpis, Legend } from './kpis';
-import { Panel } from './page';
-import { RouteMap } from './route-map';
-import { SendTable } from './send-table';
-import { Table } from './table';
-import { TimeChart } from './time-chart';
-import { UsersPanel } from './users-panel';
 
 /** Additionne les courbes de plusieurs apps, qui ont toutes les mêmes points. */
 const sum = (series: Point[][]): Point[] =>
@@ -41,27 +41,7 @@ export function StatsView({ stats, period, app, children }: Props) {
   const scope = app ?? 'toutes les apps';
   const live = isPreset(period, 'live');
 
-  const recent = (
-    <Panel
-      title="Derniers envois"
-      aside={
-        <Link href={withQuery(app ? `/apps/${app}/log` : '/log', { ...period })}>
-          Ouvrir le journal
-        </Link>
-      }
-    >
-      {stats.recent.length ? (
-        <SendTable
-          sends={stats.recent}
-          timezone={stats.timezone}
-          label="Derniers envois"
-          withApp={!app}
-        />
-      ) : (
-        <p>Aucun message sur la période.</p>
-      )}
-    </Panel>
-  );
+  const recent = <RecentSends stats={stats} period={period} app={app} />;
 
   return (
     <>
@@ -86,29 +66,7 @@ export function StatsView({ stats, period, app, children }: Props) {
             axis
           />
         </div>
-        <details>
-          <summary>Afficher les chiffres</summary>
-          <Table label={`Chiffres par ${by}`}>
-            <thead>
-              <tr>
-                <th>{by.charAt(0).toUpperCase() + by.slice(1)}</th>
-                <th className="num">Email</th>
-                <th className="num">Push</th>
-                <th className="num">Échecs</th>
-              </tr>
-            </thead>
-            <tbody>
-              {points.toReversed().map((p) => (
-                <tr key={p.at}>
-                  <td>{formatPoint(p.at, bucket)}</td>
-                  <td className="num">{formatCount(p.email)}</td>
-                  <td className="num">{formatCount(p.push)}</td>
-                  <td className="num">{formatCount(p.failed)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </details>
+        <PointsTable points={points} bucket={bucket} />
       </Panel>
 
       {live && recent}

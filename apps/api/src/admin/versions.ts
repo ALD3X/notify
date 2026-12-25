@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
-import type { MessageInput } from './messages.service.js';
+import type { MessageInput } from './messages/message.js';
 
 export interface Version {
   id: string;

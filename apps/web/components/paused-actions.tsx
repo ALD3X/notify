@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { FormError } from '@/components/form';
-import { discardWaiting, setPaused } from '@/lib/app-actions';
+import { discardWaiting, setPaused } from '@/lib/sending-actions';
 import { plural } from '@/lib/format';
 
 export function PausedActions({ app, waiting }: { app: string; waiting: number }) {

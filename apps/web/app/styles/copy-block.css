@@ -1,0 +1,74 @@
+/* Texte à copier, et clé affichée une seule fois */
+
+.copy-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.copy-block pre {
+  flex: 1 1 20rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--blue-dark);
+  color: var(--white);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-block: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 8px;
+  background: var(--blue-light);
+  color: var(--blue-dark);
+  font-weight: 400;
+}
+
+.notice > button {
+  justify-self: start;
+}
+
+.panel-header + .notice {
+  margin-top: 0;
+}
+
+.notice strong {
+  font-weight: 600;
+}
+
+.keys {
+  margin-bottom: 1.25rem;
+}
+
+.keys li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-block: 0.9rem;
+  border-bottom: 1px solid var(--grey-border);
+}
+
+.keys strong {
+  margin-right: 0.75rem;
+  font-weight: 600;
+}
+
+.keys p {
+  color: var(--blue-grey);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}

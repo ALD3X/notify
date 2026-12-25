@@ -1,16 +1,9 @@
-import { act, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { PushAssistant } from '@/app/(admin)/apps/[id]/settings/push/push-assistant';
-import { onPushReceived, registerBrowser } from '@/lib/browser-push';
-import {
-  registerDevices,
-  saveFirebaseKey,
-  saveWebPushKey,
-  sendTestPush,
-} from '@/lib/push-actions';
-import type { AppDetails, FirebaseApp } from '@/lib/types';
+import { saveFirebaseKey } from '@/lib/push-actions';
 import { app } from './fixtures';
+import { click, drop, linked, step, web } from './push-setup';
 
 vi.mock('@/lib/browser-push', () => ({ registerBrowser: vi.fn(), onPushReceived: vi.fn() }));
 vi.mock('@/lib/push-actions', () => ({
@@ -20,30 +13,6 @@ vi.mock('@/lib/push-actions', () => ({
   saveWebPushKey: vi.fn(),
   sendTestPush: vi.fn(),
 }));
-
-const web: FirebaseApp = { platform: 'web', identifier: 'boutique', config: '{"appId":"1"}' };
-const android: FirebaseApp = { platform: 'android', identifier: 'fr.exemple.app', config: '{}' };
-
-/** L'app avec un projet Firebase, et ce qui y est déjà prêt. */
-const linked = (apps: FirebaseApp[] = [], webPushKey: string | null = null): AppDetails => ({
-  ...app,
-  firebase: {
-    project: 'boutique-prod',
-    keyId: 'abc123def',
-    addedBy: 'moi@exemple.fr',
-    addedAt: '2026-12-01T10:00:00Z',
-    apps,
-    webPushKey,
-  },
-});
-
-const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
-const step = () => screen.getByRole('heading', { level: 3 }).textContent;
-const drop = (content: string) =>
-  userEvent.upload(
-    screen.getByLabelText(/Choisissez le fichier/),
-    new File([content], 'cle.json', { type: 'application/json' }),
-  );
 
 test("reprend à la première étape qui n'est pas faite", async () => {
   for (const [details, button, title] of [
@@ -100,72 +69,4 @@ test("reprend le projet d'une autre app sans fichier", async () => {
   await click('Configurer les push');
   await click('Utiliser agenda-prod');
   expect(saveFirebaseKey).toHaveBeenCalledWith('boutique', { from: 'agenda' }, false);
-});
-
-test("enregistre les appareils cochés, et saute les réglages Google s'il n'y en a pas", async () => {
-  vi.mocked(registerDevices)
-    .mockResolvedValueOnce({ ok: false, error: 'API désactivée.', link: 'https://exemple.fr/' })
-    .mockResolvedValueOnce({ ok: true, data: null });
-  const { rerender } = render(<PushAssistant app={linked()} />);
-  await click('Terminer la configuration');
-  await click('Continuer');
-  await screen.findByText("Cochez au moins un type d'appareil.");
-  expect(registerDevices).not.toHaveBeenCalled();
-
-  await userEvent.click(screen.getByLabelText('App Android'));
-  await userEvent.type(screen.getByLabelText('Nom du package'), 'fr.exemple.app');
-  await click('Continuer');
-  await screen.findByText('API désactivée.');
-  const link = screen.getByRole<HTMLAnchorElement>('link', { name: /page de Google/ });
-  expect(link.href).toBe('https://exemple.fr/');
-
-  await click('Continuer');
-  await screen.findByRole('heading', { name: 'Branchez boutique' });
-  expect(registerDevices).toHaveBeenLastCalledWith('boutique', {
-    web: false,
-    android: 'fr.exemple.app',
-    ios: undefined,
-  });
-  rerender(<PushAssistant app={linked([android])} />);
-  expect(screen.queryByRole('button', { name: /Réglages Google/ })).toBeNull();
-});
-
-test('ne passe à la suite que si la clé Web Push est acceptée', async () => {
-  vi.mocked(saveWebPushKey)
-    .mockResolvedValueOnce({ ok: false, error: "C'est la clé privée." })
-    .mockResolvedValueOnce({ ok: true, data: null });
-  render(<PushAssistant app={linked([web])} />);
-  await click('Terminer la configuration');
-  await userEvent.type(screen.getByLabelText('Clé publique'), ' BNc3 ');
-  await click('Continuer');
-  await screen.findByText("C'est la clé privée.");
-  expect(step()).toBe('Un réglage à faire à la main');
-  await click('Continuer');
-  await screen.findByRole('heading', { name: 'Branchez boutique' });
-  expect(saveWebPushKey).toHaveBeenLastCalledWith('boutique', 'BNc3');
-});
-
-test("suit le push d'essai jusqu'à ce navigateur", async () => {
-  let arrive = () => {};
-  vi.mocked(onPushReceived).mockImplementation((callback) => {
-    arrive = callback;
-    return () => {};
-  });
-  vi.mocked(registerBrowser)
-    .mockRejectedValueOnce(new Error('Les notifications sont bloquées.'))
-    .mockResolvedValueOnce('fid-1');
-  vi.mocked(sendTestPush).mockResolvedValue({ ok: true, data: null });
-  render(<PushAssistant app={linked([web], 'BNc3')} />);
-  await click("Envoyer un push d'essai");
-
-  await click("M'envoyer un push");
-  await screen.findByText('Les notifications sont bloquées.');
-  expect(sendTestPush).not.toHaveBeenCalled();
-
-  await click('Recommencer');
-  await screen.findByText('Google a accepté le push. Il arrive…');
-  expect(registerBrowser).toHaveBeenLastCalledWith({ appId: '1' }, 'BNc3');
-  expect(sendTestPush).toHaveBeenCalledWith('boutique', 'fid-1');
-  act(() => arrive());
-  await screen.findByText('Le push est arrivé, tout fonctionne.');
 });

@@ -2,23 +2,13 @@
 
 import { CircleCheck } from 'lucide-react';
 import { useRef, useState, useTransition } from 'react';
-import { ExternalButton, Step, Todo } from '@/components/assistant';
-import { FileDrop } from '@/components/file-drop';
-import { FormError } from '@/components/form';
-import { KEYS_URL } from '@/lib/push';
+import { Step } from '@/components/assistant-step';
 import { type KeySource, removeFirebaseKey, saveFirebaseKey } from '@/lib/push-actions';
-import type { AppDetails } from '@/lib/types';
+import { KeyForm, type KeyState } from './key-form';
 import { KeyOrigin } from './key-origin';
+import { ProjectChange } from './project-change';
+import { RemoveKey } from './remove-key';
 import type { StepProps } from './step';
-
-const MAX_SIZE = 20_000; // une vraie clé fait environ 2 Ko
-
-interface KeyState {
-  error?: string;
-  /** Le projet change : la question à poser avant. */
-  confirm?: string;
-  unverified?: boolean;
-}
 
 export function ProjectStep({ app, onNext }: StepProps) {
   const { firebase } = app;
@@ -72,22 +62,12 @@ export function ProjectStep({ app, onNext }: StepProps) {
       pending={pending && Boolean(firebase)}
     >
       {state.confirm ? (
-        <div className="notice" role="alert">
-          <p>{state.confirm}</p>
-          <div className="confirm">
-            <button
-              type="button"
-              className="danger"
-              disabled={pending}
-              onClick={() => save(source.current!, true)}
-            >
-              Changer de projet
-            </button>
-            <button type="button" className="secondary" onClick={cancel}>
-              Annuler
-            </button>
-          </div>
-        </div>
+        <ProjectChange
+          question={state.confirm}
+          pending={pending}
+          onConfirm={() => save(source.current!, true)}
+          onCancel={cancel}
+        />
       ) : firebase ? (
         <>
           <div className="linked" role="status">
@@ -114,99 +94,5 @@ export function ProjectStep({ app, onNext }: StepProps) {
         keyForm
       )}
     </Step>
-  );
-}
-
-interface KeyFormProps {
-  app: AppDetails;
-  pending: boolean;
-  error?: string;
-  onKey: (key: KeySource) => void;
-  onError: (error: string) => void;
-}
-
-function KeyForm({ app, pending, error, onKey, onError }: KeyFormProps) {
-  const others = app.otherProjects.filter((o) => o.project !== app.firebase?.project);
-
-  async function read(file: File) {
-    if (file.size > MAX_SIZE) onError('Ce fichier est trop gros pour être une clé Firebase.');
-    else onKey({ json: await file.text() });
-  }
-
-  return (
-    <>
-      <ol className="todo">
-        <Todo
-          title="Ouvrez la page des clés"
-          action={<ExternalButton href={KEYS_URL}>Ouvrir Firebase</ExternalButton>}
-        >
-          <p>Choisissez un projet, ou créez-en un.</p>
-        </Todo>
-        <Todo title="Cliquez sur «&nbsp;Générer une clé privée&nbsp;»">
-          <p>Un fichier .json se télécharge.</p>
-        </Todo>
-        <Todo title="Déposez ce fichier">
-          <p>Il est vérifié, puis chiffré. Plus personne ne peut le relire.</p>
-          <FileDrop
-            accept=".json,application/json"
-            label="Choisissez le fichier .json"
-            pending={pending && 'Vérification auprès de Google…'}
-            onFile={read}
-          />
-          <FormError>{error}</FormError>
-        </Todo>
-      </ol>
-
-      {others.length > 0 && (
-        <section className="reuse">
-          <h4>Ou utilisez le projet d&apos;une autre app</h4>
-          <p>
-            Rien à télécharger. Google le déconseille si Firebase vous sert à autre chose
-            qu&apos;aux push.
-          </p>
-          <ul className="keys">
-            {others.map(({ project, apps }) => (
-              <li key={project}>
-                <div>
-                  <strong>{project}</strong>
-                  <p>Utilisé par {apps.join(', ')}</p>
-                </div>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={pending}
-                  aria-label={`Utiliser ${project}`}
-                  onClick={() => onKey({ from: apps[0] })}
-                >
-                  Utiliser
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
-  );
-}
-
-function RemoveKey({ pending, onRemove }: { pending: boolean; onRemove: () => void }) {
-  const [asked, setAsked] = useState(false);
-  if (!asked) {
-    return (
-      <button type="button" className="danger" onClick={() => setAsked(true)}>
-        Retirer la clé
-      </button>
-    );
-  }
-  return (
-    <div className="confirm">
-      <p>Les push de cette app échoueront tout de suite.</p>
-      <button type="button" className="danger" disabled={pending} onClick={onRemove}>
-        Retirer la clé
-      </button>
-      <button type="button" className="secondary" onClick={() => setAsked(false)}>
-        Annuler
-      </button>
-    </div>
   );
 }

@@ -10,7 +10,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { AuthService } from './auth.service.js';
-import { type Flow, SsoService } from './sso.service.js';
+import { InvitationsService } from './auth/invitations.service.js';
+import { SsoService } from './sso.service.js';
+import type { Flow } from './sso/sso.js';
 
 export class LoginDto {
   @IsEmail() @MaxLength(254) email: string;
@@ -55,6 +57,7 @@ export class FinishDto {
 export class LoginController {
   constructor(
     private readonly auth: AuthService,
+    private readonly invitations: InvitationsService,
     private readonly sso: SsoService,
   ) {}
 
@@ -85,12 +88,12 @@ export class LoginController {
   @Post('invitation')
   @HttpCode(200)
   invitation(@Body() dto: InvitationDto) {
-    return this.auth.invitation(dto.token);
+    return this.invitations.invitation(dto.token);
   }
 
   @Post('invitation/accept')
   @HttpCode(200)
   accept(@Body() dto: AcceptInvitationDto) {
-    return this.auth.acceptInvitation(dto.token, dto.password);
+    return this.invitations.acceptInvitation(dto.token, dto.password);
   }
 }

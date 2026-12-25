@@ -1,13 +1,6 @@
 import { expect, test } from 'vitest';
-import {
-  formatCount,
-  formatDuration,
-  formatPoint,
-  formatRange,
-  formatShare,
-  formatTick,
-  plural,
-} from '@/lib/format';
+import { formatCount, formatDuration, formatShare, plural } from '@/lib/format';
+import { formatPoint, formatRange, formatTick } from '@/lib/format-date';
 import { rejectReason } from '@/lib/reasons';
 
 /** Le français sépare les milliers et les unités par des espaces insécables. */

@@ -1,25 +1,12 @@
-import Form from 'next/form';
-import { Link } from '@/components/link';
-import { Field, Select } from '@/components/form';
+import { LogFilterForm } from '@/components/log-filters';
+import { LogPages } from '@/components/log-pages';
 import { Panel } from '@/components/page';
-import { PageProgress } from '@/components/page-progress';
 import { ResendAll } from '@/components/resend';
 import { SendTable } from '@/components/send-table';
 import { Toolbar } from '@/components/toolbar';
-import { getApps, getLog, type LogFilters } from '@/lib/api';
-import { channelName } from '@/lib/format';
-import { type Params, readPeriod, withQuery } from '@/lib/period';
-
-const STATES = [
-  ['sent', 'Envoyés'],
-  ['grouped', 'Regroupés'],
-  ['rejected', 'Rejetés'],
-  ['failed', 'Échecs'],
-  ['skipped', 'Non envoyés'],
-  ['refused', 'Refusés par la personne'],
-  ['queued', 'En attente'],
-  ['canceled', 'Annulés'],
-];
+import { getApps } from '@/lib/api';
+import { getLog, type LogFilters } from '@/lib/api-log';
+import { type Params, readPeriod } from '@/lib/period';
 
 interface Props {
   path: string;
@@ -48,7 +35,6 @@ export async function LogView({ path, params, app, apps }: Props) {
   const keep: Params = { ...filters, app: app ? undefined : filters.app };
   const [result, mine] = await Promise.all([getLog(period, { ...filters, before }), getApps()]);
   const writable = mine.filter(({ rights }) => rights.write).map(({ id }) => id);
-  const filtered = Object.values(keep).some(Boolean);
 
   return (
     <>
@@ -64,43 +50,7 @@ export async function LogView({ path, params, app, apps }: Props) {
         title="Journal des envois"
         description="Le contenu des messages n'est pas affiché, car il peut contenir un code ou un lien personnel."
       >
-        {/* La clé remet les champs à jour quand on arrive par un lien déjà filtré. */}
-        <Form
-          key={JSON.stringify(keep)}
-          action={path}
-          prefetch={false}
-          className="filters"
-        >
-          {Object.entries(period).map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          <Field
-            id="search"
-            label="Utilisateur ou email"
-            defaultValue={filters.search}
-            autoComplete="off"
-          />
-          {apps && (
-            <Select
-              id="app"
-              label="App"
-              options={apps.map((id) => [id, id])}
-              value={filters.app}
-              any="Toutes"
-            />
-          )}
-          <Field
-            id="event"
-            label="Événement"
-            defaultValue={filters.event}
-            autoComplete="off"
-          />
-          <Select id="channel" label="Canal" options={Object.entries(channelName)} value={filters.channel} />
-          <Select id="state" label="État" options={STATES} value={filters.state} />
-          <button type="submit">Filtrer</button>
-          <PageProgress />
-          {filtered && <Link href={withQuery(path, { ...period })}>Effacer les filtres</Link>}
-        </Form>
+        <LogFilterForm path={path} period={period} filters={filters} keep={keep} apps={apps} />
 
         {result.ok && filters.app && filters.state === 'failed' && writable.includes(filters.app) && (
           <ResendAll
@@ -127,19 +77,8 @@ export async function LogView({ path, params, app, apps }: Props) {
             writable={writable}
           />
         )}
-        {result.ok && (before || result.data.next) && (
-          <nav className="pages" aria-label="Pages du journal">
-            {before && (
-              <Link href={withQuery(path, { ...keep, ...period })}>Les plus récents</Link>
-            )}
-            {result.data.next && (
-              <Link
-                href={withQuery(path, { ...keep, ...period, before: result.data.next })}
-              >
-                Les 50 suivants
-              </Link>
-            )}
-          </nav>
+        {result.ok && (
+          <LogPages path={path} keep={keep} period={period} before={before} next={result.data.next} />
         )}
       </Panel>
     </>

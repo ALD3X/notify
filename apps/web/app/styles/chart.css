@@ -1,0 +1,82 @@
+/* Graphique dans le temps */
+
+.chart .plot {
+  height: 4rem;
+}
+
+.chart-axis {
+  display: grid;
+  /* Largeur fixe : les deux graphiques d'une page restent alignés. */
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.chart-axis .plot {
+  height: 14rem;
+  background: linear-gradient(var(--grey-border) 0 0) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--grey-border) 0 0) 0 50% / 100% 1px no-repeat;
+}
+
+.failed-points {
+  margin-top: 1.75rem;
+}
+
+.failed-points .plot {
+  height: 4.5rem;
+}
+
+.failed-points .chart {
+  margin-top: 0.9rem;
+}
+
+.plot {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  touch-action: pan-y;
+}
+
+.point {
+  display: flex;
+  flex-direction: column;
+}
+
+.point[data-active] .stack {
+  background: var(--blue-light);
+}
+
+.stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  padding-inline: clamp(0.5px, 10%, 3px);
+  border-bottom: 1px solid var(--blue-grey);
+}
+
+.stack i {
+  flex: none;
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+}
+
+.stack i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.stack .email {
+  background: var(--blue);
+}
+
+.stack .push {
+  background: var(--blue-grey);
+}
+
+.stack .failed {
+  background: var(--error);
+}

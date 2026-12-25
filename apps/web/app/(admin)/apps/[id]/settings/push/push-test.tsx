@@ -1,16 +1,11 @@
 'use client';
 
-import { AppWindow, BellRing, Check, Cloud, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FormError } from '@/components/form';
 import { onPushReceived, registerBrowser } from '@/lib/browser-push';
 import { sendTestPush } from '@/lib/push-actions';
+import { Journey, STOPS } from './journey';
 
-const STOPS = [
-  { label: 'Inscription', icon: AppWindow, running: "Ce navigateur s'inscrit auprès de Google…" },
-  { label: 'Envoi', icon: Cloud, running: 'Le push part vers Google…' },
-  { label: 'Réception', icon: BellRing, running: 'Google a accepté le push. Il arrive…' },
-];
 const RECEIVED = STOPS.length;
 const LATE = 15_000;
 
@@ -51,29 +46,9 @@ export function PushTest({ app, config, vapidKey }: Props) {
     }
   }
 
-  function stateOf(i: number) {
-    if (stop === undefined || i > stop) return undefined;
-    if (i < stop) return 'done';
-    return error ? 'failed' : 'running';
-  }
-
   return (
     <div className="test" data-received={stop === RECEIVED || undefined}>
-      <ol className="journey">
-        {STOPS.map(({ label, icon: Icon }, i) => {
-          const state = stateOf(i);
-          return (
-            <li key={label} data-state={state}>
-              <span className="stop">
-                <Icon aria-hidden />
-                {state === 'done' && <Check className="mark" aria-label="fait" />}
-                {state === 'failed' && <X className="mark" aria-label="échec" />}
-              </span>
-              {label}
-            </li>
-          );
-        })}
-      </ol>
+      <Journey stop={stop} failed={Boolean(error)} />
       <div className="outcome">
         <p role="status">
           {stop === RECEIVED

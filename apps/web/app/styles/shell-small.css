@@ -1,0 +1,85 @@
+@media (max-width: 56rem) {
+  .shell {
+    display: block;
+    background: none;
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    padding: 0.75rem;
+  }
+
+  .sidebar .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+    border-color: var(--blue-grey);
+    background: none;
+    color: var(--white);
+  }
+
+  .menu-toggle:hover {
+    background: var(--blue-grey);
+  }
+
+  .sidebar nav {
+    display: none;
+    margin-top: 0.75rem;
+  }
+
+  .sidebar[data-open] nav {
+    display: grid;
+  }
+
+  .topbar {
+    gap: 0;
+    padding-inline: 1.25rem 0.25rem;
+  }
+
+  main {
+    width: calc(100% - 2.5rem);
+    padding-top: 1.5rem;
+  }
+
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .login .brand {
+    padding: 2.5rem 1.5rem 1.5rem;
+  }
+
+  .login .panel {
+    padding-block: 2rem;
+  }
+
+  .custom-period form {
+    right: auto;
+    left: 0;
+    flex-wrap: wrap;
+    width: min(20rem, 100vw - 2.5rem);
+  }
+
+  h1 {
+    font-size: 1.875rem;
+  }
+
+  /* L'icône suffit ici, mais un lecteur d'écran garde le texte. */
+  .topbar .quiet span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .toolbar .refresh {
+    margin-left: 0;
+  }
+}

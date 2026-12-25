@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { SecretBox } from '../secret-box.js';
-import { type Notice, toSlack, toTeams, toWebhook } from './compose.js';
-import { NEEDS_ENCRYPTION_KEY } from './web-push.service.js';
+import { toSlack, toTeams, toWebhook } from './compose-chat.js';
+import type { Notice } from './describe.js';
+import { NEEDS_ENCRYPTION_KEY } from './web-push/keys.service.js';
 
 export const CHANNEL_KINDS = ['teams', 'slack', 'webhook'] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];

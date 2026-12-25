@@ -4,21 +4,21 @@ Un seul service pour les emails et les push de toutes tes apps, avec un dashboar
 suivre les envois en temps réel, écrire les messages, choisir qui a accès à quoi et être
 alerté quand quelque chose ne va pas.
 
-![Les apps signalent un événement, le service envoie les emails par SendGrid ou depuis une boîte Microsoft 365, les push par Firebase, et le dashboard suit le tout et alerte l'équipe](docs/principe.svg)
+![Les apps signalent un événement, le service envoie les emails par SendGrid ou depuis une boîte Microsoft 365, les push par Firebase, et le dashboard suit le tout et alerte l'équipe](docs/message-flow.svg)
 
 | Dossier | Contenu |
 |---|---|
 | `apps/api/` | Service Nest : API, files BullMQ, envois, migrations |
 | `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
-| `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `notify-types.mjs` pour vérifier ses appels, `bell.tsx` pour la cloche |
+| `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `notify-types.mjs` pour vérifier ses appels, `bell/` pour la cloche |
 | `e2e/` | Parcours du dashboard, joués dans un navigateur |
-| `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |
+| `docs/` | [Utiliser notify depuis une app](docs/using-notify.md), la [stack technique](docs/stack.md) et le schéma ci-dessus |
 | `env/` | Secrets de l'accp et de la prod, hors de Git |
 | `helm/` | Chart Kubernetes, envoi des secrets et accès limité pour la CI |
 | `.github/workflows/` | Tests, images Docker, déploiement |
 | `.version`, `.nvmrc` | Versions de l'app et de Node, pour tout le dépôt |
-| `scripts/` | Recopie ces deux versions là où il le faut |
+| `scripts/` | Recopie ces deux versions là où il le faut, et vérifie la taille des fichiers |
 
 ## Essayer en local
 
@@ -102,137 +102,14 @@ si tu l'as ajoutée, et `.git` si le projet est dans un dépôt.
 
 ## Brancher une app
 
-1. **Dashboard, « Ajouter une app »** : un identifiant et l'expéditeur de ses emails. La clé
-   s'affiche une seule fois, avec les deux variables à copier dans l'app :
-   `NOTIFY_URL` et `NOTIFY_API_KEY`.
-2. **Onglet « Messages »** : un message par événement, en email, en push, dans la cloche de l'app,
-   ou les trois.
-   `{{numero}}` est remplacé par `data.numero`. L'aperçu et l'envoi de test sont sur la page.
-   Un email s'écrit en texte simple, et le service l'habille aux couleurs de l'app.
-3. **Dans l'app**, copie `client/notify.ts` côté serveur et appelle-le. La page du message
-   donne le code exact :
+**Le guide complet : [Utiliser notify depuis une app](docs/using-notify.md).** En bref :
 
-```ts
-notify({
-  userId: user.id,
-  email: user.email,
-  event: 'order.shipped',
-  idempotencyKey: `order${order.id}:shipped`, // le même appel rejoué ne part qu'une fois
-  data: { numero: order.id, prenom: user.firstName },
-}).catch((e) => logger.error(e)); // une notif ratée ne doit pas bloquer la commande
-```
-
-4. **Pour le push**, configure d'abord Firebase avec l'assistant, dans « Accès et réglages ».
-   Chaque appareil se fait ensuite connaître de ton backend, qui appelle
-   `registerDevice(user.id, { fid })`, et `unregisterDevice({ fid })` à la déconnexion. Le
-   `fid` (*Firebase Installation ID*) arrive par `onRegistered`, après un appel à
-   `register()`. Une app qui a encore un ancien token peut passer `{ token }`, que
-   [Firebase a déprécié](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
-
-5. **Quand un utilisateur supprime son compte**, appelle `forgetUser(user.id)`. Ses appareils, ses
-   adresses, ses choix et le contenu de ses messages sont effacés. Les envois restent comptés dans les
-   statistiques, sous un nom qui ne mène plus à personne.
-
-**Ouvrir la bonne page** quand la personne touche la notification : remplis « Page à ouvrir » dans
-le message, par exemple `/commandes/{{numero}}`. L'adresse arrive dans `data.link` : une app
-mobile ouvre l'écran correspondant, et sur le web, `firebase-messaging-sw.js` s'en charge.
-
-**Vérifier ces appels avec TypeScript.** Un nom d'événement mal écrit, ou une variable oubliée, ne se
-voit sinon qu'une fois l'app en service. Copie `client/notify-types.mjs` dans ton app, puis lance :
-
-```bash
-node --env-file=.env notify-types.mjs src/notify-events.d.ts
-```
-
-Le fichier créé décrit les messages du dashboard : garde-le dans Git, et relance la commande quand
-un message change. Avec `--check`, elle ne modifie rien et échoue s'il n'est plus à jour, ce qui
-sert dans la CI de ton app. Sans ce fichier, `notify` accepte tout.
-
-**Un message pour plus tard**, comme le rappel d'un rendez-vous : ajoute `sendAt`, une date, à
-l'appel de `notify`. S'il n'a plus lieu d'être, `cancelNotification(idempotencyKey)` l'annule tant
-qu'il n'est pas parti.
-
-**À plusieurs personnes à la fois** : `notifyMany` remplace une boucle d'appels, jusqu'à 1 000
-personnes. `data` vaut pour toutes, et chacune peut le compléter.
-
-```ts
-await notifyMany({
-  event: 'reunion.deplacee',
-  idempotencyKey: `reunion${reunion.id}:${reunion.version}`,
-  data: { titre: reunion.titre },
-  recipients: participants.map((p) => ({ userId: p.id, email: p.email, data: { prenom: p.prenom } })),
-});
-```
-
-Si une adresse est fausse, tout l'appel est refusé et rien ne part. Rejoué, il ne double rien.
-
-**Joindre un fichier à l'email**, comme un devis en PDF : ajoute
-`attachments: [{ filename: 'devis-12.pdf', content: buffer }]`. 10 fichiers et 5 Mo au plus en tout,
-ou 2 Mo par Microsoft 365. Le service efface le fichier une fois l'email parti, et n'en garde que le
-nom dans le journal. Pour un document sensible, un lien vers ton app reste plus sûr : il demande de
-se connecter.
-
-**Un message qui n'a d'intérêt qu'un moment**, comme un rappel « dans 15 minutes » : ajoute
-`ttl: 900`, en secondes. Si une panne le retarde au-delà, il ne part plus, et un téléphone éteint
-ne le reçoit pas en se rallumant.
-
-**Les push d'un site web**, avec Next. Installe `firebase` et copie
-`apps/demo-app/firebase-messaging-sw.js` dans `public/` : ce fichier affiche les
-notifications, et ouvre leur page au clic.
-
-```ts
-// app/api/push/route.ts, côté serveur
-import { registerDevice, webPushConfig } from '@/lib/notify';
-
-export async function GET() {
-  return Response.json(await webPushConfig()); // les réglages donnés à l'assistant
-}
-
-export async function POST(req: Request) {
-  const { fid } = await req.json();
-  await registerDevice(await currentUserId(), { fid }); // l'utilisateur de ta session
-  return new Response(null, { status: 204 });
-}
-```
-
-```ts
-// Dans la page, au clic sur un bouton « Activer les notifications »
-import { initializeApp } from 'firebase/app';
-import { getMessaging, onRegistered, register } from 'firebase/messaging';
-
-export async function enablePush() {
-  const { firebase, vapidKey } = await fetch('/api/push').then((res) => res.json());
-  const messaging = getMessaging(initializeApp(firebase));
-  onRegistered(messaging, (fid) => {
-    fetch('/api/push', { method: 'POST', body: JSON.stringify({ fid }) });
-  });
-  await register(messaging, { vapidKey }); // demande l'autorisation
-}
-```
-
-**La cloche**, avec Next ou une autre app React : les messages reçus s'affichent dans l'app, avec le
-nombre de ceux qui n'ont pas été lus. Coche « Afficher dans la cloche de l'app » dans les messages
-voulus, copie `client/bell.tsx`, place `<Bell />` dans ton en-tête, et ajoute sa route :
-
-```ts
-// app/api/inbox/route.ts
-import { getInbox, markRead } from '@/lib/notify';
-
-export async function GET(req: Request) {
-  const before = new URL(req.url).searchParams.get('before') ?? undefined;
-  return Response.json(await getInbox(await currentUserId(), before));
-}
-
-export async function POST(req: Request) {
-  const { ids } = await req.json();
-  await markRead(await currentUserId(), ids);
-  return new Response(null, { status: 204 });
-}
-```
-
-La cloche ne dépend ni de SendGrid ni de Firebase. Elle n'a pas d'horaires, car elle ne dérange
-personne, et marche aussi avec `DRY_RUN=true`. Elle garde les messages pendant
-`CONTENT_RETENTION_DAYS`. Dans une app mobile, `getInbox` donne la même liste.
+1. **Dashboard, « Ajouter une app »** : la clé s'affiche une seule fois, avec les deux variables à
+   copier dans l'app, `NOTIFY_URL` et `NOTIFY_API_KEY`.
+2. **Onglet « Messages »** : un message par événement, en email, en push, dans la cloche de l'app, ou les
+   trois. L'aperçu et l'envoi de test sont sur la page.
+3. **Dans l'app**, copie `client/notify.ts` côté serveur et appelle `notify`. La page du message donne le
+   code exact.
 
 ## Qui a accès à quoi
 
@@ -497,30 +374,8 @@ se répète ne fait qu'une alerte.
 Ces alertes se ferment toutes seules une fois le problème réglé, ou quand il ne revient plus
 pendant un jour, une semaine pour une erreur.
 
-**Ce qu'une app signale**, avec les mêmes fonctions que `notify` :
-
-```ts
-import { raiseAlert, resolveAlert } from '@/lib/notify';
-
-raiseAlert({
-  level: 'error',
-  key: 'paiement', // le même à chaque fois que ce problème revient
-  title: 'Les paiements échouent',
-  detail: String(error),
-}).catch((e) => logger.error(e));
-
-resolveAlert('paiement'); // quand tout est rentré dans l'ordre
-```
-
-N'y mets ni nom ni adresse d'utilisateur : une alerte part dans des boîtes mail et des salons, et
-`forgetUser` ne l'efface pas.
-
-Un script ou une tâche planifiée peut faire de même : crée-lui une app pour avoir une clé, puis
-
-```bash
-curl "$NOTIFY_URL/alerts" -H "X-Api-Key: $NOTIFY_API_KEY" -H 'Content-Type: application/json' \
-  -d '{ "level": "critical", "title": "La sauvegarde a échoué" }'
-```
+**Ce qu'une app signale** : elle ouvre et ferme ses propres alertes, comme un script ou une tâche
+planifiée. Le code est dans [le guide](docs/using-notify.md#signaler-un-problème).
 
 **Qui est prévenu** : l'onglet « Qui prévenir » contient des règles. Chacune dit à partir de
 quel niveau, sur quelles apps, quels rôles, quelles personnes ou quels salons, tout de suite ou
@@ -782,7 +637,7 @@ helm upgrade --install notify helm/notify -n notify-accp -f helm/notify/values-a
 
 Les couleurs viennent de la page Confluence
 [Charte graphique des couleurs](https://dv-group.atlassian.net/wiki/spaces/SC/pages/182026265)
-et sont toutes déclarées en haut de `apps/web/app/styles/base.css`. Le bleu `#3EA2F7` est
+et sont toutes déclarées dans `apps/web/app/styles/tokens.css`. Le bleu `#3EA2F7` est
 trop clair pour du texte sur fond blanc : il colore les boutons et souligne les liens, dont
 le texte reste en `#17223E`.
 
@@ -803,26 +658,10 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 ## Référence
 
-| Route | Rôle |
-|---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt?, from?, attachments? }` : un envoi par canal activé dans le message |
-| `POST /notify/batch` | La même chose avec `recipients: [{ userId, email?, data? }]` au lieu de `userId` et `email` |
-| `GET /events` | Les messages de l'app, leurs canaux et leurs variables, pour `client/notify-types.mjs` |
-| `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
-| `POST /devices` | `{ userId, fid }` : enregistre un appareil |
-| `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
-| `GET /inbox?userId=` | La cloche de cette personne, 20 messages à la fois. `before` donne la suite |
-| `POST /inbox/read` | `{ userId, ids? }` : marque ces messages comme lus, ou tous |
-| `GET /preferences?userId=` | Les messages que cette personne peut refuser, ses choix, et la page où elle les change |
-| `PUT /preferences` | `{ userId, event, channel, accepted }` : change un de ces choix |
-| `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |
-| `DELETE /users` | `{ userId }` : efface tout ce qui mène à cet utilisateur |
-| `POST /alerts` | `{ level, title, detail?, key? }` : signale un problème de l'app |
-| `POST /alerts/resolve` | `{ key }` : annonce qu'il est réglé |
-| `POST /webhooks/sendgrid` | Réservée à SendGrid, qui signe ses appels |
-
-L'en-tête `X-Api-Key` identifie l'app. Les routes `/admin` et `/public` servent au dashboard et
-ne sont jamais exposées par le chart Helm.
+Les routes que les apps appellent, leurs réponses et leurs erreurs sont dans
+[le guide](docs/using-notify.md#sans-typescript). `POST /webhooks/sendgrid` est réservée à SendGrid, qui
+signe ses appels. Les routes `/admin` et `/public` servent au dashboard et ne sont jamais exposées par
+le chart Helm.
 
 | Variable de l'API | Rôle | Défaut |
 |---|---|---|

@@ -1,0 +1,88 @@
+@media (max-width: 40rem) {
+  .kpis div:not(.lead) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .kpis div:not(.lead) small {
+    grid-column: 1 / -1;
+  }
+
+  /* Trop large pour un téléphone, qui a les mêmes chiffres par canal plus bas. */
+  .panel:has(> .panel-body > .route) {
+    display: none;
+  }
+
+  .figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Une date sur deux, sinon elles se chevauchent */
+  .dates span:nth-last-child(even) {
+    display: none;
+  }
+
+  /* Une ligne de tableau devient un bloc : l'essentiel d'abord, les détails dessous. */
+  .causes thead,
+  .sends thead,
+  .rows thead {
+    display: none;
+  }
+
+  .causes tr,
+  .sends tr,
+  .rows tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.9rem;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--grey-border);
+  }
+
+  .causes td,
+  .sends td,
+  .rows td {
+    padding: 0;
+    border: 0;
+  }
+
+  .rows [data-main] {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .rows td:not([data-main]) {
+    color: var(--blue-grey);
+    font-size: 0.875rem;
+    text-align: left;
+  }
+
+  .sends td:nth-last-child(2) {
+    order: -1; /* l'état en premier */
+  }
+
+  .causes td:not(.reason) {
+    color: var(--blue-grey);
+    font-size: 0.875rem;
+  }
+
+  .causes .reason,
+  .sends .reason {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .unit {
+    display: inline;
+  }
+}
+
+@media (forced-colors: active) {
+  .stack i,
+  .bars i,
+  .point b[data-on],
+  [data-level],
+  .legend span::before,
+  td small[class]::before {
+    forced-color-adjust: none;
+  }
+}

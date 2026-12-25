@@ -1,0 +1,59 @@
+/* Une ligne par app */
+
+.ledger li {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--grey-border);
+}
+
+.ledger li:last-child {
+  padding-bottom: 0;
+}
+
+.who h3 {
+  font-size: 1.25rem;
+}
+
+.who p {
+  margin-top: 0.25rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, 4.25rem) 5rem;
+  gap: 0.75rem;
+}
+
+.figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  text-align: right;
+}
+
+.figures dt {
+  color: var(--blue-grey);
+  font-size: 0.8125rem;
+}
+
+.figures dd {
+  font-size: 1.25rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+/* Le triangle double la couleur, qui ne suffit pas seule. */
+.figures [data-alert] dd::before {
+  content: '';
+  display: inline-block;
+  width: 0.6em;
+  height: 0.55em;
+  margin-right: 0.35em;
+  background: var(--error);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}

@@ -1,0 +1,85 @@
+/* Ce qu'il y a à faire, dans l'ordre */
+
+.todo {
+  display: grid;
+  gap: 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: todo;
+}
+
+.todo > li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem 0.9rem;
+  counter-increment: todo;
+}
+
+.todo > li::before {
+  content: counter(todo);
+  display: grid;
+  place-items: center;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--blue-light);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.todo > li > div {
+  padding-top: 0.15rem;
+}
+
+/* Sans bouton à côté, le contenu prend toute la largeur. */
+.todo > li > div:last-child {
+  grid-column: 2 / -1;
+}
+
+.todo strong {
+  font-weight: 600;
+}
+
+.todo p:not(.form-error) {
+  color: var(--blue-grey);
+}
+
+.todo .form-error {
+  margin-top: 0.5rem;
+}
+
+.todo .drop,
+.todo .copy-block,
+.todo .field {
+  margin-top: 0.75rem;
+}
+
+.drop [role='status'] {
+  color: inherit;
+}
+
+.linked {
+  display: flex;
+  gap: 0.9rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius);
+  background: var(--success-bg);
+  color: var(--blue-dark);
+  font-weight: 400;
+}
+
+.linked svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--success);
+}
+
+.linked strong {
+  font-weight: 600;
+}
+
+.linked code {
+  background: none;
+  padding: 0;
+}

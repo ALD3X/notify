@@ -1,0 +1,36 @@
+.covers {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  color: var(--blue-grey);
+  font-size: 0.875rem;
+}
+
+.covers div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+}
+
+.covers dt {
+  font-weight: 600;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+@media (max-width: 40rem) {
+  .rights th,
+  .rights td {
+    padding-inline: 0.5rem;
+  }
+
+  .rights th:not(:first-child),
+  .rights td {
+    width: 4.25rem;
+    padding-inline: 0.15rem;
+    font-size: 0.8125rem;
+  }
+}

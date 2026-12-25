@@ -1,66 +1,15 @@
 'use client';
 
-import { type ReactNode, useState, useTransition } from 'react';
-import { ExternalButton, Step, Todo } from '@/components/assistant';
+import { useState, useTransition } from 'react';
+import { Todo } from '@/components/assistant-choice';
+import { Step } from '@/components/assistant-step';
 import { CopyBlock } from '@/components/copy-block';
-import { Field } from '@/components/form';
-import { ENTRA_URL } from '@/lib/microsoft';
 import { saveSso } from '@/lib/sso-actions';
 import { issuerOf, type ProviderId, tenantOf } from '@/lib/sso-providers';
 import type { SsoLink } from '@/lib/types';
-
-const GUID = '00000000-0000-0000-0000-000000000000';
-const RAW = { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false } as const;
-
-/** Ce qui change d'un fournisseur à l'autre, dans les mots qu'il emploie. */
-const GUIDES: Record<ProviderId, Guide> = {
-  microsoft: {
-    title: 'Inscrivez le dashboard chez Microsoft',
-    declare: (
-      <p>
-        Dans Entra ID, Inscriptions d&apos;applications, puis Nouvelle inscription. Appelez-la
-        Dashboard des notifications, et n&apos;acceptez que les comptes de votre annuaire.
-      </p>
-    ),
-    open: <ExternalButton href={ENTRA_URL}>Ouvrir Microsoft Entra</ExternalButton>,
-    callback: 'Dans Authentification, ajoutez une adresse de redirection de type Web :',
-    client: "ID d'application (client)",
-    secret: 'Dans Certificats et secrets, créez un secret client. Copiez tout de suite sa valeur : Microsoft ne la montre qu’une fois.',
-  },
-  google: {
-    title: 'Déclarez le dashboard chez Google',
-    declare: (
-      <p>
-        Créez un client de type Application Web. Dans Audience, choisissez Interne : seuls les
-        comptes de votre entreprise pourront entrer.
-      </p>
-    ),
-    open: (
-      <ExternalButton href="https://console.cloud.google.com/auth/clients">
-        Ouvrir Google Cloud
-      </ExternalButton>
-    ),
-    callback: 'Ajoutez cette adresse aux URI de redirection autorisés :',
-    client: 'ID client',
-    secret: 'Google le montre à la création du client, à côté de son identifiant.',
-  },
-  other: {
-    title: 'Déclarez le dashboard chez votre fournisseur',
-    declare: <p>Créez une application web OpenID Connect, avec un secret client.</p>,
-    callback: 'Donnez-lui cette adresse de retour :',
-    client: 'Identifiant du client (client ID)',
-    secret: 'Le fournisseur le donne avec l’identifiant du client.',
-  },
-};
-
-interface Guide {
-  title: string;
-  declare: ReactNode;
-  open?: ReactNode;
-  callback: string;
-  client: string;
-  secret: string;
-}
+import { GUIDES } from './guides';
+import { SecretFields } from './secret-fields';
+import { type FieldLink, IdentifierFields, type SettingName } from './settings-fields';
 
 interface Props {
   provider: ProviderId;
@@ -72,6 +21,7 @@ interface Props {
   onNext: (changed: boolean) => void;
 }
 
+/** Ce qu'un administrateur recopie de chez le fournisseur. */
 export function SettingsStep({ provider, link, callback, onBack, onNext }: Props) {
   const guide = GUIDES[provider];
   const [input, setInput] = useState({
@@ -86,7 +36,7 @@ export function SettingsStep({ provider, link, callback, onBack, onNext }: Props
   const issuer = issuerOf(provider, input.address);
   const known = link?.issuer === issuer && link.clientId === input.clientId;
 
-  const field = (name: keyof typeof input) => ({
+  const field = (name: SettingName): FieldLink => ({
     id: name,
     value: input[name],
     onChange: (e: { target: { value: string } }) =>
@@ -133,69 +83,10 @@ export function SettingsStep({ provider, link, callback, onBack, onNext }: Props
           <CopyBlock label="Adresse de retour" text={callback} />
         </Todo>
         <Todo title={provider === 'microsoft' ? 'Copiez ses deux identifiants' : 'Copiez son identifiant'}>
-          <Field
-            label={guide.client}
-            placeholder={provider === 'microsoft' ? GUID : undefined}
-            {...RAW}
-            {...field('clientId')}
-            required
-          />
-          {provider === 'microsoft' && (
-            <Field
-              label="ID de l'annuaire (locataire)"
-              placeholder={GUID}
-              {...RAW}
-              {...field('address')}
-              required
-            />
-          )}
-          {provider === 'other' && (
-            <>
-              <Field
-                label="Adresse du fournisseur (issuer)"
-                placeholder="https://connexion.entreprise.fr"
-                type="url"
-                {...RAW}
-                {...field('address')}
-                required
-              />
-              <Field
-                label="Son nom, sur le bouton de connexion"
-                placeholder="Okta"
-                maxLength={40}
-                {...field('name')}
-                required
-              />
-            </>
-          )}
+          <IdentifierFields provider={provider} field={field} />
         </Todo>
         <Todo title="Copiez son secret client">
-          <p>{guide.secret}</p>
-          <Field
-            label="Valeur du secret"
-            hint={
-              known
-                ? 'Laissez vide pour garder le secret actuel.'
-                : 'Il sera chiffré. Plus personne ne pourra le relire.'
-            }
-            type="password"
-            {...RAW}
-            {...field('secret')}
-            required={!known}
-          />
-          {provider !== 'google' && (
-            <Field
-              label="Date d'expiration"
-              hint={
-                provider === 'microsoft'
-                  ? 'Affichée à côté de la valeur. Une alerte vous préviendra 30 jours avant.'
-                  : 'Laissez vide si ce secret n’expire pas. Sinon, une alerte vous préviendra 30 jours avant.'
-              }
-              type="date"
-              {...field('expiresOn')}
-              required={provider === 'microsoft'}
-            />
-          )}
+          <SecretFields provider={provider} field={field} known={known} />
         </Todo>
       </ol>
     </Step>

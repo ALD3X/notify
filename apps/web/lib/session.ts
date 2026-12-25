@@ -1,7 +1,7 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { API_URL, SESSION_COOKIE } from './api';
+import { API_URL, SESSION_COOKIE } from './api-call';
 import { origin } from './origin';
 
 /** Les appels faits sans être connecté. null si l'API ne répond pas. */

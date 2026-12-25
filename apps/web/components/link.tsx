@@ -1,6 +1,6 @@
 import NextLink from 'next/link';
 import type { ComponentProps } from 'react';
-import { PageProgress } from './page-progress';
+import { PageProgress } from '@/components/page-progress';
 
 /**
  * Sans préchargement : sinon, chaque mise à jour en temps réel relancerait une requête

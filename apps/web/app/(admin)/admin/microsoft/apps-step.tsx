@@ -1,6 +1,6 @@
 'use client';
 
-import { Step } from '@/components/assistant';
+import { Step } from '@/components/assistant-step';
 import { CopyBlock } from '@/components/copy-block';
 import { Link } from '@/components/link';
 import type { Microsoft } from '@/lib/types';

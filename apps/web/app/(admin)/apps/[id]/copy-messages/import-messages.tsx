@@ -1,21 +1,14 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { FailureMessage } from '@/components/failure-message';
 import { FileDrop } from '@/components/file-drop';
-import { FormError } from '@/components/form';
-import { Link } from '@/components/link';
-import { Table } from '@/components/table';
-import { compareMessages, importMessages } from '@/lib/app-actions';
 import { plural } from '@/lib/format';
+import { compareMessages, importMessages } from '@/lib/message-actions';
 import type { Comparison, MessagesFile } from '@/lib/types';
+import { Differences } from './differences';
 
 const MAX_SIZE = 4_500_000; // l'API et Next acceptent 5 Mo
-
-const states = {
-  new: { label: 'Nouveau', badge: 'badge success' },
-  changed: { label: 'Modifié', badge: 'badge warning' },
-  same: { label: 'Identique', badge: 'badge' },
-};
 
 interface Loaded extends Comparison {
   file: MessagesFile;
@@ -58,9 +51,6 @@ export function ImportMessages({ app }: { app: string }) {
     });
   }
 
-  const toggle = (event: string, on: boolean) =>
-    setEvents(on ? [...events, event] : events.filter((e) => e !== event));
-
   return (
     <div className="flow">
       <FileDrop
@@ -69,63 +59,19 @@ export function ImportMessages({ app }: { app: string }) {
         pending={pending && !loaded && 'Comparaison en cours'}
         onFile={open}
       />
-      <FormError>
-        {failure?.error} {failure?.link && <Link href={failure.link}>Ouvrir ce réglage</Link>}
-      </FormError>
+      <FailureMessage failure={failure} />
       {loaded && (
         <>
           {loaded.from !== app && (
             <p className="notice">Ce fichier vient d&apos;une autre app : {loaded.from}.</p>
           )}
-          <Table label="Différences">
-            <thead>
-              <tr>
-                <th>À importer</th>
-                <th>Par rapport à ici</th>
-                <th>Ce qui change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loaded.messages.map(({ event, state, changes }) => (
-                <tr key={event}>
-                  <td>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={events.includes(event)}
-                        disabled={state === 'same'}
-                        onChange={(e) => toggle(event, e.target.checked)}
-                      />
-                      {event}
-                    </label>
-                  </td>
-                  <td>
-                    <span className={states[state].badge}>{states[state].label}</span>
-                  </td>
-                  <td>{changes.join(', ')}</td>
-                </tr>
-              ))}
-              <tr>
-                <td>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={style}
-                      disabled={!loaded.style}
-                      onChange={(e) => setStyle(e.target.checked)}
-                    />
-                    Habillage des emails
-                  </label>
-                </td>
-                <td>
-                  <span className={states[loaded.style ? 'changed' : 'same'].badge}>
-                    {states[loaded.style ? 'changed' : 'same'].label}
-                  </span>
-                </td>
-                <td>{loaded.style && 'logo, couleur ou pied de page'}</td>
-              </tr>
-            </tbody>
-          </Table>
+          <Differences
+            loaded={loaded}
+            events={events}
+            style={style}
+            onEvents={setEvents}
+            onStyle={setStyle}
+          />
           {loaded.others.length > 0 && (
             <p className="hint">
               Ces messages d&apos;ici ne sont pas dans le fichier, et restent tels quels :{' '}

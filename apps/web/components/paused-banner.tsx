@@ -1,6 +1,7 @@
 import { PausedActions } from '@/components/paused-actions';
 import { getApp, getApps } from '@/lib/api';
-import { formatMoment, plural } from '@/lib/format';
+import { plural } from '@/lib/format';
+import { formatMoment } from '@/lib/format-date';
 
 /** En haut de toutes les pages d'une app suspendue : on ne doit pas pouvoir l'oublier. */
 export async function PausedBanner({ app: id }: { app: string }) {

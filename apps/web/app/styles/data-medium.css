@@ -1,0 +1,37 @@
+@media (max-width: 72rem) {
+  .ledger li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figures {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .figures div {
+    text-align: left;
+  }
+}
+
+@media (max-width: 56rem) {
+  .kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpis div,
+  .kpis .lead {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .kpis .lead {
+    padding-bottom: 1.25rem;
+  }
+
+  .kpis .lead + div {
+    border-top: 1px solid var(--grey-border);
+  }
+
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AutoRefresh } from '@/components/auto-refresh';
-import { Delta } from '@/components/kpis';
+import { Delta } from '@/components/delta';
 import { SendTable } from '@/components/send-table';
 import type { Send } from '@/lib/types';
 import { send } from './fixtures';

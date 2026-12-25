@@ -1,36 +1,15 @@
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import { PausedActions } from '@/components/paused-actions';
-import { ResendAll } from '@/components/resend';
-import { SendTable } from '@/components/send-table';
-import { discardWaiting, resend, sendNow, setPaused } from '@/lib/app-actions';
+import { resend, sendNow } from '@/lib/sending-actions';
 import type { Send } from '@/lib/types';
-import { send } from './fixtures';
+import { click, table } from './send-setup';
 
-vi.mock('@/lib/app-actions', () => ({
+vi.mock('@/lib/sending-actions', () => ({
   discardWaiting: vi.fn(),
   resend: vi.fn(),
   sendNow: vi.fn(),
   setPaused: vi.fn(),
 }));
-
-const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
-const failed: Send = {
-  ...send,
-  status: 'failed',
-  error: 'SendGrid 403 : Unverified sender',
-  sentAt: null,
-  resendable: true,
-};
-const table = (more: Partial<Send>, writable?: string[]) => (
-  <SendTable
-    sends={[{ ...failed, ...more }]}
-    timezone="Europe/Paris"
-    label="Journal"
-    writable={writable}
-  />
-);
 
 test("un échec se renvoie depuis sa ligne, si les droits et le contenu le permettent", async () => {
   vi.mocked(resend).mockResolvedValue({ count: 1 });
@@ -90,38 +69,4 @@ test("l'attente voulue ne compte pas dans le délai d'envoi", () => {
     }),
   );
   expect(screen.getByText(/^Parti en 1/)).toBeTruthy();
-});
-
-test('renvoyer tous les échecs se confirme, et dit combien repartent', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
-  vi.mocked(resend).mockResolvedValueOnce({ count: 312 }).mockResolvedValueOnce({ count: 0 });
-  const filter = { period: '7', event: 'order.paid' };
-  const { rerender } = render(<ResendAll app="boutique" filter={filter} any />);
-  await click('Renvoyer tous ces échecs');
-  expect(resend).not.toHaveBeenCalled();
-  await click('Renvoyer tous ces échecs');
-  expect(confirm).toHaveBeenCalledTimes(2);
-  expect(resend).toHaveBeenCalledWith('boutique', filter);
-  expect(await screen.findByText(/312 messages repartent/)).toBeTruthy();
-  // Repartis, ils quittent le journal des échecs : le résultat reste lisible.
-  rerender(<ResendAll app="boutique" filter={filter} any={false} />);
-  expect(screen.getByText(/312 messages repartent/)).toBeTruthy();
-  expect(screen.queryByRole('button')).toBeNull();
-  rerender(<ResendAll app="boutique" filter={filter} any />);
-  await click('Renvoyer tous ces échecs');
-  expect(await screen.findByText(/^Rien à renvoyer/)).toBeTruthy();
-});
-
-test('une app suspendue propose de reprendre, ou d’abandonner ce qui attend', async () => {
-  vi.mocked(setPaused).mockResolvedValue({ saved: true });
-  vi.mocked(discardWaiting).mockResolvedValue({ saved: true });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-  const { rerender } = render(<PausedActions app="boutique" waiting={2} />);
-  await click('Reprendre les envois');
-  expect(setPaused).toHaveBeenCalledWith('boutique', false);
-  await click(/^Abandonner 2/);
-  expect(confirm).toHaveBeenCalled();
-  expect(discardWaiting).toHaveBeenCalledWith('boutique');
-  rerender(<PausedActions app="boutique" waiting={0} />);
-  expect(screen.queryByRole('button', { name: /^Abandonner/ })).toBeNull();
 });

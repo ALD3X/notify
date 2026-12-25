@@ -1,4 +1,6 @@
-import { type Mail, MailError, noAnswer, patience } from './mail.js';
+import { MailError, noAnswer } from './mail-error.js';
+import type { Mail } from './mail.js';
+import { patience } from './patience.js';
 import { parseSender } from './sender.js';
 
 /** Remet un email à SendGrid, ou lève une MailError. */

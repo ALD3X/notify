@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { mutate } from '@/lib/api';
+import { mutate } from '@/lib/api-call';
 import { openSession, post } from '@/lib/session';
 import { callbackUrl, SSO_COOKIE } from '@/lib/sso';
 

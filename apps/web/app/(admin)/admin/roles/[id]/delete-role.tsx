@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { FormError } from '@/components/form';
-import { deleteRole } from '@/lib/account-actions';
+import { deleteRole } from '@/lib/role-actions';
 
 export function DeleteRole({ id, name }: { id: string; name: string }) {
   const [error, setError] = useState<string>();

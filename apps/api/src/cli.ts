@@ -6,6 +6,8 @@ import { demo } from './demo.js';
 const usage = `Commandes :
   add-user <email>       crée un administrateur, ou change le mot de passe d'un accès
   remove-user <email>
+  allow-passwords        accepte de nouveau les mots de passe, si seul le compte de
+                         l'entreprise ouvrait et qu'il ne marche plus
   demo                   remplit la base avec des données de test
 
 Le reste se gère dans le dashboard : les apps, les autres personnes et leurs rôles.`;
@@ -42,7 +44,11 @@ async function run(db: Pool, cmd: string, args: string[]): Promise<string> {
     // Un nouveau mot de passe déconnecte les sessions ouvertes.
     await db.query('DELETE FROM sessions WHERE email = $1', [email]);
     await db.query('DELETE FROM login_attempts WHERE email = $1', [email]);
-    return `Mot de passe de ${email} (affiché une seule fois) :\n${password}`;
+    const { rowCount: closed } = await db.query('SELECT FROM sso WHERE required');
+    const warning = closed
+      ? "Seul le compte de l'entreprise ouvre le dashboard : lance aussi allow-passwords.\n"
+      : '';
+    return `${warning}Mot de passe de ${email} (affiché une seule fois) :\n${password}`;
   }
 
   if (cmd === 'remove-user' && args.length === 1) {
@@ -50,6 +56,13 @@ async function run(db: Pool, cmd: string, args: string[]): Promise<string> {
       args[0].toLowerCase(),
     ]);
     return rowCount ? 'Accès supprimé.' : 'Aucun accès à cette adresse.';
+  }
+
+  if (cmd === 'allow-passwords' && !args.length) {
+    const { rowCount } = await db.query('UPDATE sso SET required = false WHERE required');
+    return rowCount
+      ? 'Les mots de passe marchent de nouveau. Pour en créer un : add-user <email>.'
+      : 'Les mots de passe marchaient déjà.';
   }
 
   if (cmd === 'demo') {

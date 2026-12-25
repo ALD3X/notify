@@ -67,6 +67,8 @@ const trouble: AlertInput = {
 
 interface Form {
   email?: string;
+  /** La personne de l'équipe qui écrit au client. */
+  from?: string;
   fid?: string;
 }
 
@@ -86,6 +88,17 @@ const actions: Record<string, (form: Form) => Call> = {
       email,
       event: 'order.shipped',
       idempotencyKey: `order${++order}:shipped`,
+      data: { numero: order, prenom: 'Camille' },
+    }),
+  // La page donne l'adresse d'où écrire, pour en essayer plusieurs. Une vraie app la lit dans la
+  // session de la personne connectée : sinon, chacun pourrait écrire au nom d'un autre.
+  invoice: ({ email, from }) =>
+    send({
+      userId,
+      email,
+      from,
+      event: 'invoice.sent',
+      idempotencyKey: `order${++order}:invoice`,
       data: { numero: order, prenom: 'Camille' },
     }),
   cart: () =>
@@ -226,7 +239,7 @@ createServer(async (req, res) => {
   if (req.method !== 'POST' || !Object.hasOwn(actions, action)) {
     return reply(404, 'text/plain', 'Introuvable');
   }
-  const { email, fid } = (await json(req)) as Form;
-  const answer = await perform(action, { email: email || undefined, fid });
+  const { email, from, fid } = (await json(req)) as Form;
+  const answer = await perform(action, { email: email || undefined, from: from || undefined, fid });
   reply(200, 'application/json', JSON.stringify(answer));
 }).listen(PORT, () => console.log(`Boutique de démo : http://localhost:${PORT}`));

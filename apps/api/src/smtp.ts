@@ -1,5 +1,6 @@
 import { createTransport, type Transporter } from 'nodemailer';
-import { type Mail, MailError } from './mail.js';
+import { type Mail, MailError, withoutAddresses } from './mail.js';
+import { toMessage } from './mime.js';
 
 let open: { url: string; transport: Transporter } | undefined;
 
@@ -20,26 +21,7 @@ export const hasBackup = () => Boolean(process.env.SMTP_URL);
 /** Remet un email au serveur de secours, ou lève une MailError. */
 export async function sendBySmtp(mail: Mail): Promise<void> {
   try {
-    await transport()!.sendMail({
-      from: mail.from,
-      to: mail.to,
-      replyTo: mail.replyTo ?? undefined,
-      subject: mail.subject,
-      text: mail.text,
-      html: mail.html,
-      headers: mail.headers,
-      attachments: mail.logo
-        ? [
-            {
-              cid: 'logo',
-              filename: mail.logo.type === 'image/png' ? 'logo.png' : 'logo.jpg',
-              content: Buffer.from(mail.logo.data, 'base64'),
-              contentType: mail.logo.type,
-              contentDisposition: 'inline',
-            },
-          ]
-        : [],
-    });
+    await transport()!.sendMail(toMessage(mail));
   } catch (e) {
     const { message, code, command, responseCode } = e as Error & {
       code?: string;
@@ -52,9 +34,7 @@ export async function sendBySmtp(mail: Mail): Promise<void> {
         : command === 'DATA' && !responseCode
           ? 'unconfirmed' // coupé après l'envoi du contenu
           : 'busy';
-    // Cette erreur finit dans le journal et dans des alertes : sans adresse d'utilisateur.
-    const reason = message.replace(/<?[^\s<>]+@[^\s<>]+>?/g, '(adresse)');
-    throw new MailError(`Serveur de secours : ${reason}`, failure);
+    throw new MailError(`Serveur de secours : ${withoutAddresses(message)}`, failure);
   }
 }
 

@@ -45,7 +45,8 @@ function describe(s: Send, timezone: string): { label: string; badge: string; de
     s.sentAt &&
       `${s.queuedAt ? 'Renvoyé, parti' : 'Parti'} en ${formatDuration(seconds(ready, s.sentAt))}`,
     s.attempts > 1 && `au ${s.attempts}e essai`,
-    s.via && `par le serveur de secours${s.error ? ` (${s.error})` : ''}`,
+    s.via === 'smtp' && `par le serveur de secours${s.error ? ` (${s.error})` : ''}`,
+    s.via === 'microsoft' && 'par Microsoft 365',
     s.openedAt && `ouvert ${formatDuration(seconds(s.createdAt, s.openedAt))} après`,
   ];
   return {
@@ -90,6 +91,7 @@ export function SendTable({ sends, timezone, label, withApp, writable = [] }: Pr
               <td>
                 {s.userId}
                 {s.recipient && <small>{s.recipient}</small>}
+                {s.sender && <small>de&nbsp;{s.sender}</small>}
               </td>
               <td>
                 <span className={badge}>{state}</span>

@@ -13,11 +13,13 @@ import type {
   HistoryEntry,
   LoginOptions,
   MessagesFile,
+  Microsoft,
   Preview,
   PreviewInput,
   Role,
   Send,
   Session,
+  Sso,
   Stats,
   User,
   Version,
@@ -71,7 +73,7 @@ export const getMessagesFile = (id: string) => get<MessagesFile>(`${appPath(id)}
 export type Result<T> =
   | { ok: true; data: T }
   /** link : la page où corriger le problème, quand il y en a une. */
-  | { ok: false; error: string; status?: number; link?: string };
+  | { ok: false; error: string; status?: number; link?: string; code?: string };
 
 const readError = (body: { message: string | string[] }) =>
   [body.message].flat().join(' ');
@@ -118,6 +120,9 @@ export const getAlert = (id: string) =>
   get<AlertDetails>(`/alerts/${encodeURIComponent(id)}`);
 /** Règles, salons et réglages. Réservé aux administrateurs. */
 export const getAlerting = () => get<Alerting>('/alerting');
+/** Réservé aux administrateurs, lui aussi. */
+export const getSso = () => get<Sso>('/sso');
+export const getMicrosoft = () => get<Microsoft>('/microsoft');
 export const getAlertDevices = () => get<AlertDevices>('/account/devices');
 
 /** Ce qu'une personne demande d'un clic. Le message d'erreur est prêt à afficher. */
@@ -140,7 +145,7 @@ export async function mutate<T = null>(
     };
   }
   const answer = JSON.parse(text);
-  return { ok: false, error: readError(answer), status: res.status, link: answer.link };
+  return { ok: false, error: readError(answer), status: res.status, link: answer.link, code: answer.code };
 }
 
 /** Sans réponse de l'API, la page de connexion propose le mot de passe, qui dira pourquoi. */

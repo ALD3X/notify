@@ -8,9 +8,20 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
-import { IsEmail, Matches, MaxLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsEmail,
+  IsIn,
+  IsOptional,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+import { AlertsService } from '../alerts/alerts.service.js';
+import { type Provider, PROVIDERS } from '../notify.service.js';
 import { formatSender } from '../sender.js';
 import { AppsService } from './apps.service.js';
 import { HistoryService } from './history.service.js';
@@ -25,6 +36,22 @@ export class SenderDto {
 
   @IsEmail({}, { message: "L'adresse de l'expéditeur n'est pas valide." })
   senderEmail: string;
+}
+
+export class UpdateSenderDto extends SenderDto {
+  @IsOptional() @IsIn(PROVIDERS)
+  provider?: Provider;
+}
+
+export class SendersDto {
+  @IsArray()
+  @ArrayMaxSize(100, { message: 'La liste accepte 100 adresses au plus.' })
+  @Matches(/^[^\s@,;<>"]*@[a-z0-9-]+(\.[a-z0-9-]+)+$/i, {
+    each: true,
+    message:
+      'Écrivez une adresse par ligne, comme support@entreprise.fr, ou @entreprise.fr pour tout le domaine.',
+  })
+  senders: string[];
 }
 
 export class CreateAppDto extends SenderDto {
@@ -48,6 +75,7 @@ export class AppsController {
   constructor(
     private readonly apps: AppsService,
     private readonly history: HistoryService,
+    private readonly alerts: AlertsService,
   ) {}
 
   @Get()
@@ -76,11 +104,23 @@ export class AppsController {
   async updateSender(
     @Me() me: Session,
     @Param('id') app: string,
-    @Body() { senderName, senderEmail }: SenderDto,
+    @Body() { senderName, senderEmail, provider }: UpdateSenderDto,
   ) {
-    await this.apps.updateSender(app, senderName, senderEmail);
+    await this.apps.updateSender(app, senderName, senderEmail, provider);
     const target = formatSender(senderName, senderEmail);
-    await this.history.record(me.email, 'app.sender', { app, target });
+    const detail = provider === 'microsoft' ? 'Par Microsoft 365' : undefined;
+    await this.history.record(me.email, 'app.sender', { app, target, detail });
+  }
+
+  /** Écrire au nom d'une personne se décide pour l'entreprise, pas pour une app. */
+  @Put(':id/senders')
+  @Needs('admin')
+  @HttpCode(204)
+  async saveSenders(@Me() me: Session, @Param('id') app: string, @Body() dto: SendersDto) {
+    const senders = await this.apps.saveSenders(app, dto.senders);
+    await this.alerts.fixed(app, ['refused:sender', 'refused:mailbox'], me.email);
+    const target = senders.join(', ') || undefined;
+    await this.history.record(me.email, 'app.senders', { app, target });
   }
 
   @Delete(':id')

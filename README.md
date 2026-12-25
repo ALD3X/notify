@@ -4,7 +4,7 @@ Un seul service pour les emails et les push de toutes tes apps, avec un dashboar
 suivre les envois en temps réel, écrire les messages, choisir qui a accès à quoi et être
 alerté quand quelque chose ne va pas.
 
-![Les apps signalent un événement, le service envoie les emails par SendGrid et les push par Firebase, et le dashboard suit le tout et alerte l'équipe](docs/principe.svg)
+![Les apps signalent un événement, le service envoie les emails par SendGrid ou depuis une boîte Microsoft 365, les push par Firebase, et le dashboard suit le tout et alerte l'équipe](docs/principe.svg)
 
 | Dossier | Contenu |
 |---|---|
@@ -30,8 +30,8 @@ docker compose exec api node dist/cli.js add-user moi@exemple.fr # affiche le mo
 
 - Dashboard : http://localhost:3101
 - Boutique de démo : http://localhost:3102. Chaque bouton simule un appel (commande payée,
-  colis expédié, doublon, 200 commandes d'un coup, paiements en panne...) et montre la réponse du
-  service. Le résultat apparaît dans le dashboard, app `boutique`.
+  colis expédié, facture au nom d'un vendeur, doublon, 200 commandes d'un coup, paiements en panne...)
+  et montre la réponse du service. Le résultat apparaît dans le dashboard, app `boutique`.
 
 Rien ne part vraiment tant que `DRY_RUN` vaut `true` : les envois s'affichent dans
 `docker compose logs api`. Pour recevoir de vrais emails, copie `.env.example` en `.env`,
@@ -57,7 +57,7 @@ accès : `pnpm --filter api cli add-user moi@exemple.fr`.
 | Commande | Effet |
 |---|---|
 | `pnpm test` | Tests unitaires de l'API et du dashboard, sans Docker |
-| `pnpm test:integration` | L'API complète, avec les vrais Postgres et Redis. SendGrid et Firebase sont simulés |
+| `pnpm test:integration` | L'API complète, avec les vrais Postgres et Redis. SendGrid, Microsoft 365 et Firebase sont simulés |
 | `pnpm test:e2e` | Le dashboard et l'API ensemble, dans un vrai navigateur. Aucun email ne sort. La première fois : `pnpm --filter e2e exec playwright install chromium` |
 | `pnpm build` | Compile l'API, construit le dashboard et vérifie ses types |
 
@@ -229,9 +229,9 @@ personne, et marche aussi avec `DRY_RUN=true`. Elle garde les messages pendant
 | Lire | Les statistiques, le journal, les messages et les réglages, sans aucun secret |
 | Modifier | Les messages, les réglages, les clés d'accès et les push. Suspendre ou renvoyer des envois, traiter les alertes. Sur toutes les apps, il permet aussi d'en ajouter |
 | Supprimer | Un message, une clé, ou l'app entière |
-| Administration | Tout, plus la page « Personnes et rôles », que personne d'autre ne voit |
+| Administration | Tout, plus la page « Administration », que personne d'autre ne voit : personnes, rôles, connexion, Microsoft 365 et historique |
 
-**Donner un accès** : « Personnes et rôles », « Inviter une personne ». Tu reçois un lien à lui
+**Donner un accès** : « Administration », « Inviter une personne ». Tu reçois un lien à lui
 transmettre, qui sert une fois et expire après 7 jours. Elle choisit elle-même son mot de
 passe : toi non plus, tu ne le connais pas. Mot de passe oublié : crée un nouveau lien depuis
 sa page.
@@ -249,34 +249,35 @@ Facultatif. Le dashboard peut accepter le compte Microsoft ou Google de l'entrep
 autre fournisseur OpenID Connect : plus de mot de passe à retenir, et la double authentification de
 l'entreprise s'applique. Seules les personnes invitées entrent, avec les droits de leurs rôles.
 
-1. **Déclare le dashboard chez le fournisseur**, avec cette adresse de retour, de type web :
-   `https://<adresse du dashboard>/login/sso/callback`
-   - Microsoft, dans [Entra](https://entra.microsoft.com) : « App registrations », « New
-     registration », puis « Single tenant only ». L'adresse de retour s'ajoute ensuite dans
-     « Authentication », et la clé se crée dans « Certificates & secrets ».
-   - Google, dans [Google Auth Platform](https://console.cloud.google.com/auth/clients) : « Create
-     client », de type « Web application ». Dans « Audience », choisis « Internal ».
-2. **Donne ces réglages à l'API**, dans `.env` ou `env/<environnement>/api.env`, puis redémarre-la :
-
-   | Variable | Microsoft | Google |
-   |---|---|---|
-   | `OIDC_ISSUER` | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` | `https://accounts.google.com` |
-   | `OIDC_CLIENT_ID` | Application (client) ID | Client ID |
-   | `OIDC_CLIENT_SECRET` | La colonne « Value » de la clé, affichée une seule fois | Client secret |
-
+1. **Règle-la dans le dashboard** : « Administration », « Connexion ». L'assistant te guide chez le
+   fournisseur, te donne l'adresse de retour à y déclarer, et vérifie ce que tu colles. Le secret est
+   chiffré en base : rien dans `.env`, et aucun redémarrage.
+2. **Essaie** : tu te connectes avec ton propre compte, puis tu reviens dans l'assistant. La page de
+   connexion ne change pour personne avant un essai réussi.
 3. **Invite chaque personne à l'adresse de ce compte.** Elle n'a plus besoin du lien d'invitation.
+
+Chez Microsoft, il faut le droit d'inscrire une application dans Entra. Garde-la séparée de celle qui
+envoie les emails : chacune n'a que ses propres droits.
 
 L'adresse ne sert qu'à la première connexion : la personne est ensuite reconnue à son identifiant chez
 le fournisseur. Si son adresse passe un jour à quelqu'un d'autre, il n'hérite pas de son accès.
 
-**N'accepter que ce compte** : vérifie d'abord que tu entres avec, puis mets `OIDC_ONLY=true`. Plus
-aucun mot de passe ne marche. Pour un dépannage, retire cette variable et lance `add-user`.
+**Compte de l'entreprise ou compte local** : par défaut, la page de connexion laisse le choix. Un compte
+local, c'est l'email et le mot de passe propres au dashboard.
+
+**N'accepter que le compte de l'entreprise** : dernière étape de l'assistant. Plus aucun mot de passe ne marche. Il faut
+d'abord être entré soi-même avec ce compte. S'il ne marche plus un jour, lance `allow-passwords`, puis
+`add-user <email>` si tu n'as pas de mot de passe.
+
+**Changer de fournisseur ou d'inscription** : dépose les nouveaux réglages. Les anciens servent jusqu'à
+l'essai réussi. Ensuite, chacun est reconnu à son adresse à sa prochaine connexion, comme la première
+fois.
 
 **Quand quelqu'un quitte l'entreprise**, il ne peut plus se connecter une fois son compte fermé, et sa
 session dure un jour au plus. Retire aussi son accès, surtout s'il a gardé un mot de passe.
 
-**Chez Microsoft, la clé expire**, au bout de deux ans au plus : note la date. Une fois passée, personne
-n'entre plus avec ce compte. Une alerte prévient les administrateurs.
+**Le secret client expire** chez Microsoft, au bout de deux ans au plus. Une alerte prévient 30 jours
+avant. Colles-en un nouveau dans l'assistant, puis refais l'essai.
 
 ## Habiller les emails
 
@@ -292,6 +293,60 @@ message.
   `<img src="cid:logo">`.
 - Chaque email part aussi en version texte, écrite par le service : les messageries sans HTML
   l'affichent, et les filtres anti-spam l'attendent.
+
+## Envoyer depuis une boîte Microsoft 365
+
+Facultatif. Au lieu de passer par SendGrid, un email peut partir d'une vraie boîte de l'entreprise :
+celle de la personne qui l'envoie depuis ton app, ou une adresse partagée comme `support@…`. Il reste
+dans les éléments envoyés de cette boîte, et les réponses y arrivent.
+
+1. **Relie le service à Microsoft** : dashboard, « Administration », « Microsoft 365 ». L'assistant te
+   guide dans Microsoft Entra, prépare les commandes qui n'ouvrent au service que les boîtes choisies,
+   et finit par un vrai email. Personne n'a de compte à relier : le service a sa propre identité.
+   Il faut le droit d'inscrire une application dans Entra, et un compte administrateur d'Exchange.
+2. **Ouvre des adresses à l'app**, dans « Accès et réglages » : une par une, ou `@entreprise.fr` pour
+   tout un domaine. Seul un administrateur le peut, car l'app écrira en leur nom. Toute autre adresse
+   est refusée, et une alerte le dit.
+3. **Dans l'app**, donne l'adresse d'où écrire :
+
+```ts
+await notify({
+  userId: client.id,
+  email: client.email,
+  from: session.user.email, // la personne connectée, ou une adresse partagée
+  event: 'devis.envoye',
+  idempotencyKey: `devis${devis.id}:envoye`,
+});
+```
+
+**Prends cette adresse dans ta session, côté serveur.** Si elle vient du navigateur, chacun peut
+écrire au nom d'un autre.
+
+Pour que tous les emails d'une app partent de la même adresse partagée, `from` est inutile : choisis
+« Depuis une boîte Microsoft 365 » dans l'expéditeur de ses emails.
+
+| | SendGrid | Microsoft 365 |
+|---|---|---|
+| Rythme | Plus de 100 emails par seconde | [30 par minute et par boîte](https://learn.microsoft.com/en-us/defender-office-365/outbound-spam-sending-limits-troubleshoot). Les suivants attendent leur tour |
+| Suivi | Livrés, ouverts, rejetés | Aucun. Un email rejeté revient dans la boîte qui l'a envoyé |
+| Nom de l'expéditeur | Celui que tu écris | Celui que la boîte porte chez Microsoft |
+| En cas de panne | Le serveur de secours prend le relais | Les 10 essais, sans secours |
+
+SendGrid reste donc fait pour les envois en nombre, et Microsoft 365 pour ce qu'une personne enverrait
+elle-même.
+
+- **L'adresse est celle de connexion à Microsoft 365** (*user principal name*), en général la même que
+  l'email. Quand elles diffèrent, donne la première : Microsoft montre au destinataire l'adresse
+  principale de la boîte.
+- **Les horaires s'appliquent aussi.** Quand quelqu'un clique sur « Envoyer », il s'attend à ce que ça
+  parte : coche « Envoyer à toute heure » sur ce message.
+- **N'ouvre que les boîtes utiles.** Si tu donnes au service le droit d'écrire depuis toutes, il
+  s'ajoute à celui des boîtes choisies, et leur liste ne limite plus rien. La page « Microsoft 365 »
+  signale ce cas.
+- **Un droit donné chez Microsoft** met de 30 minutes à 2 heures à s'appliquer. Un essai refusé juste
+  après les commandes ne veut pas dire qu'elles sont fausses.
+- **Le secret client expire**, au bout de deux ans au plus. Une alerte prévient 30 jours avant. Colles-en
+  un nouveau dans l'assistant : rien ne redémarre, et les envois ne s'arrêtent pas.
 
 ## Laisser chacun choisir
 
@@ -339,7 +394,7 @@ serveur. Les horaires de chaque app se changent dans « Accès et réglages ». 
 
 Les alertes destinées à ton équipe partent toujours tout de suite.
 
-**Une panne passagère** de SendGrid ou de Firebase ne perd rien : le service fait jusqu'à 10 essais,
+**Une panne passagère** de SendGrid, de Microsoft ou de Firebase ne perd rien : le service fait jusqu'à 10 essais,
 de plus en plus espacés, pendant 43 minutes environ. Un refus définitif, comme une adresse invalide,
 passe tout de suite en échec. Si c'est le service lui-même qui ne répond pas, `notify` fait 3 essais
 en quelques secondes, puis lève une erreur : à ton app de redemander ce message plus tard, avec la
@@ -379,15 +434,17 @@ se répète ne fait qu'une alerte.
 
 | Dans les envois et le service | Niveau |
 |---|---|
-| SendGrid refuse la clé du service, ou Redis ne répond plus | Critique |
+| SendGrid refuse la clé du service, Microsoft son secret, ou Redis ne répond plus | Critique |
 | Des messages attendent depuis 5 minutes et rien ne part | Critique |
 | Les 5 derniers emails, ou les 5 derniers push, d'une app ont échoué | Critique |
-| SendGrid refuse l'expéditeur d'une app, ou Firebase refuse sa clé | Erreur |
+| SendGrid ou Microsoft refuse une adresse d'envoi, ou Firebase refuse la clé d'une app | Erreur |
 | 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
 | 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
 | 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
 | SendGrid ne marche plus, les emails partent par le serveur de secours | Erreur |
 | Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
+| Une boîte Microsoft 365 a plus d'emails à envoyer que Microsoft n'en accepte | Avertissement |
+| Le secret client de Microsoft 365 expire dans 30 jours ou moins | Avertissement, puis Erreur à 7 jours |
 | Le serveur d'email de secours ne répond pas | Avertissement |
 | La connexion avec le compte de l'entreprise ne marche plus | Erreur |
 | Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
@@ -396,6 +453,7 @@ se répète ne fait qu'une alerte.
 |---|---|
 | Elle dépasse sa limite de sécurité, ses envois sont suspendus | Critique |
 | Elle demande un message que personne n'a écrit | Erreur |
+| Elle veut écrire depuis une adresse qui ne lui est pas ouverte | Erreur |
 | Ses demandes sont mal formées, donc refusées | Avertissement |
 | Un message part avec un blanc, car elle ne donne pas une de ses variables | Avertissement |
 | Elle demande 30 fois le même message pour la même personne en une heure | Avertissement |
@@ -462,11 +520,12 @@ qui te prévient quand l'appel ne vient plus.
 | Clé d'accès au service | une ou plusieurs par app | Dashboard, « Accès et réglages » | Non, elle se révoque |
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
 | Serveur d'email de secours | un pour tout le service | Variable `SMTP_URL` | Selon ce serveur |
-| Clé de connexion avec le compte de l'entreprise | une pour tout le service | Variable `OIDC_CLIENT_SECRET` | Au bout de 2 ans au plus chez Microsoft |
+| Secret client Microsoft 365 | un pour tout le service | Assistant du dashboard | Au bout de 2 ans au plus, une alerte prévient |
+| Secret de la connexion avec le compte de l'entreprise | un pour tout le service | Assistant du dashboard | Au bout de 2 ans au plus chez Microsoft, une alerte prévient |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
 | Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
 | Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
-| Clé de chiffrement des clés Firebase et des salons d'alerte | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
+| Clé de chiffrement de ce qui est déposé dans le dashboard | une pour tout le service | Variable `ENCRYPTION_KEY` | Non |
 | Clé Web Push des alertes | une pour tout le service | Créée toute seule, chiffrée en base | Non |
 | Clé APNs (`.p8`), pour l'iPhone | une pour toutes tes apps, ou une par app | Console Firebase, sous chaque app iPhone, pas ici | Non |
 | Certificat HTTPS | un par adresse web | Créé par cert-manager | Renouvelé tout seul |
@@ -563,12 +622,13 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
   ni dans les messages envoyés, ni dans les délais.
 - **Taux de réussite** : messages partis, sur ceux partis ou en échec. Un push sans
   appareil n'est pas un échec, il est compté à part.
-- **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Les
-  ouvertures déclenchées par Apple Mail, sans lecture réelle, sont ignorées.
+- **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Ceux partis de
+  Microsoft 365 ou du serveur de secours n'en ont pas, et se comptent à part. Les ouvertures
+  déclenchées par Apple Mail, sans lecture réelle, sont ignorées.
 - **Délai d'envoi** : entre l'appel de l'app et le départ du message. Pour un message programmé,
   retenu par les horaires ou renvoyé après un échec, il se compte depuis cette date.
-- **Journal** : chaque envoi, avec son état et son erreur, à retrouver par utilisateur ou
-  par adresse email. L'adresse est effacée après `CONTENT_RETENTION_DAYS`. Le contenu n'est
+- **Journal** : chaque envoi, avec son état et son erreur, à retrouver par utilisateur ou par
+  adresse email, celle qui reçoit comme celle qui envoie. Les adresses sont effacées après `CONTENT_RETENTION_DAYS`. Le contenu n'est
   jamais affiché, il peut contenir un code ou un lien personnel.
 
 ## Déployer sur Kubernetes
@@ -668,7 +728,7 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 
 | Route | Rôle |
 |---|---|
-| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt? }` : un envoi par canal activé dans le message |
+| `POST /notify` | `{ userId, event, idempotencyKey, email?, data?, ttl?, sendAt?, from? }` : un envoi par canal activé dans le message |
 | `GET /events` | Les messages de l'app, leurs canaux et leurs variables, pour `client/notify-types.mjs` |
 | `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
@@ -694,12 +754,9 @@ ne sont jamais exposées par le chart Helm.
 | `SMTP_URL` | Serveur d'email de secours, si SendGrid tombe | |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
-| `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |
+| `ENCRYPTION_KEY` | Chiffre ce qui est déposé dans le dashboard : clés Firebase, secrets de Microsoft 365 et de la connexion d'entreprise, salons d'alerte | |
 | `PUBLIC_URL` | Adresse des pages ouvertes à tous, pour les liens de désinscription | celle du dashboard, avec Helm et Docker Compose |
 | `HEARTBEAT_URL` | Appelée chaque minute tant que le service va bien | |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Connexion au dashboard avec le compte de l'entreprise | |
-| `OIDC_NAME` | Le nom de ce compte, sur le bouton de connexion | Microsoft ou Google, selon `OIDC_ISSUER` |
-| `OIDC_ONLY` | `true` : les mots de passe ne marchent plus | `false` |
 | `FCM_DIR` | Dossier des clés Firebase en fichiers | `./secrets` |
 | `TIMEZONE` | Fuseau des statistiques et des dates | `Europe/Paris` |
 | `CONTENT_RETENTION_DAYS` | Ensuite, le contenu des messages est effacé. Les stats restent. | `30` |

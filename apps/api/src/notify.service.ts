@@ -3,6 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   Logger,
@@ -18,6 +20,7 @@ import type { NotifyDto } from './notify.controller.js';
 import { refused } from './preferences.service.js';
 import { variables } from './render.js';
 import { NEXT_DUE, opening } from './schedule.js';
+import { allows } from './sender.js';
 
 /** inbox : la cloche, dans l'app elle-même. */
 export const CHANNELS = ['email', 'push', 'inbox'] as const;
@@ -27,6 +30,9 @@ export type Channel = (typeof CHANNELS)[number];
  * abandonné, périmé ou effacé avant de partir.
  */
 export type Status = 'queued' | 'sent' | 'skipped' | 'refused' | 'failed' | 'canceled';
+
+export const PROVIDERS = ['sendgrid', 'microsoft'] as const;
+export type Provider = (typeof PROVIDERS)[number];
 
 /** Un appareil Firebase, désigné par son FID ou par un ancien token. */
 export type Device = { id: string; isFid: boolean };
@@ -46,6 +52,12 @@ export interface NotificationRow {
   optional: boolean;
   status: Status;
   expires_at: Date | null;
+  /** La boîte Microsoft 365 que l'app a choisie. null : l'expéditeur de l'app. */
+  sender: string | null;
+  /** Ce qui envoie les emails de l'app, quand elle ne choisit pas de boîte. */
+  provider: Provider;
+  /** Les adresses depuis lesquelles l'app peut écrire par Microsoft 365. */
+  senders: string[];
 }
 
 /** Un message à mettre en file, et le nombre de messages que son app y a déjà. */
@@ -62,6 +74,9 @@ interface Planned extends Template {
   anytime: boolean;
   refused: boolean;
   dueAt: Date;
+  senders: string[];
+  /** Le service est relié à Microsoft 365. */
+  microsoft: boolean;
 }
 
 /** Ce que l'app reçoit pour chaque canal du message. */
@@ -94,6 +109,21 @@ function readDate(iso: string): Date {
   return date;
 }
 
+/** La boîte d'où l'app veut écrire, si elle en a le droit. */
+function readSender(appId: string, from: string, { senders, microsoft }: Planned): string {
+  // En simulation, rien ne part : une app se développe sans compte Microsoft.
+  if (!microsoft && process.env.DRY_RUN !== 'true') {
+    throw new ConflictException(
+      "« from » écrit par Microsoft 365, auquel le service de notifications n'est pas relié",
+    );
+  }
+  const sender = from.toLowerCase();
+  if (!allows(senders, sender)) {
+    throw new ForbiddenException(`L'app « ${appId} » n'a pas le droit d'écrire depuis ${sender}`);
+  }
+  return sender;
+}
+
 @Injectable()
 export class NotifyService {
   private readonly log = new Logger('notify');
@@ -111,7 +141,8 @@ export class NotifyService {
     const sendAt = dto.sendAt ? readDate(dto.sendAt) : null;
     const { rows: templates } = await this.db.query<Planned>(
       `SELECT t.channel, t.title, t.body, t.format, t.button, m.link, a.paused_at IS NOT NULL AS paused,
-         a.hourly_limit AS "limit", o.anytime, ${refused('$5', 't.channel')} AS refused,
+         a.hourly_limit AS "limit", a.senders, EXISTS (SELECT FROM microsoft) AS microsoft,
+         o.anytime, ${refused('$5', 't.channel')} AS refused,
          CASE WHEN o.anytime THEN o.at ELSE ${opening('o.at')} END AS "dueAt"
        FROM templates t JOIN apps a ON a.id = t.app_id
        LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
@@ -128,6 +159,7 @@ export class NotifyService {
         `Aucun message n'est écrit pour l'événement « ${dto.event} »`,
       );
     }
+    const sender = dto.from ? readSender(appId, dto.from, templates[0]) : null;
     const { paused, limit } = templates[0];
     if (paused) await this.refuseFlood(appId);
 
@@ -153,9 +185,9 @@ export class NotifyService {
       }>(
         `INSERT INTO notifications
            (app_id, user_id, event, channel, idempotency_key, recipient, title, body, data,
-            anytime, send_at, due_at, format, button, link, expires_at, sent_at, status, error)
+            anytime, send_at, due_at, format, button, link, sender, expires_at, sent_at, status, error)
          SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz,
-           $14, $15, $16, e.at,
+           $14, $15, $16, $19, e.at,
            CASE WHEN $18 THEN now() END,
            CASE WHEN $17 THEN 'refused' WHEN $12 > e.at THEN 'canceled' WHEN $18 THEN 'sent'
              ELSE 'queued' END,
@@ -191,6 +223,7 @@ export class NotifyService {
           t.refused,
           // Rien à envoyer : le message est dans la cloche dès maintenant, sauf s'il doit attendre.
           t.channel === 'inbox' && !t.refused && !paused && t.dueAt.getTime() <= Date.now(),
+          t.channel === 'email' ? sender : null,
         ],
       );
       const { id, status, dueAt, planned, waiting } = rows[0];
@@ -420,7 +453,8 @@ export class NotifyService {
     const { rows } = await this.db.query<
       NotificationRow & { refused: boolean; next_due: Date; closed: boolean }
     >(
-      `SELECT n.*, m.label IS NOT NULL AS optional, ${refused('n.user_id', 'n.channel')} AS refused,
+      `SELECT n.*, a.email_provider AS provider, a.senders, m.label IS NOT NULL AS optional,
+         ${refused('n.user_id', 'n.channel')} AS refused,
          next.due AS next_due,
          -- Une seconde de marge : les horloges du service et de Postgres diffèrent un peu.
          next.due > now() + interval '1 second' AS closed
@@ -458,8 +492,8 @@ export class NotifyService {
         await tx.query(`DELETE FROM ${table} WHERE app_id = $1 AND user_id = $2`, [appId, userId]);
       }
       await tx.query(
-        `UPDATE notifications SET user_id = $3, recipient = NULL, title = '', body = '',
-           button = NULL, link = NULL, data = '{}', idempotency_key = 'effacé:' || id,
+        `UPDATE notifications SET user_id = $3, recipient = NULL, sender = NULL, title = '',
+           body = '', button = NULL, link = NULL, data = '{}', idempotency_key = 'effacé:' || id,
            error = CASE WHEN status = 'queued' THEN 'Utilisateur effacé avant l''envoi' ELSE error END,
            status = CASE WHEN status = 'queued' THEN 'canceled' ELSE status END
          WHERE app_id = $1 AND user_id = $2`,
@@ -468,7 +502,10 @@ export class NotifyService {
     });
   }
 
-  /** via : le serveur de secours, si SendGrid n'a pas pris l'email. error dit alors pourquoi. */
+  /**
+   * via : ce qui a envoyé l'email, si ce n'est pas SendGrid. Pour le serveur de secours, error
+   * dit pourquoi.
+   */
   async mark(
     id: string,
     status: Status,

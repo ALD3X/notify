@@ -10,3 +10,10 @@ export function formatSender(name: string, email: string): string {
   const label = name.replace(/\s+/g, ' ').trim();
   return label ? `${label} <${email}>` : email;
 }
+
+/**
+ * Ce que l'app peut mettre comme expéditeur, parmi les adresses que lui a ouvertes un
+ * administrateur. « @exemple.fr » vaut pour tout ce domaine. Tout est en minuscules.
+ */
+export const allows = (senders: string[], address: string): boolean =>
+  senders.some((sender) => (sender.startsWith('@') ? address.endsWith(sender) : address === sender));

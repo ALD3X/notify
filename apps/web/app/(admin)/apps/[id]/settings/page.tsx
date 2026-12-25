@@ -1,6 +1,6 @@
 import { Link } from '@/components/link';
 import { Panel } from '@/components/page';
-import { getApp, NOTIFY_URL } from '@/lib/api';
+import { getApp, getSession, NOTIFY_URL } from '@/lib/api';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { DeleteApp } from './delete-app';
 import { HoursForm } from './hours-form';
@@ -8,10 +8,11 @@ import { KeyManager } from './key-manager';
 import { LimitForm } from './limit-form';
 import { PushPanel } from './push/push-panel';
 import { SenderForm } from './sender-form';
+import { SendersForm } from './senders-form';
 import { PauseButton } from './pause-button';
 
 export default async function SettingsPage({ params }: PageProps<'/apps/[id]/settings'>) {
-  const app = await getApp((await params).id);
+  const [app, { admin }] = await Promise.all([getApp((await params).id), getSession()]);
   const { rights } = app;
   const date = (iso: string) => formatDateTime(iso, app.timezone);
 
@@ -46,13 +47,42 @@ export default async function SettingsPage({ params }: PageProps<'/apps/[id]/set
         }
       >
         {rights.write ? (
-          <SenderForm app={app.id} name={app.senderName} email={app.senderEmail} />
+          <SenderForm
+            id={app.id}
+            senderName={app.senderName}
+            senderEmail={app.senderEmail}
+            provider={app.provider}
+            microsoft={app.microsoft}
+          />
         ) : (
           <p>
             {app.senderName} <code>{app.senderEmail}</code>
+            {app.provider === 'microsoft' && ', par Microsoft 365'}
           </p>
         )}
       </Panel>
+
+      {(app.microsoft || app.senders.length > 0 || admin) && (
+        <Panel
+          id="microsoft"
+          title="Adresses Microsoft 365"
+          description="Les boîtes depuis lesquelles cette app peut écrire : une adresse partagée, ou celle de la personne qui envoie l'email. Toute autre adresse est refusée."
+        >
+          {!app.microsoft ? (
+            <p>
+              Le service n&apos;est pas encore relié à Microsoft 365.{' '}
+              {admin && <Link href="/admin/microsoft">Le relier</Link>}
+            </p>
+          ) : admin ? (
+            <SendersForm app={app.id} senders={app.senders} />
+          ) : (
+            <>
+              <p>{app.senders.join(', ') || 'Aucune adresse pour le moment.'}</p>
+              <p className="hint">Seul un administrateur peut changer cette liste.</p>
+            </>
+          )}
+        </Panel>
+      )}
 
       <Panel
         title="Horaires d'envoi"

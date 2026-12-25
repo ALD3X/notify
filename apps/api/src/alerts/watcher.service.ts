@@ -9,7 +9,9 @@ import {
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { Pool } from 'pg';
+import { timezone } from '../config.js';
 import { alone, LOCKS } from '../db.js';
+import { BY_MICROSOFT } from '../microsoft.service.js';
 import { READY_SINCE } from '../schedule.js';
 import { checkBackup } from '../smtp.js';
 import { STATS_DB } from '../stats-db.js';
@@ -42,6 +44,9 @@ const MEASURED = [
   'complaints',
   'fallback',
   'backup',
+  'mailbox',
+  'microsoft-key',
+  'sso-key',
 ];
 
 /** Cherche les problèmes chaque minute, sans attendre qu'une personne regarde le dashboard. */
@@ -83,6 +88,9 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         this.rejections(),
         this.fallback(),
         this.backup(),
+        this.mailboxes(),
+        this.microsoftKey(),
+        this.ssoKey(),
         this.redis(),
       ]);
       const problems = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
@@ -134,8 +142,9 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
        WHERE (last.dead OR recent.bad >= 5 AND recent.bad >= 0.1 * recent.total)
          -- Un réglage refusé a déjà sa propre alerte, qui dit quoi corriger.
          AND NOT EXISTS (
-           SELECT FROM alerts r WHERE r.resolved_at IS NULL AND r.key = 'refused:' || c.channel
-             AND (r.app_id = a.id OR r.app_id IS NULL))`,
+           SELECT FROM alerts r WHERE r.resolved_at IS NULL AND (r.app_id = a.id OR r.app_id IS NULL)
+             AND (r.key = 'refused:' || c.channel OR r.key = 'refused:microsoft'
+               AND c.channel = 'email' AND a.email_provider = 'microsoft'))`,
     );
     return rows.map(({ app, channel, dead, bad, total, cause }) => ({
       app,
@@ -150,40 +159,124 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Des messages jamais essayés : la file est arrêtée, ou elle ne suit plus. */
   private async waiting(): Promise<Problem[]> {
-    const { rows } = await this.statsDb.query<{ count: number; age: number; moving: boolean }>(
-      `SELECT count(*)::int AS count,
-         -- Après une suspension, l'attente se compte depuis la reprise.
-         extract(epoch FROM now() - min(GREATEST(${READY_SINCE}, a.resumed_at)))::float8 AS age,
+    // Après une suspension, l'attente se compte depuis la reprise.
+    const since = `GREATEST(${READY_SINCE}, a.resumed_at)`;
+    const { rows } = await this.statsDb.query<{
+      count: number;
+      age: number;
+      /** Sans les boîtes Microsoft, qui ont leur propre rythme. */
+      others: number;
+      othersAge: number | null;
+      moving: boolean;
+    }>(
+      `SELECT count(*)::int AS count, extract(epoch FROM now() - min(${since}))::float8 AS age,
+         count(*) FILTER (WHERE NOT ${BY_MICROSOFT})::int AS others,
+         extract(epoch FROM now() - min(${since}) FILTER (WHERE NOT ${BY_MICROSOFT}))::float8
+           AS "othersAge",
          EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
            AND s.created_at > now() - interval '1 day' AND s.channel <> 'inbox') AS moving
        FROM notifications n JOIN apps a ON a.id = n.app_id
        WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL
          AND (n.due_at IS NULL OR n.due_at <= now())`,
     );
-    const [{ count, age, moving }] = rows;
-    if (!count || age < 5 * 60) return [];
-    const detail = `${count} messages attendent, le plus ancien depuis ${duration(age)}.`;
-    if (!moving) {
+    const [{ count, age, others, othersAge, moving }] = rows;
+    const detail = (n: number, seconds: number) =>
+      `${n} messages attendent, le plus ancien depuis ${duration(seconds)}.`;
+    if (count && age >= 5 * 60 && !moving) {
       return [
         {
           app: null,
           key: 'waiting',
           level: 'critical',
           title: 'Les messages ne partent plus',
-          detail: `${detail} Rien n'est parti depuis 5 minutes. Vérifiez Redis et les logs de l'API.`,
+          detail: `${detail(count, age)} Rien n'est parti depuis 5 minutes. Vérifiez Redis et les logs de l'API.`,
         },
       ];
     }
-    if (age < 15 * 60) return [];
+    if (!othersAge || othersAge < 15 * 60) return [];
     return [
       {
         app: null,
         key: 'waiting',
         level: 'warn',
         title: 'Les messages prennent du retard',
-        detail: `${detail} Les envois continuent, mais les apps en demandent plus que le service n'en traite.`,
+        detail: `${detail(others, othersAge)} Les envois continuent, mais les apps en demandent plus que le service n'en traite.`,
       },
     ];
+  }
+
+  /** Microsoft limite le rythme de chaque boîte : un envoi en masse s'y accumule. */
+  private async mailboxes(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ app: string; count: number; age: number }>(
+      `SELECT a.id AS app, count(*)::int AS count,
+         extract(epoch FROM now() - min(GREATEST(${READY_SINCE}, a.resumed_at)))::float8 AS age
+       FROM notifications n JOIN apps a ON a.id = n.app_id
+       WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL
+         AND (n.due_at IS NULL OR n.due_at <= now()) AND ${BY_MICROSOFT}
+       GROUP BY a.id
+       HAVING min(GREATEST(${READY_SINCE}, a.resumed_at)) < now() - interval '15 minutes'
+         -- Sinon, tout est arrêté : une autre alerte le dit.
+         AND EXISTS (SELECT FROM notifications s WHERE s.app_id = a.id AND s.via = 'microsoft'
+           AND s.sent_at > now() - interval '5 minutes')`,
+    );
+    return rows.map(({ app, count, age }) => ({
+      app,
+      key: 'mailbox',
+      level: 'warn',
+      title: "Une boîte Microsoft 365 a trop d'emails à envoyer",
+      detail: `${count} emails attendent, le plus ancien depuis ${duration(age)}. Microsoft en accepte 30 par minute et par boîte : un envoi en masse passe mieux par SendGrid.`,
+    }));
+  }
+
+  /** Le secret déposé a une date de fin, choisie chez Microsoft. Ensuite, plus rien ne part. */
+  private async microsoftKey(): Promise<Problem[]> {
+    const end = await this.endingSoon('microsoft');
+    if (!end) return [];
+    const { days, date } = end;
+    return [
+      {
+        app: null,
+        key: 'microsoft-key',
+        level: days > 7 ? 'warn' : 'error',
+        title:
+          days > 0
+            ? 'Le secret de Microsoft 365 va bientôt expirer'
+            : 'Le secret de Microsoft 365 a expiré',
+        detail: `Date de fin : le ${date}. Créez un nouveau secret client chez Microsoft, puis déposez-le dans le dashboard, page Microsoft 365. Sans lui, les emails qui passent par Microsoft ne partiront plus.`,
+      },
+    ];
+  }
+
+  /** Même chose pour la connexion au dashboard : ensuite, plus personne n'entre avec ce compte. */
+  private async ssoKey(): Promise<Problem[]> {
+    const end = await this.endingSoon("sso WHERE state = 'live'");
+    if (!end) return [];
+    const { days, date } = end;
+    return [
+      {
+        app: null,
+        key: 'sso-key',
+        level: days > 7 ? 'warn' : 'error',
+        title:
+          days > 0
+            ? "Le secret de la connexion d'entreprise va bientôt expirer"
+            : "Le secret de la connexion d'entreprise a expiré",
+        detail: `Date de fin : le ${date}. Créez un nouveau secret client chez le fournisseur, puis déposez-le dans le dashboard, « Administration », « Connexion ». Sans lui, plus personne n'entrera avec le compte de l'entreprise.`,
+      },
+    ];
+  }
+
+  /** Les jours qui restent à un secret, s'il y en a 30 au plus. */
+  private async endingSoon(from: string) {
+    const { rows } = await this.statsDb.query<{ days: number | null; date: string }>(
+      `SELECT expires_on - (now() AT TIME ZONE $1)::date AS days,
+         to_char(expires_on, 'DD/MM/YYYY') AS date
+       FROM ${from}`,
+      [timezone()],
+    );
+    const [end] = rows;
+    if (!end || end.days === null || end.days > 30) return null;
+    return { days: end.days, date: end.date };
   }
 
   /** Une suspension oubliée : des messages s'accumulent sans que personne ne le voie. */
@@ -338,7 +431,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     const { rows } = await this.statsDb.query<{ count: number; cause: string }>(
       `SELECT count(*)::int AS count, mode() WITHIN GROUP (ORDER BY error) AS cause
        FROM notifications
-       WHERE via IS NOT NULL AND error IS NOT NULL AND sent_at > now() - interval '5 minutes'`,
+       WHERE via = 'smtp' AND error IS NOT NULL AND sent_at > now() - interval '5 minutes'`,
     );
     const [{ count, cause }] = rows;
     if (!count) return [];
@@ -405,12 +498,19 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     // Un message est parti depuis : le réglage refusé a été corrigé.
     await this.db.query(
       `UPDATE alerts a SET resolved_at = now()
-       WHERE resolved_at IS NULL AND NOT reported AND key IN ('refused:email', 'refused:push')
+       WHERE resolved_at IS NULL AND NOT reported
+         AND key IN ('refused:email', 'refused:push', 'refused:microsoft')
          AND EXISTS (
            SELECT FROM notifications n
            WHERE n.sent_at > a.last_at AND n.created_at > a.last_at - interval '1 hour'
-             AND n.channel = split_part(a.key, ':', 2) AND n.via IS NULL
-             AND (a.app_id IS NULL OR n.app_id = a.app_id))`,
+             AND CASE
+               WHEN a.key = 'refused:microsoft' THEN n.via = 'microsoft'
+               -- La clé de SendGrid ou de Firebase, commune à toutes les apps
+               WHEN a.app_id IS NULL THEN n.channel = split_part(a.key, ':', 2) AND n.via IS NULL
+               -- Par le chemin habituel de l'app : ni le secours, ni la boîte d'une personne
+               ELSE n.app_id = a.app_id AND n.channel = split_part(a.key, ':', 2)
+                 AND n.via IS DISTINCT FROM 'smtp' AND n.sender IS NULL
+             END)`,
     );
     // L'app demande de nouveau des envois.
     await this.db.query(
@@ -424,7 +524,8 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
       `WITH forgotten AS (
          UPDATE alerts SET resolved_at = now(), forgotten = true
          WHERE resolved_at IS NULL
-           AND (reported OR key IN ('refused:apns', 'refused:call', 'unknown-event', 'blanks', 'silence', 'sso'))
+           AND (reported OR key IN ('refused:apns', 'refused:call', 'refused:sender',
+             'refused:mailbox', 'unknown-event', 'blanks', 'silence', 'sso'))
            AND last_at < now() - CASE WHEN level >= 'error' THEN interval '7 days'
              ELSE interval '1 day' END
          RETURNING id

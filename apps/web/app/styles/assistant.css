@@ -230,6 +230,7 @@
 
 .step section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* une longue ligne de code défile dans son cadre */
   gap: 1rem;
 }
 
@@ -361,6 +362,7 @@
 }
 
 .todo .drop,
+.todo .copy-block,
 .todo .field {
   margin-top: 0.75rem;
 }
@@ -409,11 +411,20 @@
   margin-top: 1.25rem;
 }
 
-/* Types d'appareils */
+/* Un ou plusieurs choix, chacun dans son cadre */
 
 .choices {
   display: grid;
   gap: 0.75rem;
+}
+
+fieldset.choices {
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  font-weight: 500;
 }
 
 .choice {

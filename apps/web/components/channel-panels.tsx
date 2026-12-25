@@ -1,7 +1,7 @@
 import { formatDuration, plural } from '@/lib/format';
 import type { Stats } from '@/lib/types';
 import { BarList } from './bar-list';
-import { sentOf } from './kpis';
+import { sentOf, untrackedOf } from './kpis';
 import { Panel } from './page';
 
 const DELAYS = ['Moins de 1 s', 'De 1 à 5 s', 'De 5 à 30 s', 'De 30 s à 5 min', 'Plus de 5 min'];
@@ -19,7 +19,10 @@ export function ChannelPanels({ totals, tracking, devices, delays }: Stats) {
           color="email"
           whole={email}
           items={[
-            { label: 'Acceptés par SendGrid', value: email },
+            { label: 'Partis', value: email },
+            // Sans ces deux-là, tout vient de SendGrid : inutile de le dire.
+            ...(t?.microsoft ? [{ label: 'Par Microsoft 365', value: t.microsoft }] : []),
+            ...(t?.backup ? [{ label: 'Par le secours', value: t.backup }] : []),
             ...(tracking && t
               ? [
                   { label: 'Livrés', value: t.delivered },
@@ -29,13 +32,19 @@ export function ChannelPanels({ totals, tracking, devices, delays }: Stats) {
                   { label: 'Rejetés', value: t.rejected },
                   {
                     label: 'Sans nouvelles',
-                    value: Math.max(0, email - t.delivered - t.rejected),
+                    value: Math.max(0, email - untrackedOf(t) - t.delivered - t.rejected),
                   },
                   { label: 'Signalés comme spam', value: t.complained },
                 ]
               : []),
           ]}
         />
+        {tracking && t && untrackedOf(t) > 0 && (
+          <p className="hint">
+            Seul SendGrid dit si un email est livré ou ouvert. Un email parti de Microsoft 365 et
+            rejeté revient dans la boîte qui l&apos;a envoyé.
+          </p>
+        )}
         {!tracking && (
           <p className="hint">
             Pour voir les emails livrés, ouverts et rejetés, branchez le webhook de SendGrid,

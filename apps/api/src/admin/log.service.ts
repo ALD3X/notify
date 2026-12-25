@@ -37,7 +37,8 @@ export const MATCHES = `n.created_at >= $1 AND n.created_at < $2
   -- À part, pour passer par les index des personnes au lieu de relire toute la période.
   AND ($6::text IS NULL OR n.id = ANY(ARRAY(
     SELECT id FROM notifications WHERE user_id = $6
-    UNION SELECT id FROM notifications WHERE lower(recipient) = lower($6))))`;
+    UNION SELECT id FROM notifications WHERE lower(recipient) = lower($6)
+    UNION SELECT id FROM notifications WHERE lower(sender) = lower($6))))`;
 
 export const matching = (period: Period, filter: LogFilter, apps: string[] | null) => [
   period.from,
@@ -52,7 +53,7 @@ export interface LogFilter extends PeriodQuery {
   event?: string;
   channel?: string;
   state?: (typeof STATES)[number];
-  /** Identifiant d'utilisateur ou adresse email, exacts. */
+  /** Identifiant d'utilisateur, ou adresse email qui reçoit ou qui envoie. Exacts. */
   search?: string;
   /** Dernière ligne de la page précédente. */
   before?: string;
@@ -77,7 +78,7 @@ export class LogService {
          n.send_at AS "sendAt", n.due_at AS "dueAt", ${PLANNED} AS planned,
          n.delivered_at AS "deliveredAt", n.opened_at AS "openedAt",
          n.clicked_at AS "clickedAt", n.complained_at AS "complainedAt",
-         n.rejected_at AS "rejectedAt", n.read_at AS "readAt", n.via,
+         n.rejected_at AS "rejectedAt", n.read_at AS "readAt", n.via, n.sender,
          ${RESENDABLE} AS resendable
        FROM notifications n
        WHERE ${MATCHES}

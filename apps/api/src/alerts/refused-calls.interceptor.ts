@@ -35,6 +35,17 @@ export class RefusedCalls implements NestInterceptor {
           "L'app l'a demandé, et rien n'est parti. Écrivez ce message, ou corrigez le nom de l'événement dans l'app.",
       });
     }
+    if (e.getStatus() === 403) {
+      // La réponse donne l'adresse, l'alerte non : c'est souvent celle d'une personne.
+      return this.alerts.found({
+        app,
+        key: 'refused:sender',
+        level: 'error',
+        title: "L'app veut écrire depuis une adresse qui ne lui est pas ouverte",
+        detail:
+          "Rien n'est parti. La réponse donnée à l'app dit quelle adresse. Un administrateur peut l'ouvrir à cette app, dans ses réglages.",
+      });
+    }
     await this.alerts.found({
       app,
       key: 'refused:call',

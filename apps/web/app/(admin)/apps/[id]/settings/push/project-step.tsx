@@ -2,13 +2,14 @@
 
 import { CircleCheck } from 'lucide-react';
 import { useRef, useState, useTransition } from 'react';
+import { ExternalButton, Step, Todo } from '@/components/assistant';
 import { FileDrop } from '@/components/file-drop';
 import { FormError } from '@/components/form';
 import { KEYS_URL } from '@/lib/push';
 import { type KeySource, removeFirebaseKey, saveFirebaseKey } from '@/lib/push-actions';
 import type { AppDetails } from '@/lib/types';
 import { KeyOrigin } from './key-origin';
-import { ExternalButton, Step, type StepProps, Todo } from './step';
+import type { StepProps } from './step';
 
 const MAX_SIZE = 20_000; // une vraie clé fait environ 2 Ko
 

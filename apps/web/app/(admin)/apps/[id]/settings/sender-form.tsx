@@ -1,22 +1,45 @@
 'use client';
 
-import { FormError, SenderFields } from '@/components/form';
+import { Mail, Send } from 'lucide-react';
+import { useState } from 'react';
+import { Choice } from '@/components/assistant';
+import { FormError, keepValues, SenderFields } from '@/components/form';
 import { updateSender } from '@/lib/app-actions';
+import type { AppDetails, Provider } from '@/lib/types';
 import { useFormAction } from '@/lib/use-form-action';
 
-interface Props {
-  app: string;
-  name: string;
-  email: string;
-}
+type Props = Pick<AppDetails, 'id' | 'senderName' | 'senderEmail' | 'provider' | 'microsoft'>;
 
-export function SenderForm({ app, name, email }: Props) {
-  const [state, action, pending] = useFormAction((form) => updateSender(app, form), {});
+export function SenderForm({ id, senderName, senderEmail, provider: saved, microsoft }: Props) {
+  const [provider, setProvider] = useState<Provider>(saved);
+  const [state, action, pending] = useFormAction((form) => updateSender(id, provider, form), {});
   return (
-    <form action={action} className="form">
+    <form action={action} onReset={keepValues} className="form">
+      {(microsoft || saved === 'microsoft') && (
+        <fieldset className="choices">
+          <legend>Ses emails partent</legend>
+          <Choice
+            group="provider"
+            icon={Send}
+            name="Par SendGrid"
+            description="Autant d'emails qu'il en faut, avec le suivi : livrés, ouverts, rejetés."
+            checked={provider === 'sendgrid'}
+            onChange={() => setProvider('sendgrid')}
+          />
+          <Choice
+            group="provider"
+            icon={Mail}
+            name="Depuis une boîte Microsoft 365"
+            description="Ils restent dans ses éléments envoyés. 30 par minute au plus, sans suivi."
+            checked={provider === 'microsoft'}
+            onChange={() => setProvider('microsoft')}
+          />
+        </fieldset>
+      )}
       <SenderFields
-        name={state.input?.senderName ?? name}
-        email={state.input?.senderEmail ?? email}
+        name={state.input?.senderName ?? senderName}
+        email={state.input?.senderEmail ?? senderEmail}
+        provider={provider}
       />
       <FormError>{state.error}</FormError>
       <div className="submit">

@@ -17,6 +17,9 @@ const successOf = (t: Totals | null) => {
   const tried = sent + (t?.failed ?? 0);
   return tried ? sent / tried : null;
 };
+/** Les emails partis sans SendGrid : aucune nouvelle ne viendra. */
+export const untrackedOf = (t: Pick<Totals, 'microsoft' | 'backup'>) => t.microsoft + t.backup;
+
 /** Part des emails livrés parmi ceux dont SendGrid a donné des nouvelles. */
 const deliveryOf = (t: Totals | null) =>
   t && t.delivered + t.rejected ? t.delivered / (t.delivered + t.rejected) : null;
@@ -71,7 +74,7 @@ export function Kpis({ totals, previous, queue, tracking, timezone }: Stats) {
   const failed = totals?.failed ?? 0;
   const pushes = (totals?.push ?? 0) + (totals?.skipped ?? 0);
   const settled = (totals?.delivered ?? 0) + (totals?.rejected ?? 0);
-  const pending = (totals?.email ?? 0) - settled;
+  const pending = totals ? totals.email - untrackedOf(totals) - settled : 0;
   const waitingFor = queue.oldest
     ? (Date.now() - new Date(queue.oldest).getTime()) / 1_000
     : null;

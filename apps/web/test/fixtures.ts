@@ -25,6 +25,7 @@ export const send: Send = {
   rejectReason: null,
   readAt: null,
   via: null,
+  sender: null,
   resendable: false,
 };
 
@@ -42,6 +43,9 @@ export const app: AppDetails = {
   id: 'boutique',
   senderName: 'Boutique',
   senderEmail: 'no-reply@exemple.fr',
+  provider: 'sendgrid',
+  senders: [],
+  microsoft: false,
   style: { color: '#17223e', footer: '', siteUrl: null, replyTo: null, logo: false },
   firebase: null,
   otherProjects: [],

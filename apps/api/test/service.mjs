@@ -367,6 +367,8 @@ export function start(redisDb) {
 
     const { createApp } = await import('../dist/create-app.js');
     const { MaintenanceService } = await import('../dist/maintenance.service.js');
+    const { MicrosoftService } = await import('../dist/microsoft.service.js');
+    const { SsoService } = await import('../dist/admin/sso.service.js');
     const { NotifyService } = await import('../dist/notify.service.js');
     const { AlertDispatcher } = await import('../dist/alerts/dispatcher.service.js');
     const { AlertWatcher } = await import('../dist/alerts/watcher.service.js');
@@ -376,6 +378,8 @@ export function start(redisDb) {
     services = {
       maintenance: app.get(MaintenanceService),
       notify: app.get(NotifyService),
+      microsoft: app.get(MicrosoftService),
+      sso: app.get(SsoService),
       dispatcher: app.get(AlertDispatcher),
       watcher: app.get(AlertWatcher),
     };

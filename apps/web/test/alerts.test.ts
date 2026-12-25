@@ -83,6 +83,13 @@ test('une alerte du service mène là où la comprendre ou la corriger', () => {
   expect(step('unknown-event')?.href).toBe('/apps/boutique/new-message');
   expect(step('unknown-event', { canChange: false })).toBeNull();
   expect(step('silence')?.href).toBe('/apps/boutique/settings');
+  expect(step('mailbox')?.href).toBe('/apps/boutique/log?period=today&state=queued');
+  expect(step('refused:sender')?.href).toBe('/apps/boutique/settings#microsoft');
+  // Seul un administrateur ouvre la page de Microsoft 365.
+  const key = { app: null, key: 'microsoft-key', reported: false, canChange: true } as Alert;
+  expect([nextStep(key, true)?.href, nextStep(key)]).toEqual(['/admin/microsoft', null]);
+  const sso = { ...key, key: 'sso-key' };
+  expect([nextStep(sso, true)?.href, nextStep(sso)]).toEqual(['/admin/sso', null]);
   // Le service lui-même n'a pas de page, et une app nomme ses alertes comme elle veut.
   expect(step('redis', { app: null })).toBeNull();
   expect(step('limit', { reported: true })).toBeNull();

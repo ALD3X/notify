@@ -1,9 +1,10 @@
 'use client';
 
+import { Step } from '@/components/assistant';
 import { findApp } from '@/lib/push';
 import { ConfigFile } from './config-file';
 import { PushTest } from './push-test';
-import { Step, type StepProps } from './step';
+import type { StepProps } from './step';
 
 export function AppStep({ app, onBack, onNext }: StepProps) {
   const firebase = app.firebase!;

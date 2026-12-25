@@ -3,15 +3,9 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { after, test } from 'node:test';
 import { fakeProvider } from './provider.mjs';
-import { admin, as, db, PASSWORD, request, role, start } from './service.mjs';
+import { admin, as, cli, db, joinAs, PASSWORD, request, role, services, start } from './service.mjs';
 
 const provider = await fakeProvider();
-Object.assign(process.env, {
-  OIDC_ISSUER: provider.url,
-  OIDC_CLIENT_ID: 'notify',
-  OIDC_CLIENT_SECRET: 'secret',
-  OIDC_NAME: 'DVGroup',
-});
 start(13);
 after(() => provider.close());
 
@@ -30,16 +24,91 @@ const lea = { sub: 'lea-1', email: 'Lea@dvgroup.fr' };
 const code = ({ status, body }) => [status, body.code];
 let support;
 
+const settings = { issuer: provider.url, clientId: 'notify', secret: 'secret', name: 'DVGroup' };
+/** Un essai complet, par un administrateur, avec ce compte chez le fournisseur. */
+async function trial(person, call = admin) {
+  provider.person = person;
+  const started = await call('POST', '/sso/trial/start', { redirectUri });
+  if (started.status !== 200) return started;
+  const { url, flow } = started.body;
+  return call('POST', '/sso/trial/finish', { callback: await visit(url), flow });
+}
+const mine = { sub: 'moi', email: 'moi@exemple.fr' };
+const sso = async () => (await admin('GET', '/sso')).body;
+const options = async () => (await request('GET', '/admin/login')).body;
+
 const alert = async (state) =>
   (await admin('GET', `/alerts?state=${state}`)).body.rows.find((a) => a.key === 'sso');
 
-test('si le fournisseur ne répond pas, le mot de passe marche toujours', async () => {
-  process.env.OIDC_ISSUER = 'http://127.0.0.1:1';
+test('des réglages faux sont refusés au dépôt, et rien ne change', async () => {
+  assert.deepEqual(await options(), { sso: null, passwords: true });
+  assert.equal((await request('POST', '/admin/sso/start', { body: { redirectUri } })).status, 404);
+  assert.equal((await admin('POST', '/sso/trial/start', { redirectUri })).status, 409);
+  for (const [change, expected] of [
+    [{ issuer: 'http://127.0.0.1:1' }, /injoignable, ou son adresse est fausse/],
+    [{ issuer: 'http://sso.exemple.fr' }, /commence par https/],
+    [{ issuer: 'https://login.microsoftonline.com/common/v2.0' }, /l'annuaire de votre entreprise/],
+    [{ secret: 'faux' }, /refuse cet identifiant ou ce secret.*invalid_client/],
+    [{ secret: undefined }, /Collez le secret/],
+    [{ expiresOn: '2020-01-01' }, /déjà passée/],
+  ]) {
+    const { status, body } = await admin('PUT', '/sso', { ...settings, ...change });
+    assert.equal(status, 400, JSON.stringify(change));
+    assert.match(String(body.message), expected);
+  }
+  const { live, draft } = await sso();
+  assert.deepEqual([live, draft], [null, null]);
+});
+
+test("personne ne voit la connexion avant qu'un essai réussisse", async () => {
+  assert.equal((await admin('PUT', '/sso', settings)).status, 204);
+  const { draft, live, ...rest } = await sso();
+  assert.equal(live, null);
+  assert.deepEqual([draft.issuer, draft.clientId, draft.name], [provider.url, 'notify', 'DVGroup']);
+  assert.deepEqual(rest, { canSave: true, me: { linked: false, password: true }, withoutPassword: 0 });
+  assert.ok(!JSON.stringify(draft).includes('secret'));
+  const { rows } = await db.query('SELECT secret FROM sso');
+  assert.ok(!rows[0].secret.includes('secret'), 'chiffré');
+  assert.equal((await options()).sso, null);
+
+  assert.deepEqual(code(await trial({ ...mine, email_verified: false })), [403, 'outside']);
+  provider.secret = 'nouveau';
+  assert.deepEqual(code(await trial(mine)), [403, 'secret']);
+  provider.secret = 'secret';
+  assert.equal(await alert('open'), undefined, 'un essai raté ne dérange personne');
+  assert.equal((await options()).sso, null);
+
+  // Le compte d'une autre personne prouve que la connexion marche, sans rien lui ouvrir.
+  assert.deepEqual((await trial({ sub: 'x', email: 'x@dvgroup.fr' })).body, { mine: false });
+  assert.deepEqual(await options(), { sso: 'DVGroup', passwords: true });
+  assert.equal((await admin('PUT', '/sso/required', { required: true })).status, 409);
+  assert.deepEqual((await trial(mine)).body, { mine: true });
+  assert.equal((await sso()).me.linked, true);
+});
+
+test('seul un administrateur touche à ces réglages', async () => {
+  const reader = await joinAs('lecteur@exemple.fr', await role('Lecteur', [{ app: null, read: true, write: true, delete: true }]));
+  for (const [method, path, body] of [
+    ['GET', '/sso'],
+    ['PUT', '/sso', settings],
+    ['DELETE', '/sso'],
+    ['POST', '/sso/trial/start', { redirectUri }],
+    ['PUT', '/sso/required', { required: false }],
+  ]) {
+    assert.equal((await reader(method, path, body)).status, 403, `${method} ${path}`);
+  }
+  await admin('DELETE', '/users/lecteur@exemple.fr');
+});
+
+test('si le fournisseur ne répond plus, une alerte le dit et le mot de passe marche toujours', async () => {
+  // Une autre valeur chiffrée fait relire les réglages, comme sur un serveur qui démarre.
+  const { rows } = await db.query("SELECT secret, issuer FROM sso WHERE state = 'live'");
+  const resealed = services.sso.box.seal('secret', 'compte entreprise');
+  await db.query("UPDATE sso SET issuer = 'http://127.0.0.1:1', secret = $1", [resealed]);
   assert.deepEqual(code(await request('POST', '/admin/sso/start', { body: { redirectUri } })), [503, 'down']);
-  assert.match((await alert('open')).detail, /OIDC_ISSUER est injoignable/);
-  process.env.OIDC_ISSUER = provider.url;
-  assert.deepEqual((await request('GET', '/admin/login')).body, { sso: 'DVGroup', passwords: true });
-  assert.equal((await admin('GET', '/session')).status, 200);
+  assert.match((await alert('open')).detail, /injoignable ou mal réglé.*« Connexion »/);
+  assert.equal((await request('POST', '/admin/login', { body: { email: 'moi@exemple.fr', password: 'x' } })).status, 401);
+  await db.query('UPDATE sso SET issuer = $1, secret = $2', [rows[0].issuer, rows[0].secret]);
 });
 
 test('avoir un compte dans l’entreprise ne suffit pas, il faut avoir été invité', async () => {
@@ -112,7 +181,7 @@ test("une clé expirée chez le fournisseur ouvre une alerte, qu'une connexion r
   provider.person = { ...lea, sub: 'lea-2' };
   provider.secret = 'nouveau';
   assert.deepEqual(code(await signIn(provider.person)), [503, 'down']);
-  assert.match((await alert('open')).detail, /refuse OIDC_CLIENT_SECRET.*invalid_client, clé expirée/);
+  assert.match((await alert('open')).detail, /refuse le secret client.*invalid_client, clé expirée/);
   provider.secret = 'secret';
   assert.equal((await signIn(provider.person)).status, 200);
   assert.equal(await alert('open'), undefined);
@@ -129,18 +198,83 @@ test('une adresse que le fournisseur ne garantit pas est refusée', async () => 
 
 test("l'entreprise peut imposer son compte : plus aucun mot de passe n'ouvre", async () => {
   const { body: invitation } = await admin('POST', '/users', { email: 'zoe@dvgroup.fr', roles: [support] });
-  process.env.OIDC_ONLY = 'true';
+  assert.equal((await admin('PUT', '/sso/required', { required: true })).status, 204);
   try {
-    assert.equal((await request('GET', '/admin/login')).body.passwords, false);
+    assert.equal((await options()).passwords, false);
     const login = await request('POST', '/admin/login', { body: { email: 'moi@exemple.fr', password: 'x' } });
     assert.equal(login.status, 403);
     const accept = { token: invitation.token, password: PASSWORD };
     assert.equal((await request('POST', '/admin/invitation/accept', { body: accept })).status, 403);
     assert.equal((await signIn({ sub: 'zoe', email: 'zoe@dvgroup.fr' })).status, 200);
     assert.equal((await admin('GET', '/session')).status, 200, 'une session ouverte le reste');
+
+    // Changer d'inscription : il faut être sûr de pouvoir revenir avec.
+    assert.equal((await admin('PUT', '/sso', { ...settings, secret: 'secret' })).status, 204);
+    assert.deepEqual(code(await trial({ sub: 'x', email: 'x@dvgroup.fr' })), [403, 'other']);
+    assert.ok((await sso()).draft, 'toujours en attente');
+    assert.deepEqual((await trial(mine)).body, { mine: true });
+    assert.equal((await options()).passwords, false, 'toujours imposé');
   } finally {
-    delete process.env.OIDC_ONLY;
+    assert.match(cli('allow-passwords'), /marchent de nouveau/);
   }
+  assert.equal((await options()).passwords, true);
+});
+
+test('renouveler le secret garde les comptes reliés, changer de fournisseur les relie de nouveau', async () => {
+  const linked = async () =>
+    (await admin('GET', '/users')).body.filter((u) => u.sso).map((u) => u.email).sort();
+  const before = await linked();
+  assert.ok(before.length > 2);
+  provider.secret = 'nouveau';
+  await admin('PUT', '/sso', { ...settings, secret: 'nouveau' });
+  assert.equal((await trial(mine)).status, 200);
+  assert.deepEqual(await linked(), before);
+
+  // La date seule : rien à essayer.
+  const { secret: _, ...same } = settings;
+  assert.equal((await admin('PUT', '/sso', { ...same, expiresOn: '2099-01-31' })).status, 204);
+  const { live, draft } = await sso();
+  assert.deepEqual([live.expiresOn, draft], ['2099-01-31', null]);
+
+  // Le même annuaire, vu par une autre inscription : d'autres identifiants.
+  const other = await fakeProvider({ clientId: 'autre' });
+  after(() => other.close());
+  await admin('PUT', '/sso', { ...settings, issuer: other.url, clientId: 'autre' });
+  assert.equal((await options()).sso, 'DVGroup');
+  other.person = { sub: 'moi-2', email: 'moi@exemple.fr' };
+  const { url, flow } = (await admin('POST', '/sso/trial/start', { redirectUri })).body;
+  assert.ok(url.startsWith(other.url));
+  // Une connexion ordinaire passe toujours par l'ancien.
+  assert.ok((await begin()).url.startsWith(provider.url));
+  const { body } = await admin('POST', '/sso/trial/finish', { callback: await visit(url), flow });
+  assert.deepEqual(body, { mine: true });
+  assert.deepEqual(await linked(), ['moi@exemple.fr']);
+  const lost = (await admin('GET', '/users')).body.find((u) => u.email === 'lea@dvgroup.fr');
+  assert.equal(lost.active, true, 'déjà venue');
+  other.person = { sub: 'lea-9', email: 'lea@dvgroup.fr' };
+  const back = await begin();
+  assert.equal((await finish(await visit(back.url), back.flow)).status, 200);
+
+  await admin('PUT', '/sso', settings).then(({ status }) => assert.equal(status, 400)); // ancien secret
+  await admin('PUT', '/sso', { ...settings, secret: 'nouveau' });
+  assert.equal((await admin('DELETE', '/sso/draft')).status, 204);
+  assert.equal((await sso()).draft, null);
+  await admin('PUT', '/sso', { ...settings, secret: 'nouveau' });
+  assert.equal((await trial(mine)).status, 200);
+  await signIn({ sub: 'zoe', email: 'zoe@dvgroup.fr' });
+});
+
+test('prévient avant que le secret expire', async () => {
+  const day = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  for (const [days, level] of [[60], [29, 'warn'], [-1, 'error']]) {
+    await db.query('UPDATE sso SET expires_on = $1', [day(days)]);
+    await services.watcher.check();
+    const { rows } = (await admin('GET', '/alerts?state=open')).body;
+    assert.equal(rows.find((a) => a.key === 'sso-key')?.level, level, `dans ${days} jours`);
+  }
+  const { secret: _, ...same } = settings;
+  await admin('PUT', '/sso', { ...same, expiresOn: '2099-01-31' });
+  assert.ok(!(await admin('GET', '/alerts?state=open')).body.rows.some((a) => a.key === 'sso-key'));
 });
 
 test("un accès retiré l'est aussi pour le compte de l'entreprise", async () => {
@@ -148,4 +282,22 @@ test("un accès retiré l'est aussi pour le compte de l'entreprise", async () =>
   await admin('DELETE', '/users/zoe@dvgroup.fr');
   assert.equal((await as(body.token)('GET', '/session')).status, 401);
   assert.deepEqual(code(await signIn({ sub: 'zoe', email: 'zoe@dvgroup.fr' })), [403, 'unknown']);
+});
+
+test("retirer ce compte rend la page de connexion aux mots de passe, sauf à qui n'en a pas", async () => {
+  const boss = await role('Direction', [], true);
+  await admin('POST', '/users', { email: 'ana@dvgroup.fr', roles: [boss] });
+  const { body } = await signIn({ sub: 'ana', email: 'ana@dvgroup.fr' });
+  const refused = await as(body.token)('DELETE', '/sso');
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.message, /pas de mot de passe/);
+  assert.equal((await sso()).withoutPassword >= 1, true);
+  assert.equal((await admin('DELETE', '/sso')).status, 204);
+  assert.deepEqual(await options(), { sso: null, passwords: true });
+  const { rows } = (await admin('GET', '/history')).body;
+  const actions = rows.map(({ action }) => action);
+  for (const action of ['sso.save', 'sso.open', 'sso.discard', 'sso.required', 'sso.remove']) {
+    assert.ok(actions.includes(action), action);
+  }
+  assert.ok(!JSON.stringify(rows).includes('nouveau'));
 });

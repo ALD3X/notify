@@ -16,9 +16,11 @@ import { LogService } from './admin/log.service.js';
 import { LoginController } from './admin/login.controller.js';
 import { MessagesController } from './admin/messages.controller.js';
 import { MessagesService } from './admin/messages.service.js';
+import { MicrosoftController } from './admin/microsoft.controller.js';
 import { SendingController } from './admin/sending.controller.js';
 import { SendingService } from './admin/sending.service.js';
 import { SessionGuard } from './admin/session.js';
+import { SsoController } from './admin/sso.controller.js';
 import { SsoService } from './admin/sso.service.js';
 import { StatsService } from './admin/stats.service.js';
 import { AlertsService } from './alerts/alerts.service.js';
@@ -39,6 +41,7 @@ import { InboxController } from './inbox.controller.js';
 import { InboxProcessor } from './inbox.processor.js';
 import { InboxService } from './inbox.service.js';
 import { MaintenanceService } from './maintenance.service.js';
+import { MicrosoftService } from './microsoft.service.js';
 import { NotifyController } from './notify.controller.js';
 import { NotifyService } from './notify.service.js';
 import {
@@ -92,6 +95,8 @@ function createPool(config?: PoolConfig) {
     CopyController,
     SendingController,
     FirebaseController,
+    MicrosoftController,
+    SsoController,
     AlertsController,
     AlertingController,
     SendGridWebhookController,
@@ -119,6 +124,7 @@ function createPool(config?: PoolConfig) {
     SendingService,
     FcmService,
     FirebaseSetupService,
+    MicrosoftService,
     NotifyService,
     InboxService,
     PreferencesService,

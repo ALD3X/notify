@@ -46,7 +46,9 @@ export class AccountsService {
 
   async users(): Promise<User[]> {
     const { rows } = await this.db.query<User>(
-      `SELECT u.email, u.password_hash IS NOT NULL OR u.sso_subject IS NOT NULL AS active,
+      // Changer de fournisseur délie les comptes : qui est déjà venu n'est pas pour autant nouveau.
+      `SELECT u.email, u.password_hash IS NOT NULL OR u.sso_subject IS NOT NULL
+           OR (u.last_login_at IS NOT NULL AND i.email IS NULL) AS active,
          u.sso_subject IS NOT NULL AS sso,
          i.expires_at AS "invitedUntil", u.last_login_at AS "lastLoginAt",
          ARRAY(SELECT role_id::text FROM user_roles ur WHERE ur.email = u.email) AS roles

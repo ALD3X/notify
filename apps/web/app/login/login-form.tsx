@@ -4,8 +4,8 @@ import { useActionState } from 'react';
 import { Field, FormError } from '@/components/form';
 import { login } from '@/lib/session-actions';
 
-/** secondary : le compte de l'entreprise est proposé d'abord. */
-export function LoginForm({ secondary = false }: { secondary?: boolean }) {
+/** Le compte local : un email, et un mot de passe propre au dashboard. */
+export function LoginForm() {
   const [state, action, pending] = useActionState(login, null);
 
   return (
@@ -17,7 +17,7 @@ export function LoginForm({ secondary = false }: { secondary?: boolean }) {
         autoComplete="username"
         defaultValue={state?.email}
         required
-        autoFocus={!secondary}
+        autoFocus
       />
       <Field
         id="password"
@@ -27,7 +27,7 @@ export function LoginForm({ secondary = false }: { secondary?: boolean }) {
         required
       />
       <FormError>{state?.error}</FormError>
-      <button type="submit" className={secondary ? 'secondary' : undefined} disabled={pending}>
+      <button type="submit" disabled={pending}>
         {pending ? 'Connexion en cours' : 'Se connecter'}
       </button>
     </form>

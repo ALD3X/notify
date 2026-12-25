@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Service de notifications partagé par plusieurs apps : une app signale un événement, l'API
-envoie l'email (SendGrid) et le push (Firebase), un dashboard suit et règle le tout. L'usage et
+Service de notifications partagé par plusieurs apps : une app signale un événement, l'API envoie
+l'email (SendGrid, ou une boîte Microsoft 365) et le push (Firebase), un dashboard suit et règle le
+tout. L'usage et
 le déploiement sont dans [README.md](README.md), les technos dans
 [docs/stack.md](docs/stack.md).
 
@@ -32,8 +33,8 @@ pnpm turbo run build && pnpm --filter e2e test:e2e -g "suspendue"
 - Dans `apps/api/test/*.test.mjs`, les tests d'un fichier se suivent et partagent leurs données :
   lance le fichier entier. Chaque fichier a sa base Postgres et sa base Redis, d'un numéro
   différent (`start(n)`, dans `service.mjs`).
-- `e2e/service.ts` démarre tout pour les tests du navigateur, avec des doublures de SendGrid et du
-  fournisseur d'identité, et les données de la commande `demo`. Toute erreur dans la console du
+- `e2e/service.ts` démarre tout pour les tests du navigateur, avec des doublures de SendGrid, de
+  Microsoft 365 et du fournisseur d'identité, et les données de la commande `demo`. Toute erreur dans la console du
   navigateur fait échouer le test. Une nouvelle page s'ajoute à la liste de `pages.spec.ts`, qui
   vérifie sa largeur et son accessibilité.
 - Il n'y a ni linter ni formateur.
@@ -65,10 +66,20 @@ envoient et enregistrent le résultat.
 - **Email de secours** (`mail.ts`) : une panne de SendGrid fait passer les emails par `SMTP_URL`
   pendant une minute. Une erreur propre à un email (adresse ou expéditeur refusé) ne change pas de
   serveur. `notifications.via` et `error` disent lesquels sont partis ainsi, et pourquoi.
+- **Microsoft 365** (`microsoft.ts` lui parle, `microsoft.service.ts` garde l'inscription) : un email
+  y passe si l'app a donné `from` (`notifications.sender`), ou si c'est son réglage
+  (`apps.email_provider`). L'adresse doit être dans `apps.senders`, que seul un administrateur change :
+  elle est vérifiée à la demande de l'app, puis juste avant l'envoi. Jamais de serveur de secours, qui
+  écrirait au nom d'une personne sans passer par sa boîte.
+- **Le tour d'un email dans sa boîte** (`mailboxes`, `takeTurn`) : Microsoft limite le rythme de chaque
+  boîte. Postgres donne à l'email son heure, et BullMQ le garde jusque-là : il n'occupe pas de place,
+  et ne perd pas d'essai.
 - **App suspendue** (`apps.paused_at`) : `/notify` accepte et enregistre, sans mettre en file.
   `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
-  (10 essais espacés). Le message est affiché tel quel dans le dashboard.
+  (10 essais espacés). Le message est affiché tel quel dans le dashboard. `MailError.setting` dit
+  qu'un réglage est en cause, donc à signaler par une alerte. Un secret Microsoft refusé se réessaie :
+  il se remplace dans le dashboard, et les emails l'attendent.
 - **Cloche** (canal `inbox`) : rien à envoyer, la ligne est `sent` dès la demande. Elle ne passe par
   sa file que pour attendre une date ou la reprise de l'app. Les statistiques la comptent à part
   (`LEFT`, dans `stats.service.ts`).
@@ -91,8 +102,8 @@ et envoie.
 - **Les messages d'alerte ne passent pas par BullMQ** mais par `alert_deliveries`, pour partir même
   si Redis est tombé. Les push d'alerte n'utilisent pas Firebase, pour la même raison.
 - `AlertsService.found` ne lève jamais d'erreur : alerter ne doit pas gêner un envoi.
-- **Une alerte ne nomme jamais un utilisateur** : elle peut partir dans un salon, et `forgetUser` ne
-  l'efface pas.
+- **Une alerte ne nomme jamais un utilisateur**, ni la boîte d'où part un email : elle peut partir
+  dans un salon, et `forgetUser` ne l'efface pas.
 - `alone` (`db.ts`) réserve une tâche à un seul serveur à la fois.
 
 **Accès** : les apps ont une clé (`/notify`, `/devices`, `/preferences`, `/alerts`), le dashboard une
@@ -104,9 +115,14 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
   tous, et un test parcourt toutes les routes. Les droits sont relus à chaque requête.
 - Une route `session` filtre elle-même ce qu'elle renvoie, avec `Access.apps('read')`.
 - Le dashboard cache ce que les droits ne permettent pas, mais c'est l'API qui refuse.
+- **Réglages du compte de l'entreprise** (table `sso`) : ceux déposés (`draft`) ne remplacent ceux qui
+  servent (`live`) qu'après une connexion réussie d'un administrateur. Un réglage faux ne ferme donc la
+  porte à personne. Ils sont relus à chaque connexion, sans redémarrage.
 - **Compte de l'entreprise** (`sso.service.ts`) : l'adresse email ne relie une personne à son accès
   qu'à sa première connexion, si le fournisseur en répond (`companyEmail`). Ensuite, seul compte
   `users.sso_subject`. `test/provider.mjs` est un faux fournisseur, pour les tests.
+- **Faux Microsoft 365** : `test/microsoft.mjs`. `MICROSOFT_LOGIN_URL` et `MICROSOFT_GRAPH_URL` y
+  mènent. Le début de l'adresse d'envoi décide de sa réponse.
 - Tout changement s'inscrit dans l'historique (`HistoryService.record`), jamais avec un secret.
 
 **Dashboard** (`apps/web`). Le navigateur ne parle jamais à l'API : lectures dans `lib/api.ts`,
@@ -114,7 +130,8 @@ préférences n'a que le lien chiffré reçu par email (`/public`, appelé par l
 le navigateur (`lib/browser-push.ts`). Un formulaire dont React gère les valeurs a besoin de
 `onReset={keepValues}` : sinon, ses cases n'affichent plus ce qui vient d'être enregistré. Une action
 qui a besoin d'autre chose que ses champs passe par `useFormAction`, jamais par `action.bind(...)`,
-qui peut faire tourner Next en boucle. La page publique des préférences est un formulaire HTML
+qui peut faire tourner Next en boucle. Un assistant (`components/assistant.tsx`) relit où il en est
+dans l'API à chaque étape, et ne retient rien. La page publique des préférences est un formulaire HTML
 ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 
 **À modifier ensemble**, rien ne le vérifie automatiquement :
@@ -125,6 +142,8 @@ ordinaire, sans Server Action : elle doit marcher sans JavaScript.
   `client/notify.ts` : les mêmes niveaux, dans le même ordre ;
 - `Status` (`notify.service.ts`), la contrainte Postgres `notifications_status_check`, `CONDITIONS`
   (`admin/log.service.ts`) et `client/notify.ts` : les mêmes états d'un envoi ;
+- `PROVIDERS` (`notify.service.ts`), la contrainte Postgres `apps_email_provider_check` et `Provider`
+  (`apps/web/lib/types.ts`) : ce qui peut envoyer un email ;
 - `nextStep` (`apps/web/lib/alerts.ts`) reconnaît les alertes du service à leur `key` ;
 - `client/notify.ts` est recopié dans d'autres dépôts : l'API doit rester compatible avec les
   anciennes copies.
@@ -133,8 +152,9 @@ ordinaire, sans Server Action : elle doit marcher sans JavaScript.
 
 - **`DRY_RUN=false` envoie de vrais emails et push.** Vérifie `.env` avant de lancer le service
   ou de déclencher un envoi. Sans cette variable, Docker Compose simule, mais `pnpm dev` envoie.
-  Le push d'essai de l'assistant part même en simulation : il ne va qu'au navigateur de la
-  personne qui le demande. Les essais des moyens d'alerte partent aussi.
+  Les essais partent même en simulation, mais ne vont qu'à la personne qui les demande : le push de
+  l'assistant à son navigateur, l'email de Microsoft 365 à son adresse. Ceux des moyens d'alerte
+  partent aussi.
 - **`env/accp`, `env/prod`, `secrets/` et `.env` contiennent de vrais secrets.** N'affiche pas
   leurs valeurs. `env/api.env.example` liste les variables.
 - **Migrations** (`apps/api/migrations`) : appliquées au démarrage, pendant que l'ancienne version

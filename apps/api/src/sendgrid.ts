@@ -1,15 +1,5 @@
-import { type Mail, MailError } from './mail.js';
+import { type Mail, MailError, noAnswer } from './mail.js';
 import { parseSender } from './sender.js';
-
-const NOT_CONNECTED = new Set([
-  'EAI_AGAIN',
-  'ECONNREFUSED',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ENOTFOUND',
-  'ETIMEDOUT',
-  'UND_ERR_CONNECT_TIMEOUT',
-]);
 
 /** Remet un email à SendGrid, ou lève une MailError. */
 export async function sendBySendGrid(mail: Mail): Promise<void> {
@@ -40,11 +30,7 @@ export async function sendBySendGrid(mail: Mail): Promise<void> {
       signal: AbortSignal.timeout(15_000),
     });
   } catch (e) {
-    const { name, cause } = e as Error & { cause?: { code?: string } };
-    const code = cause?.code ?? name;
-    throw NOT_CONNECTED.has(code)
-      ? new MailError(`SendGrid est injoignable (${code})`, 'unreachable')
-      : new MailError(`SendGrid n'a pas confirmé l'envoi (${code})`, 'unconfirmed');
+    throw noAnswer(e, 'SendGrid');
   }
   if (res.ok) return;
 
@@ -54,8 +40,14 @@ export async function sendBySendGrid(mail: Mail): Promise<void> {
     res.status === 429 ||
     // Après trop de requêtes invalides, tout le compte est bloqué quelques minutes.
     message.includes('temporarily blocked');
-  throw new MailError(message, busy ? 'busy' : 'refused', res.status);
+  throw new MailError(message, busy ? 'busy' : 'refused', {
+    status: res.status,
+    setting: busy ? undefined : SETTINGS[res.status],
+  });
 }
+
+/** Les refus qui viennent d'un réglage du service ou de l'app. */
+const SETTINGS: Record<number, 'key' | 'sender'> = { 401: 'key', 403: 'sender' };
 
 const attachment = ({ type, data }: NonNullable<Mail['logo']>) => ({
   content: data,

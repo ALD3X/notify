@@ -25,6 +25,9 @@ const COUNTS = `
   count(*) FILTER (WHERE n.status = 'failed')::int AS failed`;
 
 const TRACKING = `
+  -- Seul SendGrid raconte la suite. Ces emails-là n'auront jamais de nouvelles.
+  count(*) FILTER (WHERE n.status = 'sent' AND n.via = 'microsoft')::int AS microsoft,
+  count(*) FILTER (WHERE n.status = 'sent' AND n.via = 'smtp')::int AS backup,
   count(*) FILTER (WHERE n.delivered_at IS NOT NULL AND n.rejected_at IS NULL)::int AS delivered,
   count(n.opened_at)::int AS opened,
   count(n.clicked_at)::int AS clicked,

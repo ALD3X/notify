@@ -31,7 +31,7 @@ const props = {
 const shown = (preview: Partial<Preview>) =>
   vi.mocked(previewMessage).mockResolvedValue({
     ok: true,
-    data: { email: null, push: null, ...preview },
+    data: { email: null, push: null, inbox: null, ...preview },
   });
 beforeEach(() => shown({}));
 
@@ -59,6 +59,7 @@ test("propose une valeur d'exemple par variable, et la donne à l'aperçu", asyn
           button: 'Suivre {{colis}}',
         },
         push: null,
+        inbox: null,
         data: { numero: '42', prenom: '{{prenom}}', colis: '{{colis}}' },
       },
     ],
@@ -87,6 +88,7 @@ test('crée un message, sauf si son événement en a déjà un', async () => {
     label: null,
     email: { title: 'Merci', body: 'Merci !', format: 'text', button: null },
     push: null,
+    inbox: null,
   });
 });
 
@@ -114,6 +116,7 @@ test("n'enregistre que les canaux cochés, et seulement s'il y a un changement",
     label: null,
     email: message.email,
     push: null,
+    inbox: null,
   });
 });
 
@@ -157,6 +160,7 @@ test("l'aperçu n'exécute rien de ce que contient l'email", () => {
     <MessagePreview
       email={{ title: '<b>Bonjour</b>', html, text: 'Bonjour' }}
       push={{ title: 'Colis', body: 'En route', link: '/colis/%7B%7Bnumero%7D%7D' }}
+      inbox={null}
       sender="Ma Boutique"
     />,
   );
@@ -183,6 +187,20 @@ test("un message facultatif a besoin d'un nom, celui que voient les personnes", 
   expect(screen.queryByLabelText('Nom affiché aux personnes')).toBeNull();
 });
 
+test('la cloche reprend le texte du push, puis suit sa propre vie', async () => {
+  vi.mocked(saveMessage).mockResolvedValue({ ok: true, data: null });
+  render(<MessageEditor {...props} message={message} />);
+  await userEvent.click(screen.getByLabelText("Afficher dans la cloche de l'app"));
+  const [, title] = screen.getAllByLabelText<HTMLInputElement>('Titre');
+  expect(title.value).toBe('Colis expédié');
+  fireEvent.change(title, { target: { value: 'Votre colis est parti' } });
+  await userEvent.click(saveButton());
+  expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({
+    push: message.push,
+    inbox: { title: 'Votre colis est parti', body: 'En route' },
+  });
+});
+
 test("une version passée se reprend dans l'éditeur, sans rien enregistrer", async () => {
   const version = { by: 'lea@exemple.fr', changes: ['push'] };
   const versions = [
@@ -193,7 +211,7 @@ test("une version passée se reprend dans l'éditeur, sans rien enregistrer", as
   const { title, ...email } = message.email!;
   vi.mocked(readVersion).mockResolvedValue({
     ok: true,
-    data: { push: null, link: '/avant', label: null, anytime: true, email: { ...email, title: 'Avant' } },
+    data: { push: null, inbox: null, link: '/avant', label: null, anytime: true, email: { ...email, title: 'Avant' } },
   });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   render(<MessageEditor {...props} message={message} versions={versions} />);

@@ -5,6 +5,10 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
+    // Ces fichiers se copient tels quels : il n'y a que leurs types à vérifier
+    "client#build": {
+      "outputs": []
+    },
     "test": {},
     // Les tests de l'API portent sur le code compilé
     "api#test": {

@@ -18,7 +18,9 @@ import type { NotifyDto } from './notify.controller.js';
 import { refused } from './preferences.service.js';
 import { NEXT_DUE, opening } from './schedule.js';
 
-export type Channel = 'email' | 'push';
+/** inbox : la cloche, dans l'app elle-même. */
+export const CHANNELS = ['email', 'push', 'inbox'] as const;
+export type Channel = (typeof CHANNELS)[number];
 /**
  * skipped : aucun appareil à joindre. refused : la personne n'en veut pas. canceled :
  * abandonné, périmé ou effacé avant de partir.
@@ -99,6 +101,7 @@ export class NotifyService {
     private readonly db: Pool,
     @InjectQueue('email') private readonly emailQueue: Queue,
     @InjectQueue('push') private readonly pushQueue: Queue,
+    @InjectQueue('inbox') private readonly inboxQueue: Queue,
     private readonly alerts: AlertsService,
   ) {}
 
@@ -112,7 +115,9 @@ export class NotifyService {
        FROM templates t JOIN apps a ON a.id = t.app_id
        LEFT JOIN messages m ON m.app_id = t.app_id AND m.event = t.event
        CROSS JOIN LATERAL (
-         SELECT GREATEST(now(), $3::timestamptz) AS at, $4 OR COALESCE(m.anytime, false) AS anytime
+         SELECT GREATEST(now(), $3::timestamptz) AS at,
+           -- La cloche ne dérange personne : elle n'a pas d'horaires.
+           $4 OR COALESCE(m.anytime, false) OR t.channel = 'inbox' AS anytime
        ) AS o
        WHERE t.app_id = $1 AND t.event = $2`,
       [appId, dto.event, sendAt, urgent, dto.userId],
@@ -147,10 +152,12 @@ export class NotifyService {
       }>(
         `INSERT INTO notifications
            (app_id, user_id, event, channel, idempotency_key, recipient, title, body, data,
-            anytime, send_at, due_at, format, button, link, expires_at, status, error)
+            anytime, send_at, due_at, format, button, link, expires_at, sent_at, status, error)
          SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz,
            $14, $15, $16, e.at,
-           CASE WHEN $17 THEN 'refused' WHEN $12 > e.at THEN 'canceled' ELSE 'queued' END,
+           CASE WHEN $18 THEN now() END,
+           CASE WHEN $17 THEN 'refused' WHEN $12 > e.at THEN 'canceled' WHEN $18 THEN 'sent'
+             ELSE 'queued' END,
            CASE WHEN $17 THEN '${REFUSED}'
              WHEN $12 > e.at THEN 'Périmé avant la prochaine ouverture des envois' END
          FROM (SELECT GREATEST(now(), $11) + make_interval(secs => $13) AS at) AS e
@@ -181,6 +188,8 @@ export class NotifyService {
           button,
           link,
           t.refused,
+          // Rien à envoyer : le message est dans la cloche dès maintenant, sauf s'il doit attendre.
+          t.channel === 'inbox' && !t.refused && !paused && t.dueAt.getTime() <= Date.now(),
         ],
       );
       const { id, status, dueAt, planned, waiting } = rows[0];
@@ -263,7 +272,7 @@ export class NotifyService {
   }
 
   private queue(channel: Channel) {
-    return channel === 'email' ? this.emailQueue : this.pushQueue;
+    return { email: this.emailQueue, push: this.pushQueue, inbox: this.inboxQueue }[channel];
   }
 
   /**
@@ -312,7 +321,7 @@ export class NotifyService {
          ORDER BY n.created_at, n.id LIMIT 1000`,
         [appId ?? null, after?.at ?? null, after?.id ?? null],
       );
-      for (const channel of ['email', 'push'] as const) {
+      for (const channel of CHANNELS) {
         const messages = rows
           .filter((row) => row.channel === channel)
           .map(({ id, app, dueAt }) => {
@@ -329,7 +338,7 @@ export class NotifyService {
 
   /** Remet en file des messages que Redis connaît peut-être déjà, à une autre date. */
   async relaunch(messages: { id: string; channel: Channel; dueAt: Date | null }[]) {
-    for (const channel of ['email', 'push'] as const) {
+    for (const channel of CHANNELS) {
       const ranked = messages
         .filter((message) => message.channel === channel)
         .map(({ id, dueAt }, rank) => ({ id, rank, dueAt }));
@@ -404,8 +413,8 @@ export class NotifyService {
        FROM notifications n JOIN apps a ON a.id = n.app_id
        LEFT JOIN messages m ON m.app_id = n.app_id AND m.event = n.event
        CROSS JOIN LATERAL (SELECT ${NEXT_DUE()} AS due) AS next
-       WHERE n.id = $1 AND n.status = 'queued' AND a.paused_at IS NULL`,
-      [id],
+       WHERE n.id = $1 AND n.channel = $2 AND n.status = 'queued' AND a.paused_at IS NULL`,
+      [id, job.queueName],
     );
     const pending = rows[0];
     if (!pending) return null;

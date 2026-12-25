@@ -4,7 +4,7 @@ interface Props {
   items: { label: string; value: number }[];
   /** Ce qui vaut 100 %. */
   whole: number;
-  color: 'email' | 'push' | 'neutral';
+  color: 'email' | 'push' | 'inbox' | 'neutral';
 }
 
 /** Des quantités comparées à un même total, avec leur part. */

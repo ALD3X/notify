@@ -13,6 +13,18 @@ afterEach(() => vi.useRealTimers());
 const later = (seconds: number) =>
   new Date(Date.parse(send.createdAt) + seconds * 1_000).toISOString();
 
+test('un message de la cloche est affiché, puis lu', () => {
+  const shown = { ...send, channel: 'inbox' as const, sentAt: send.createdAt };
+  const table = (more: Partial<Send>) => (
+    <SendTable sends={[{ ...shown, ...more }]} timezone="Europe/Paris" label="Journal" />
+  );
+  const { rerender } = render(table({}));
+  expect(screen.getByText('Affiché')).toBeTruthy();
+  rerender(table({ readAt: later(120) }));
+  expect(screen.getByText('Lu')).toBeTruthy();
+  expect(screen.getByText(/^Lu 2.min après$/)).toBeTruthy();
+});
+
 test("le journal montre l'étape la plus avancée de chaque envoi", () => {
   const cases: [Partial<Send>, string, string][] = [
     [{}, 'Envoyé', 'Parti en 2 s'],

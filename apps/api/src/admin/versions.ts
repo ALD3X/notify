@@ -18,6 +18,7 @@ const PARTS: [string, (message: MessageInput) => unknown][] = [
   ["objet de l'email", ({ email }) => email?.title],
   ["contenu de l'email", ({ email }) => email && [email.body, email.format, email.button]],
   ['push', ({ push }) => push],
+  ['cloche', ({ inbox }) => inbox],
   ['page à ouvrir', ({ link }) => link],
   ['horaires', ({ anytime }) => anytime],
   ['refus possible', ({ label }) => label],

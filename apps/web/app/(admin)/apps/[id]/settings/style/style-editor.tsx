@@ -19,6 +19,7 @@ const SAMPLE: Omit<PreviewInput, 'style'> = {
     button: 'Un bouton',
   },
   push: null,
+  inbox: null,
   link: 'https://exemple.fr',
   label: null,
   data: { prenom: 'Camille' },

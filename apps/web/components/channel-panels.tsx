@@ -60,6 +60,20 @@ export function ChannelPanels({ totals, tracking, devices, delays }: Stats) {
         </p>
       </Panel>
 
+      {t && t.inbox > 0 && (
+        <Panel title="Cloche">
+          <BarList
+            color="inbox"
+            whole={t.inbox}
+            items={[
+              { label: 'Affichés', value: t.inbox },
+              { label: 'Lus', value: t.read },
+            ]}
+          />
+          <p className="hint">Affichés dans l&apos;app. Ils ne comptent pas dans les envois.</p>
+        </Panel>
+      )}
+
       <Panel title="Délai avant l'envoi">
         <BarList
           color="neutral"

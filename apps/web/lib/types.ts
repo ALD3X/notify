@@ -1,4 +1,5 @@
-export type Channel = 'email' | 'push';
+/** inbox : la cloche, dans l'app elle-même. */
+export type Channel = 'email' | 'push' | 'inbox';
 
 export type Right = 'read' | 'write' | 'delete';
 
@@ -84,6 +85,9 @@ interface Tracking {
 export interface Totals extends Tracking {
   email: number;
   push: number;
+  /** Affichés dans la cloche, et lus. Rien n'est envoyé : ils ne comptent pas ailleurs. */
+  inbox: number;
+  read: number;
   failed: number;
   skipped: number;
   /** Partis après au moins un échec. */
@@ -112,6 +116,8 @@ export interface EventStats extends Tracking {
   skipped: number;
   refused: number;
   queued: number;
+  /** Lus dans la cloche. */
+  read: number;
   median: number | null;
   last: string;
 }
@@ -169,6 +175,8 @@ export interface Send {
   complainedAt: string | null;
   rejectedAt: string | null;
   rejectReason: string | null;
+  /** Lu dans la cloche. */
+  readAt: string | null;
   /** En échec, avec un contenu qui existe encore. */
   resendable: boolean;
 }
@@ -231,6 +239,8 @@ export interface MessageInput {
   label: string | null;
   email: EmailInput | null;
   push: Content | null;
+  /** Dans la cloche de l'app. */
+  inbox: Content | null;
 }
 
 /** Un état passé d'un message. */
@@ -276,10 +286,15 @@ export interface Style {
   replyTo: string | null;
 }
 
+interface PreviewContent extends Content {
+  link: string | null;
+}
+
 /** Ce que la personne recevra, calculé par l'API. */
 export interface Preview {
   email: { title: string; html: string; text: string } | null;
-  push: { title: string; body: string; link: string | null } | null;
+  push: PreviewContent | null;
+  inbox: PreviewContent | null;
 }
 
 export interface PreviewInput extends Omit<MessageInput, 'anytime'> {

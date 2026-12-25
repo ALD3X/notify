@@ -34,6 +34,9 @@ import { EmailProcessor } from './email.processor.js';
 import { FcmService } from './fcm.service.js';
 import { FirebaseSetupService } from './firebase-setup.service.js';
 import { HealthController } from './health.controller.js';
+import { InboxController } from './inbox.controller.js';
+import { InboxProcessor } from './inbox.processor.js';
+import { InboxService } from './inbox.service.js';
 import { MaintenanceService } from './maintenance.service.js';
 import { NotifyController } from './notify.controller.js';
 import { NotifyService } from './notify.service.js';
@@ -70,10 +73,12 @@ function createPool(config?: PoolConfig) {
     BullModule.registerQueue(
       { name: 'email', defaultJobOptions },
       { name: 'push', defaultJobOptions },
+      { name: 'inbox', defaultJobOptions },
     ),
   ],
   controllers: [
     NotifyController,
+    InboxController,
     PreferencesController,
     PublicPreferencesController,
     ReportController,
@@ -112,6 +117,7 @@ function createPool(config?: PoolConfig) {
     FcmService,
     FirebaseSetupService,
     NotifyService,
+    InboxService,
     PreferencesService,
     MaintenanceService,
     AlertsService,
@@ -124,6 +130,7 @@ function createPool(config?: PoolConfig) {
     WebPushService,
     EmailProcessor,
     PushProcessor,
+    InboxProcessor,
   ],
 })
 export class AppModule implements OnApplicationShutdown {

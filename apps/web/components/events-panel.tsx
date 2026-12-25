@@ -21,7 +21,7 @@ interface Props {
 
 export function EventsPanel({ stats, period, withApp }: Props) {
   const { events, tracking, timezone } = stats;
-  const opens = events.some((e) => e.opened > 0);
+  const opens = events.some((e) => e.opened + e.read > 0);
   const refusals = events.some((e) => e.refused > 0);
   return (
     <Panel title="Par événement" description="Le nom de l'événement ouvre ses envois.">
@@ -49,6 +49,7 @@ export function EventsPanel({ stats, period, withApp }: Props) {
           <tbody>
             {events.map((e) => {
               const email = e.channel === 'email';
+              const inbox = e.channel === 'inbox';
               return (
                 <tr key={`${e.app} ${e.event} ${e.channel}`}>
                   <EventCell channel={e.channel} app={withApp ? e.app : undefined}>
@@ -70,7 +71,7 @@ export function EventsPanel({ stats, period, withApp }: Props) {
                   <td className="num" data-alert={e.failed > 0 || undefined}>
                     {formatCount(e.failed)}
                   </td>
-                  <td className="num">{email ? '–' : formatCount(e.skipped)}</td>
+                  <td className="num">{e.channel === 'push' ? formatCount(e.skipped) : '–'}</td>
                   {refusals && <td className="num">{formatCount(e.refused)}</td>}
                   <td className="num">{formatDuration(e.median)}</td>
                   {tracking && (
@@ -79,7 +80,9 @@ export function EventsPanel({ stats, period, withApp }: Props) {
                     </td>
                   )}
                   {opens && (
-                    <td className="num">{email ? formatShare(e.opened, e.sent) : '–'}</td>
+                    <td className="num">
+                      {email || inbox ? formatShare(inbox ? e.read : e.opened, e.sent) : '–'}
+                    </td>
                   )}
                   {opens && (
                     <td className="num">{email ? formatShare(e.clicked, e.sent) : '–'}</td>

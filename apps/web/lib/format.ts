@@ -103,4 +103,4 @@ export const formatExact = dateTime({
 });
 export const formatClock = dateTime({ timeStyle: 'medium' });
 
-export const channelName = { email: 'Email', push: 'Push' } as const;
+export const channelName = { email: 'Email', push: 'Push', inbox: 'Cloche' } as const;

@@ -21,7 +21,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ApiKeyGuard } from './api-key.guard.js';
-import type { Channel } from './notify.service.js';
+import { type Channel, CHANNELS } from './notify.service.js';
 import { PreferencesService } from './preferences.service.js';
 import { StyleService } from './style.service.js';
 
@@ -31,7 +31,7 @@ export class UserQuery {
 
 export class ChoiceDto {
   @IsString() @IsNotEmpty() event: string;
-  @IsIn(['email', 'push']) channel: Channel;
+  @IsIn(CHANNELS) channel: Channel;
   @IsBoolean() accepted: boolean;
 }
 

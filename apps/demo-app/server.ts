@@ -6,7 +6,9 @@ import { json } from 'node:stream/consumers';
 import {
   type AlertInput,
   cancelNotification,
+  getInbox,
   getPreferences,
+  markRead,
   type NotifyInput,
   notify,
   raiseAlert,
@@ -172,6 +174,12 @@ const actions: Record<string, (form: Form) => Call> = {
   }),
 };
 
+/** La cloche du client connecté. Comme dans une vraie app, la page ne dit pas qui il est. */
+async function bell(method?: string) {
+  if (method === 'POST') await markRead(userId);
+  return getInbox(userId).catch(() => null);
+}
+
 /** Ce que la page affiche après un clic. */
 async function perform(action: string, form: Form) {
   let code = '';
@@ -208,6 +216,9 @@ createServer(async (req, res) => {
   }
   if (req.method === 'GET' && req.url === '/firebase-messaging-sw.js') {
     return reply(200, 'text/javascript', file('./firebase-messaging-sw.js'));
+  }
+  if (req.url === '/inbox') {
+    return reply(200, 'application/json', JSON.stringify(await bell(req.method)));
   }
   const page = req.method === 'GET' && shopPage(req.url);
   if (page) return reply(200, 'text/html', page);

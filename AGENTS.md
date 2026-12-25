@@ -60,6 +60,9 @@ envoient et enregistrent le résultat.
   `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée
   (10 essais espacés). Le message est affiché tel quel dans le dashboard.
+- **Cloche** (canal `inbox`) : rien à envoyer, la ligne est `sent` dès la demande. Elle ne passe par
+  sa file que pour attendre une date ou la reprise de l'app. Les statistiques la comptent à part
+  (`LEFT`, dans `stats.service.ts`).
 - **Clés Firebase** : celle du dashboard, chiffrée en base (`SecretBox`, liée à son app), passe
   avant le fichier `<FCM_DIR>/<app>.json`. Elle est relue à chaque envoi, donc remplaçable sans
   redémarrage.
@@ -126,7 +129,8 @@ sans JavaScript.
 - **Imports de l'API** : modules ES, donc avec l'extension `.js` (`./render.js` pour `render.ts`).
 - **`client/notify.ts` et `apps/demo-app`** : Node les lance sans compilation ni installation.
   Aucune dépendance, et pas de syntaxe TypeScript à transformer (`enum`, propriétés de
-  constructeur).
+  constructeur). `client/bell.tsx` ne dépend que de React. Le `package.json` de `client/` ne sert
+  qu'à tester ces fichiers.
 - **Variables d'environnement** : Turbo ne transmet aux tâches que celles de `turbo.jsonc`.
 - **Images Docker** : construites depuis la racine, et `.dockerignore` exclut tout par défaut. Un
   nouveau dossier utile au build doit y être ajouté. Sur Kubernetes, le disque est en lecture

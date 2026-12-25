@@ -32,10 +32,11 @@ export default async function MessagesPage({ params }: PageProps<'/apps/[id]/mes
               <th>Événement</th>
               <th>Email</th>
               <th>Push</th>
+              <th>Cloche</th>
             </tr>
           </thead>
           <tbody>
-            {messages.map(({ event, anytime, label, email, push }) => (
+            {messages.map(({ event, anytime, label, email, push, inbox }) => (
               <tr key={event}>
                 <td>
                   <Link href={`/apps/${id}/messages/${encodeURIComponent(event)}`}>
@@ -46,6 +47,7 @@ export default async function MessagesPage({ params }: PageProps<'/apps/[id]/mes
                 </td>
                 <td>{email?.title ?? 'Non envoyé'}</td>
                 <td>{push?.title ?? 'Non envoyé'}</td>
+                <td>{inbox?.title ?? 'Non affiché'}</td>
               </tr>
             ))}
           </tbody>

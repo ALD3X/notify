@@ -11,6 +11,7 @@ import {
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { timezone } from '../config.js';
+import { CHANNELS } from '../notify.service.js';
 import type { Access } from './access.js';
 import { AuthService } from './auth.service.js';
 import { HistoryService } from './history.service.js';
@@ -31,7 +32,7 @@ export class StatsQuery extends PeriodQuery {
 export class LogQuery extends PeriodQuery implements LogFilter {
   @IsOptional() @IsString() app?: string;
   @IsOptional() @IsString() event?: string;
-  @IsOptional() @IsIn(['email', 'push']) channel?: string;
+  @IsOptional() @IsIn(CHANNELS) channel?: string;
   @IsOptional() @IsIn(STATES) state?: LogFilter['state'];
   @IsOptional() @IsString() search?: string;
   @IsOptional() @IsUUID() before?: string;

@@ -10,7 +10,6 @@ import {
 import type { Queue } from 'bullmq';
 import { Pool } from 'pg';
 import { alone, LOCKS } from '../db.js';
-import type { Channel } from '../notify.service.js';
 import { READY_SINCE } from '../schedule.js';
 import { STATS_DB } from '../stats-db.js';
 import { AlertsService, type Problem } from './alerts.service.js';
@@ -19,7 +18,7 @@ const MINUTE = 60_000;
 
 const USUAL = 20; // messages en trois heures, pour que leur absence veuille dire quelque chose
 
-const many: Record<Channel, string> = { email: "d'emails", push: 'de push' };
+const many = { email: "d'emails", push: 'de push' };
 const percent = (share: number) => `${(share * 100).toFixed(1).replace('.', ',')} %`;
 
 function duration(seconds: number) {
@@ -98,7 +97,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private async failures(): Promise<Problem[]> {
     const { rows } = await this.statsDb.query<{
       app: string;
-      channel: Channel;
+      channel: keyof typeof many;
       /** Les cinq derniers messages ont échoué, à n'importe quel moment depuis un jour. */
       dead: boolean;
       bad: number;
@@ -150,7 +149,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
          -- Après une suspension, l'attente se compte depuis la reprise.
          extract(epoch FROM now() - min(GREATEST(${READY_SINCE}, a.resumed_at)))::float8 AS age,
          EXISTS (SELECT FROM notifications s WHERE s.sent_at > now() - interval '5 minutes'
-           AND s.created_at > now() - interval '1 day') AS moving
+           AND s.created_at > now() - interval '1 day' AND s.channel <> 'inbox') AS moving
        FROM notifications n JOIN apps a ON a.id = n.app_id
        WHERE n.status = 'queued' AND n.error IS NULL AND a.paused_at IS NULL
          AND (n.due_at IS NULL OR n.due_at <= now())`,

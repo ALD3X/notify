@@ -33,7 +33,7 @@ interface Props {
 }
 
 const NEW_EMAIL: EmailInput = { title: '', body: '', format: 'text', button: null };
-const NEW_PUSH: Content = { title: '', body: '' };
+const EMPTY: Content = { title: '', body: '' };
 
 /** Ce que contient le formulaire. Un canal décoché garde son texte, au cas où. */
 interface Draft {
@@ -46,6 +46,8 @@ interface Draft {
   email: EmailInput;
   pushOn: boolean;
   push: Content;
+  inboxOn: boolean;
+  inbox: Content;
 }
 
 const toDraft = (message?: MessageInput): Draft => ({
@@ -56,18 +58,21 @@ const toDraft = (message?: MessageInput): Draft => ({
   emailOn: !message || message.email !== null,
   email: message?.email ?? NEW_EMAIL,
   pushOn: Boolean(message?.push),
-  push: message?.push ?? NEW_PUSH,
+  push: message?.push ?? EMPTY,
+  inboxOn: Boolean(message?.inbox),
+  inbox: message?.inbox ?? EMPTY,
 });
 
 /** Le message à enregistrer, sans ce que l'API ignorerait. */
-const toMessage = ({ emailOn, email, pushOn, push, ...draft }: Draft): MessageInput => ({
+const toMessage = ({ email, ...draft }: Draft): MessageInput => ({
   anytime: draft.anytime,
   link: draft.link.trim() || null,
   label: (draft.optional && draft.label.trim()) || null,
-  email: emailOn
+  email: draft.emailOn
     ? { ...email, button: (email.format === 'text' && email.button?.trim()) || null }
     : null,
-  push: pushOn ? push : null,
+  push: draft.pushOn ? draft.push : null,
+  inbox: draft.inboxOn ? draft.inbox : null,
 });
 
 const same = (a: MessageInput, b: MessageInput) =>
@@ -97,11 +102,11 @@ export function MessageEditor({
   const [pending, startTransition] = useTransition();
 
   const change = (part: Partial<Draft>) => setForm({ ...form, ...part });
-  const { email, push, link, anytime } = form;
+  const { email, push, inbox, link, anytime } = form;
   const draft = toMessage(form);
   const dirty = !message || !same(draft, message);
   const variables = findVariables(
-    ...[draft.email, draft.push].flatMap((c) => (c ? [c.title, c.body] : [])),
+    ...[draft.email, draft.push, draft.inbox].flatMap((c) => (c ? [c.title, c.body] : [])),
     draft.email?.button ?? '',
     link,
   );
@@ -159,12 +164,22 @@ export function MessageEditor({
               on={form.pushOn}
               onToggle={(pushOn) => change({ pushOn })}
             >
-              <PushFields push={push} onChange={(push) => change({ push })} />
+              <ShortFields id="push" content={push} onChange={(push) => change({ push })} />
+            </Channel>
+            <Channel
+              name="Afficher dans la cloche de l'app"
+              on={form.inboxOn}
+              // Le plus souvent, c'est le même texte que le push.
+              onToggle={(inboxOn) =>
+                change({ inboxOn, inbox: form.pushOn && !inbox.title ? push : inbox })
+              }
+            >
+              <ShortFields id="inbox" content={inbox} onChange={(inbox) => change({ inbox })} />
             </Channel>
             <Field
               id="link"
               label="Page à ouvrir (facultatif)"
-              hint="Quand la personne touche le push, ou le bouton de l'email. Une page de votre site, ou une adresse complète."
+              hint="Quand la personne touche la notification ou le bouton de l'email. Une page de votre site, ou une adresse complète."
               placeholder="/commandes/{{numero}}"
               maxLength={1000}
               value={link}
@@ -255,7 +270,7 @@ export function MessageEditor({
               app={app}
               event={event}
               email={message.email !== null}
-              push={message.push !== null}
+              user={message.push !== null || message.inbox !== null}
               data={data}
               dirty={dirty}
             />
@@ -373,25 +388,32 @@ function EmailFields({ email, onChange }: EmailFieldsProps) {
   );
 }
 
-function PushFields({ push, onChange }: { push: Content; onChange: (push: Content) => void }) {
+interface ShortFieldsProps {
+  id: 'push' | 'inbox';
+  content: Content;
+  onChange: (content: Content) => void;
+}
+
+/** Un titre et une phrase, pour un push ou pour la cloche. */
+function ShortFields({ id, content, onChange }: ShortFieldsProps) {
   return (
     <>
       <Field
-        id="pushTitle"
+        id={`${id}Title`}
         label="Titre"
         placeholder="Colis expédié"
         maxLength={100}
-        value={push.title}
-        onChange={(e) => onChange({ ...push, title: e.target.value })}
+        value={content.title}
+        onChange={(e) => onChange({ ...content, title: e.target.value })}
         required
       />
       <Field
-        id="pushBody"
+        id={`${id}Body`}
         label="Texte"
         placeholder="La commande {{numero}} est en route."
         maxLength={1000}
-        value={push.body}
-        onChange={(e) => onChange({ ...push, body: e.target.value })}
+        value={content.body}
+        onChange={(e) => onChange({ ...content, body: e.target.value })}
         required
       />
     </>

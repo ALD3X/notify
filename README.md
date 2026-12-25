@@ -11,7 +11,7 @@ alerté quand quelque chose ne va pas.
 | `apps/api/` | Service Nest : API, files BullMQ, envois, migrations |
 | `apps/web/` | Dashboard Next : KPI, journal des envois, alertes, messages, accès |
 | `apps/demo-app/` | Fausse boutique avec des boutons, pour essayer |
-| `client/notify.ts` | Fonction à copier dans tes apps |
+| `client/` | Ce que tu copies dans tes apps : `notify.ts` côté serveur, `bell.tsx` pour la cloche |
 | `docs/` | Le schéma ci-dessus et la [stack technique](docs/stack.md) |
 | `env/` | Secrets de l'accp et de la prod, hors de Git |
 | `helm/` | Chart Kubernetes, envoi des secrets et accès limité pour la CI |
@@ -103,7 +103,8 @@ si tu l'as ajoutée, et `.git` si le projet est dans un dépôt.
 1. **Dashboard, « Ajouter une app »** : un identifiant et l'expéditeur de ses emails. La clé
    s'affiche une seule fois, avec les deux variables à copier dans l'app :
    `NOTIFY_URL` et `NOTIFY_API_KEY`.
-2. **Onglet « Messages »** : un message par événement, en email, en push ou les deux.
+2. **Onglet « Messages »** : un message par événement, en email, en push, dans la cloche de l'app,
+   ou les trois.
    `{{numero}}` est remplacé par `data.numero`. L'aperçu et l'envoi de test sont sur la page.
    Un email s'écrit en texte simple, et le service l'habille aux couleurs de l'app.
 3. **Dans l'app**, copie `client/notify.ts` côté serveur et appelle-le. La page du message
@@ -175,6 +176,30 @@ export async function enablePush() {
   await register(messaging, { vapidKey }); // demande l'autorisation
 }
 ```
+
+**La cloche**, avec Next ou une autre app React : les messages reçus s'affichent dans l'app, avec le
+nombre de ceux qui n'ont pas été lus. Coche « Afficher dans la cloche de l'app » dans les messages
+voulus, copie `client/bell.tsx`, place `<Bell />` dans ton en-tête, et ajoute sa route :
+
+```ts
+// app/api/inbox/route.ts
+import { getInbox, markRead } from '@/lib/notify';
+
+export async function GET(req: Request) {
+  const before = new URL(req.url).searchParams.get('before') ?? undefined;
+  return Response.json(await getInbox(await currentUserId(), before));
+}
+
+export async function POST(req: Request) {
+  const { ids } = await req.json();
+  await markRead(await currentUserId(), ids);
+  return new Response(null, { status: 204 });
+}
+```
+
+La cloche ne dépend ni de SendGrid ni de Firebase. Elle n'a pas d'horaires, car elle ne dérange
+personne, et marche aussi avec `DRY_RUN=true`. Elle garde les messages pendant
+`CONTENT_RETENTION_DAYS`. Dans une app mobile, `getInbox` donne la même liste.
 
 ## Qui a accès à quoi
 
@@ -463,6 +488,8 @@ Ne mets jamais ces fichiers dans Git : `.env`, `secrets/` et `env/` y sont déj�
   minute pour les autres périodes en cours. Elle s'arrête quand l'onglet est masqué.
 - **Évolution** : par rapport à la même durée juste avant. Aujourd'hui à 15 h se compare à
   hier jusqu'à 15 h.
+- **Cloche** : comptée à part, avec la part de messages lus. Rien n'est envoyé, elle n'entre donc
+  ni dans les messages envoyés, ni dans les délais.
 - **Taux de réussite** : messages partis, sur ceux partis ou en échec. Un push sans
   appareil n'est pas un échec, il est compté à part.
 - **Emails livrés** : part des livrés parmi ceux dont SendGrid a donné des nouvelles. Les
@@ -574,6 +601,8 @@ page), sans utiliser ces packages : ils sont privés et demandent un jeton GitHu
 | `DELETE /notify` | `{ idempotencyKey }` : annule ce message s'il n'est pas encore parti |
 | `POST /devices` | `{ userId, fid }` : enregistre un appareil |
 | `DELETE /devices` | `{ fid }` : le retire, à la déconnexion |
+| `GET /inbox?userId=` | La cloche de cette personne, 20 messages à la fois. `before` donne la suite |
+| `POST /inbox/read` | `{ userId, ids? }` : marque ces messages comme lus, ou tous |
 | `GET /preferences?userId=` | Les messages que cette personne peut refuser, ses choix, et la page où elle les change |
 | `PUT /preferences` | `{ userId, event, channel, accepted }` : change un de ces choix |
 | `GET /devices/config` | Les réglages Firebase à donner au navigateur, pour qu'il s'inscrive |

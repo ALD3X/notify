@@ -15,6 +15,9 @@ const SECONDS = `extract(epoch FROM n.sent_at - ${READY_SINCE})::float8`;
 /** Bornes en secondes : moins de 1 s, 5 s, 30 s, 5 min, et au-delà. */
 const DELAY_STEPS = 'ARRAY[1, 5, 30, 300]::float8[]';
 
+/** Parti vers la personne. La cloche n'envoie rien : elle se compte à part. */
+const LEFT = "n.status = 'sent' AND n.channel <> 'inbox'";
+
 const COUNTS = `
   count(*) FILTER (WHERE n.status = 'sent' AND n.channel = 'email')::int AS email,
   count(*) FILTER (WHERE n.status = 'sent' AND n.channel = 'push')::int AS push,
@@ -96,10 +99,10 @@ export class StatsService {
         `SELECT n.app_id AS app, n.created_at >= $1 AS current, ${COUNTS},
            count(*) FILTER (WHERE n.status = 'skipped')::int AS skipped,
            count(*) FILTER (WHERE n.status = 'sent' AND n.attempts > 1)::int AS retried,
-           percentile_cont(0.5) WITHIN GROUP (ORDER BY ${SECONDS})
-             FILTER (WHERE n.status = 'sent') AS median,
-           percentile_cont(0.95) WITHIN GROUP (ORDER BY ${SECONDS})
-             FILTER (WHERE n.status = 'sent') AS p95,
+           count(*) FILTER (WHERE n.status = 'sent' AND n.channel = 'inbox')::int AS inbox,
+           count(n.read_at)::int AS read,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY ${SECONDS}) FILTER (WHERE ${LEFT}) AS median,
+           percentile_cont(0.95) WITHIN GROUP (ORDER BY ${SECONDS}) FILTER (WHERE ${LEFT}) AS p95,
            ${TRACKING}
          FROM notifications n WHERE ${both}
          GROUP BY GROUPING SETS ((2), (1, 2))`,
@@ -111,7 +114,7 @@ export class StatsService {
         `SELECT app, current, count(*)::int AS users
          FROM (
            SELECT DISTINCT n.app_id AS app, n.user_id, n.created_at >= $1 AS current
-           FROM notifications n WHERE n.status = 'sent' AND ${both}
+           FROM notifications n WHERE ${LEFT} AND ${both}
          ) AS t
          GROUP BY 1, 2`,
         params,
@@ -159,8 +162,8 @@ export class StatsService {
            count(*) FILTER (WHERE n.status = 'skipped')::int AS skipped,
            count(*) FILTER (WHERE n.status = 'refused')::int AS refused,
            count(*) FILTER (WHERE n.status = 'queued')::int AS queued,
-           percentile_cont(0.5) WITHIN GROUP (ORDER BY ${SECONDS})
-             FILTER (WHERE n.status = 'sent') AS median,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY ${SECONDS}) FILTER (WHERE ${LEFT}) AS median,
+           count(n.read_at)::int AS read,
            ${TRACKING},
            max(n.created_at) AS last
          FROM notifications n WHERE ${PERIOD} GROUP BY 1, 2, 3
@@ -187,7 +190,7 @@ export class StatsService {
          count(*)::int AS count
        FROM (
          SELECT n.created_at AT TIME ZONE $4 AS local
-         FROM notifications n WHERE n.status = 'sent' AND ${PERIOD}
+         FROM notifications n WHERE ${LEFT} AND ${PERIOD}
        ) AS t
        GROUP BY 1, 2`,
       [p.from, p.to, apps, timezone()],
@@ -199,7 +202,7 @@ export class StatsService {
   private async delays(p: Period, apps: string[] | null): Promise<number[]> {
     const { rows } = await this.db.query<{ step: number; count: number }>(
       `SELECT width_bucket(${SECONDS}, ${DELAY_STEPS}) AS step, count(*)::int AS count
-       FROM notifications n WHERE n.status = 'sent' AND ${PERIOD} GROUP BY 1`,
+       FROM notifications n WHERE ${LEFT} AND ${PERIOD} GROUP BY 1`,
       [p.from, p.to, apps],
     );
     return [0, 1, 2, 3, 4].map((s) => rows.find((r) => r.step === s)?.count ?? 0);
@@ -228,7 +231,7 @@ export class StatsService {
   private async topUsers(p: Period, apps: string[] | null) {
     const { rows } = await this.db.query(
       `SELECT n.app_id AS app, n.user_id AS "userId", ${COUNTS}, max(n.created_at) AS last
-       FROM notifications n WHERE n.status = 'sent' AND ${PERIOD}
+       FROM notifications n WHERE ${LEFT} AND ${PERIOD}
        GROUP BY 1, 2 ORDER BY count(*) DESC, last DESC LIMIT 8`,
       [p.from, p.to, apps],
     );

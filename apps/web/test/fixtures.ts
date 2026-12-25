@@ -23,6 +23,7 @@ export const send: Send = {
   complainedAt: null,
   rejectedAt: null,
   rejectReason: null,
+  readAt: null,
   resendable: false,
 };
 
@@ -33,6 +34,7 @@ export const message: Message = {
   label: null,
   email: { title: 'Colis {{numero}}', body: '<p>En route</p>', format: 'html', button: null },
   push: { title: 'Colis expédié', body: 'En route' },
+  inbox: null,
 };
 
 export const app: AppDetails = {

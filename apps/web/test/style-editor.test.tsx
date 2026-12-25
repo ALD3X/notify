@@ -8,7 +8,7 @@ import { app } from './fixtures';
 vi.mock('@/lib/app-actions', () => ({ previewMessage: vi.fn(), saveStyle: vi.fn() }));
 
 beforeEach(() => {
-  vi.mocked(previewMessage).mockResolvedValue({ ok: true, data: { email: null, push: null } });
+  vi.mocked(previewMessage).mockResolvedValue({ ok: true, data: { email: null, push: null, inbox: null } });
   vi.mocked(saveStyle).mockResolvedValue({ ok: true, data: null });
 });
 

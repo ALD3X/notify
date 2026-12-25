@@ -20,6 +20,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { CHANNELS } from '../notify.service.js';
 import { HistoryService } from './history.service.js';
 import type { LogFilter } from './log.service.js';
 import { PeriodQuery } from './period.js';
@@ -53,7 +54,7 @@ export class HoursDto {
 export class ResendDto extends PeriodQuery implements LogFilter {
   @IsOptional() @IsUUID() id?: string;
   @IsOptional() @IsString() event?: string;
-  @IsOptional() @IsIn(['email', 'push']) channel?: string;
+  @IsOptional() @IsIn(CHANNELS) channel?: string;
   @IsOptional() @IsString() search?: string;
 }
 

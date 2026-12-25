@@ -74,6 +74,16 @@ export class PushContentDto {
   body: string;
 }
 
+export class InboxContentDto {
+  @MaxLength(100, { message: 'Le titre affiché dans la cloche fait 100 caractères au plus.' })
+  @Matches(FILLED, { message: 'Le titre affiché dans la cloche est vide.' })
+  title: string;
+
+  @MaxLength(1_000, { message: 'Le texte affiché dans la cloche fait 1 000 caractères au plus.' })
+  @Matches(FILLED, { message: 'Le texte affiché dans la cloche est vide.' })
+  body: string;
+}
+
 export class MessageDto {
   @IsOptional() @IsBoolean()
   anytime?: boolean;
@@ -89,6 +99,9 @@ export class MessageDto {
 
   @IsOptional() @ValidateNested() @Type(() => PushContentDto)
   push?: PushContentDto | null;
+
+  @IsOptional() @ValidateNested() @Type(() => InboxContentDto)
+  inbox?: InboxContentDto | null;
 }
 
 export class EventParams {
@@ -145,6 +158,7 @@ export class PreviewDto {
   @IsOptional() @IsString() @MaxLength(60) label?: string | null;
   @IsOptional() @ValidateNested() @Type(() => DraftContentDto) email?: DraftContentDto | null;
   @IsOptional() @ValidateNested() @Type(() => DraftContentDto) push?: DraftContentDto | null;
+  @IsOptional() @ValidateNested() @Type(() => DraftContentDto) inbox?: DraftContentDto | null;
   @IsOptional() @IsObject() data?: Record<string, unknown>;
   /** Un habillage pas encore enregistré. */
   @IsOptional() @ValidateNested() @Type(() => StyleDto) style?: StyleDto;
@@ -164,14 +178,18 @@ const readEmail = ({ title, body, format = 'html', button }: DraftContentDto | E
   button: (format === 'text' && button?.trim()) || null,
 });
 
+const readContent = (content?: PushContentDto | null) =>
+  content ? { title: content.title, body: content.body } : null;
+
 export const readMessage = (dto: MessageDto) => {
-  const { anytime = false, link = null, label = null, email, push } = dto;
+  const { anytime = false, link = null, label = null, email, push, inbox } = dto;
   return {
     anytime,
     link,
     label,
     email: email ? readEmail(email) : null,
-    push: push ? { title: push.title, body: push.body } : null,
+    push: readContent(push),
+    inbox: readContent(inbox),
   };
 };
 
@@ -240,10 +258,10 @@ export class MessagesController {
   @Needs('read')
   @HttpCode(200)
   preview(@Param('id') app: string, @Body() dto: PreviewDto) {
-    const { link = null, label = null, email, push = null, data = {}, style } = dto;
+    const { link = null, label = null, email, push = null, inbox = null, data = {}, style } = dto;
     return this.messages.preview(
       app,
-      { link, label, email: email ? readEmail(email) : null, push },
+      { link, label, email: email ? readEmail(email) : null, push, inbox },
       data,
       style && { ...readStyle(style), logo: style.logo },
     );

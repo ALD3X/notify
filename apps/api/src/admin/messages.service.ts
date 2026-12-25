@@ -7,7 +7,7 @@ import { transaction } from '../db.js';
 import { compose, type Format, LOGO } from '../email.js';
 import { fill } from '../fill.js';
 import { isLink, isPage } from '../link.js';
-import { type Channel, NotifyService, type Status } from '../notify.service.js';
+import { type Channel, CHANNELS, NotifyService, type Status } from '../notify.service.js';
 import { readLogo, type StyleInput, StyleService } from '../style.service.js';
 import { listVersions, readVersion, remember } from './versions.js';
 
@@ -33,6 +33,8 @@ export interface MessageInput {
   label: string | null;
   email: EmailInput | null;
   push: Content | null;
+  /** Dans la cloche de l'app. */
+  inbox: Content | null;
 }
 
 export interface Message extends MessageInput {
@@ -46,6 +48,7 @@ const DEFAULTS: MessageInput = {
   label: null,
   email: null,
   push: null,
+  inbox: null,
 };
 
 export interface TestInput {
@@ -55,8 +58,6 @@ export interface TestInput {
 }
 
 export type StyleDraft = StyleInput & { logo?: string | null };
-
-const CHANNELS = ['email', 'push'] as const;
 
 type TestResult = { channel: Channel; status: Status; error: string | null };
 
@@ -74,7 +75,7 @@ export class MessagesService {
       anytime: boolean;
       link: string | null;
       label: string | null;
-      contents: { email?: EmailInput; push?: Content };
+      contents: { email?: EmailInput; push?: Content; inbox?: Content };
     }>(
       `SELECT t.event, COALESCE(m.anytime, false) AS anytime, m.link, m.label,
          json_object_agg(t.channel, CASE t.channel
@@ -86,10 +87,11 @@ export class MessagesService {
        GROUP BY t.event, m.app_id, m.event ORDER BY t.event`,
       [appId],
     );
-    return rows.map(({ contents: { email = null, push = null }, ...message }) => ({
+    return rows.map(({ contents: { email = null, push = null, inbox = null }, ...message }) => ({
       ...message,
       email,
       push,
+      inbox,
     }));
   }
 
@@ -149,7 +151,7 @@ export class MessagesService {
   /** Le message tel qu'il sera enregistré, ou l'erreur qui l'en empêche. */
   private check(appId: string, message: Message, siteUrl: string | null): Message {
     if (!CHANNELS.some((channel) => message[channel])) {
-      throw new BadRequestException('Activez au moins un canal : email ou push.');
+      throw new BadRequestException('Activez au moins un canal : email, push ou cloche.');
     }
     const link = message.link?.trim() || null;
     if (link && !isLink(link)) {
@@ -184,14 +186,21 @@ export class MessagesService {
   /** Ce que la personne recevra, par le même code que les envois. */
   async preview(
     appId: string,
-    { email, push, link, label }: Omit<MessageInput, 'anytime'>,
+    { email, link, label, ...others }: Omit<MessageInput, 'anytime'>,
     data: Record<string, unknown>,
     draft?: StyleDraft,
   ) {
-    const filled = push && fill({ channel: 'push', format: 'html', button: null, link, ...push }, data);
+    const plain = (channel: 'push' | 'inbox') => {
+      const content = others[channel];
+      if (!content) return null;
+      const { title, body } = content;
+      const filled = fill({ channel, title, body, format: 'html', button: null, link }, data);
+      return { title: filled.title, body: filled.body, link: filled.link };
+    };
     return {
       email: email && (await this.previewEmail(appId, { ...email, link, label }, data, draft)),
-      push: filled && { title: filled.title, body: filled.body, link: filled.link },
+      push: plain('push'),
+      inbox: plain('inbox'),
     };
   }
 

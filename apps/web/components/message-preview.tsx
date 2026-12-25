@@ -13,7 +13,7 @@ function readable(link: string) {
 }
 
 /** Ce que la personne recevra. */
-export function MessagePreview({ email, push, sender }: Preview & { sender: string }) {
+export function MessagePreview({ email, push, inbox, sender }: Preview & { sender: string }) {
   return (
     <div className="previews">
       {email && (
@@ -34,14 +34,18 @@ export function MessagePreview({ email, push, sender }: Preview & { sender: stri
           </details>
         </article>
       )}
-      {push && (
-        <article className="preview-push">
-          <h3>{push.title || 'Titre'}</h3>
-          <p>{push.body || 'Texte'}</p>
-          {push.link && <p className="hint">Ouvre {readable(push.link)}</p>}
-        </article>
+      {[push, inbox].map(
+        (content, i) =>
+          content && (
+            <article key={i} className="preview-push">
+              <small>{i ? 'Dans la cloche' : 'Push'}</small>
+              <h3>{content.title || 'Titre'}</h3>
+              <p>{content.body || 'Texte'}</p>
+              {content.link && <p className="hint">Ouvre {readable(content.link)}</p>}
+            </article>
+          ),
       )}
-      {!email && !push && <p>Activez au moins un canal.</p>}
+      {!email && !push && !inbox && <p>Activez au moins un canal.</p>}
     </div>
   );
 }

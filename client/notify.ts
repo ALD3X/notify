@@ -44,7 +44,8 @@ export interface NotifyInput {
   sendAt?: Date;
 }
 
-export type Channel = 'email' | 'push';
+/** inbox : la cloche, dans l'app elle-même. */
+export type Channel = 'email' | 'push' | 'inbox';
 
 /**
  * Ce que le service a accepté, par canal. L'envoi lui-même se fait juste après. Un appel
@@ -70,6 +71,37 @@ export async function notify(input: NotifyInput): Promise<NotifyResult[]> {
 export async function cancelNotification(idempotencyKey: string): Promise<boolean> {
   const { canceled } = await (await call('DELETE', '/notify', { idempotencyKey })).json();
   return canceled > 0;
+}
+
+/** Un message de la cloche. */
+export interface InboxItem {
+  id: string;
+  event: string;
+  title: string;
+  body: string;
+  /** La page à ouvrir. */
+  link: string | null;
+  at: string;
+  read: boolean;
+}
+
+export interface Inbox {
+  /** 100 au plus. */
+  unread: number;
+  items: InboxItem[];
+  /** À donner à before, pour lire la suite. */
+  next: string | null;
+}
+
+/** Les messages de sa cloche, du plus récent au plus ancien, 20 à la fois. */
+export async function getInbox(userId: string, before?: string): Promise<Inbox> {
+  const query = new URLSearchParams({ userId, ...(before && { before }) });
+  return (await call('GET', `/inbox?${query}`)).json();
+}
+
+/** Sans ids, toute la cloche est lue. */
+export async function markRead(userId: string, ids?: string[]): Promise<void> {
+  await call('POST', '/inbox/read', { userId, ids });
 }
 
 /** Un message que l'utilisateur peut refuser, et ce qu'il a choisi. */

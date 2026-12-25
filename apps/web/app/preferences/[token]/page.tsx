@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: { absolute: 'Vos notifications' }, de
 const channelNames: [Channel, string][] = [
   ['email', 'Par email'],
   ['push', 'Notification push'],
+  ['inbox', "Dans l'app"],
 ];
 
 /** Ouverte par le lien d'un email, sans connexion. */

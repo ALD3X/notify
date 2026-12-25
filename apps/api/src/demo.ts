@@ -22,6 +22,8 @@ const templates = [
   ],
   ['boutique', 'order.shipped', 'push', 'Colis expédié', 'La commande {{numero}} est en route.'],
   ['boutique', 'cart.reminder', 'push', 'Votre panier vous attend', '{{articles}} articles sont toujours réservés.'],
+  ['boutique', 'order.paid', 'inbox', 'Commande confirmée', 'Nous préparons la commande {{numero}}.'],
+  ['boutique', 'order.shipped', 'inbox', 'Colis expédié', 'La commande {{numero}} est en route.'],
   ['agenda', 'reminder', 'push', '{{titre}}', 'Dans {{minutes}} minutes'],
   [
     'agenda',
@@ -92,6 +94,8 @@ export async function demo(db: Pool) {
       ('boutique', 'order.paid', 'email', 42, 0.003, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
       ('boutique', 'order.shipped', 'email', 34, 0.003, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
       ('boutique', 'order.shipped', 'push', 26, 0.004, 'The registration token is not a valid FCM registration token (messaging/invalid-argument)'),
+      ('boutique', 'order.paid', 'inbox', 42, 0, NULL),
+      ('boutique', 'order.shipped', 'inbox', 34, 0, NULL),
       ('boutique', 'cart.reminder', 'push', 7, 0.004, 'The registration token is not a valid FCM registration token (messaging/invalid-argument)'),
       ('agenda', 'reminder', 'push', 55, 0.004, 'clé APNs absente ou révoquée dans la console Firebase (messaging/third-party-auth-error)'),
       ('agenda', 'invitation', 'email', 9, 0.01, 'SendGrid 400 : Does not contain a valid address. (personalizations.0.to.0.email)'),
@@ -127,7 +131,7 @@ export async function demo(db: Pool) {
         ELSE 'sent'
       END AS status,
       -- Presque tous partent en une seconde, les autres après un nouvel essai
-      CASE WHEN random() < 0.985 THEN 0.25 - ln(1 - random()) * 0.7
+      CASE WHEN channel = 'inbox' THEN 0 WHEN random() < 0.985 THEN 0.25 - ln(1 - random()) * 0.7
         ELSE 5 + random() * 90 END AS delay
       FROM draws WHERE at < now()
     ),
@@ -140,7 +144,8 @@ export async function demo(db: Pool) {
     )
     INSERT INTO notifications
       (app_id, user_id, event, channel, idempotency_key, recipient, title, body, status, error,
-       attempts, created_at, sent_at, delivered_at, opened_at, clicked_at, rejected_at, reject_reason)
+       attempts, created_at, sent_at, delivered_at, opened_at, clicked_at, rejected_at, reject_reason,
+       read_at)
     SELECT app, user_id, event, channel, 'demo:' || gen_random_uuid(),
       CASE WHEN channel = 'email' AND day < 30 THEN user_id || '@exemple.fr' END, '', '', status,
       CASE status
@@ -155,7 +160,8 @@ export async function demo(db: Pool) {
       CASE WHEN fate >= 0.88 AND at + until_open * 1.05 < now() THEN at + until_open * 1.05 END,
       CASE WHEN fate < 0.012 THEN sent_at + interval '4 seconds' END,
       CASE WHEN fate < 0.007 THEN 'Invalid Address' WHEN fate < 0.009 THEN 'Mailbox Unavailable'
-        WHEN fate < 0.012 THEN 'Bounced Address' END
+        WHEN fate < 0.012 THEN 'Bounced Address' END,
+      CASE WHEN channel = 'inbox' AND at + until_open < now() AND random() < 0.7 THEN at + until_open END
     FROM tracked`,
     [timezone()],
   );

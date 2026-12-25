@@ -26,6 +26,10 @@ function describe(s: Send, timezone: string): { label: string; badge: string; de
   if (s.rejectedAt) {
     return { label: 'Rejeté', badge: 'badge warning', detail: rejectReason(s.rejectReason) };
   }
+  if (s.channel === 'inbox') {
+    const after = s.readAt && `Lu ${formatDuration(seconds(s.sentAt!, s.readAt))} après`;
+    return { label: s.readAt ? 'Lu' : 'Affiché', badge: 'badge success', detail: after };
+  }
   const label = s.complainedAt
     ? 'Signalé comme spam'
     : s.clickedAt

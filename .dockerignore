@@ -14,4 +14,5 @@
 **/.env*
 **/*.tsbuildinfo
 apps/*/test
+client/test
 apps/web/vitest.config.mts

@@ -74,7 +74,7 @@ export class LogService {
          n.send_at AS "sendAt", n.due_at AS "dueAt", ${PLANNED} AS planned,
          n.delivered_at AS "deliveredAt", n.opened_at AS "openedAt",
          n.clicked_at AS "clickedAt", n.complained_at AS "complainedAt",
-         n.rejected_at AS "rejectedAt", ${RESENDABLE} AS resendable
+         n.rejected_at AS "rejectedAt", n.read_at AS "readAt", ${RESENDABLE} AS resendable
        FROM notifications n
        WHERE ${MATCHES}
          AND ($7::uuid IS NULL OR (n.created_at, n.id) <

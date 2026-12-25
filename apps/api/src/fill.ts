@@ -6,7 +6,7 @@ import { blanks, escapeHtml, render } from './render.js';
 
 type Data = Record<string, unknown>;
 
-/** Un message avec ses {{variables}}. Un push n'a ni format ni bouton. */
+/** Un message avec ses {{variables}}. Seul un email a un format et un bouton. */
 export interface Template extends EmailContent {
   channel: Channel;
 }
@@ -16,7 +16,7 @@ export function fill({ channel, title, body, format, button, link }: Template, d
   return {
     title: render(title, data).replace(/\s+/g, ' '), // un objet d'email tient sur une ligne
     body:
-      channel === 'push'
+      channel !== 'email'
         ? render(body, data)
         : format === 'text'
           ? fillMarkup(body, data)

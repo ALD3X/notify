@@ -730,6 +730,21 @@ kubectl -n notify-accp create secret docker-registry ghcr --docker-server=ghcr.i
 l'adresse du dashboard. Si une app tourne hors du cluster, remplis aussi `api.host`. Si le
 dashboard n'est ouvert qu'en interne, remplis `public.host`.
 
+**Faut-il ouvrir le service sur internet ?** Pas pour envoyer. Des apps du même cluster appellent
+`http://notify-api.<namespace>:3100`, et l'API n'a aucune adresse publique tant que `api.host` est
+vide. Le reste dépend de ce que tu utilises :
+
+| Pour | Il faut |
+|---|---|
+| Envoyer des emails et des push | Une sortie vers internet : SendGrid, Google, Microsoft. Aucune entrée |
+| Ouvrir le dashboard | Une adresse que tes collègues joignent, même interne ou par VPN |
+| Se connecter avec le compte de l'entreprise | Rien de plus : c'est le navigateur qui fait l'aller-retour |
+| Savoir si un email est livré, ouvert ou rejeté | `public.host`, que SendGrid doit joindre |
+| Le lien « Se désinscrire » dans les emails | `public.host`, que tes clients doivent joindre |
+
+Avec un dashboard interne, le `ClusterIssuer` doit savoir délivrer un certificat sans que Let's Encrypt
+joigne cette adresse : une validation par DNS (DNS-01), ou l'autorité de certification de l'entreprise.
+
 **4. Dans GitHub**, onglet Settings du dépôt
 
 | Où | Nom | Valeur |

@@ -57,7 +57,7 @@ test('un jeton illisible ne gêne pas les envois', async (t) => {
 
 test('une clé refusée dit quoi corriger, et peut être réessayée', async () => {
   for (const [change, expected] of [
-    [{ tenant: 'autre.fr' }, /refuse la clé : cet annuaire n'existe pas\. Vérifiez l'ID de l'annuaire$/],
+    [{ tenant: 'autre.fr' }, /refuse le service : cet annuaire n'existe pas\. Vérifiez l'ID de l'annuaire$/],
     [{ clientId: 'autre' }, /l'inscription n'existe pas dans cet annuaire/],
     [{ secret: 'faux' }, /le secret est faux\. Copiez la colonne « Valeur »/],
   ]) {

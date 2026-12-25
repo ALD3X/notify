@@ -242,7 +242,9 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         key: 'microsoft-key',
         level: days > 7 ? 'warn' : 'error',
         title:
-          days > 0 ? 'La clé Microsoft 365 va bientôt expirer' : 'La clé Microsoft 365 a expiré',
+          days > 0
+            ? 'Le secret de Microsoft 365 va bientôt expirer'
+            : 'Le secret de Microsoft 365 a expiré',
         detail: `Date de fin : le ${date}. Créez un nouveau secret client chez Microsoft, puis déposez-le dans le dashboard, page Microsoft 365. Sans lui, les emails qui passent par Microsoft ne partiront plus.`,
       },
     ];

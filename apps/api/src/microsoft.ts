@@ -71,8 +71,8 @@ export async function requestToken({ tenant, clientId, secret }: Registration): 
   }
   const known = answer.error_codes?.map((code) => REFUSALS[code]).find(Boolean);
   const reason = known ?? answer.error_description?.split(/\s+Trace ID/)[0].slice(0, 300);
-  // Une clé se remplace dans le dashboard : les emails attendent la nouvelle, puis repartent.
-  throw new MailError(`${NAME} refuse la clé : ${reason ?? `réponse ${res.status}`}`, 'busy', {
+  // Un secret se remplace dans le dashboard : les emails attendent le nouveau, puis repartent.
+  throw new MailError(`${NAME} refuse le service : ${reason ?? `réponse ${res.status}`}`, 'busy', {
     status: res.status,
     setting: 'key',
   });

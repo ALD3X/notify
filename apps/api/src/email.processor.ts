@@ -163,7 +163,7 @@ const refusedByMicrosoft: Refusal = (n, message, setting) => {
       key: 'refused:microsoft',
       level: 'critical',
       title: 'Les emails ne partent plus par Microsoft 365',
-      detail: `${message}. Les emails qui passent par lui sont réessayés pendant 40 minutes environ : d'ici là, déposez une nouvelle clé dans le dashboard, page Microsoft 365.`,
+      detail: `${message}. Les emails qui passent par lui sont réessayés pendant 40 minutes environ : d'ici là, corrigez l'inscription dans le dashboard, page Microsoft 365.`,
     };
   }
   const check =

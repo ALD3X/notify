@@ -44,7 +44,7 @@ export function MailboxesStep({ microsoft, onBack, onNext }: Props) {
           group="scope"
           icon={Building2}
           name="Toutes les boîtes"
-          description="Plus rapide. Mais une clé volée permettrait d'écrire au nom de n'importe qui."
+          description="Plus rapide. Mais un secret volé permettrait d'écrire au nom de n'importe qui."
           checked={all}
           onChange={() => setAll(true)}
         />

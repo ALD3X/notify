@@ -243,7 +243,7 @@ test('une boîte refusée échoue tout de suite, et alerte sans la nommer', asyn
   assert.deepEqual(await problems(), [['app1', 'refused:mailbox', 'error']]);
 });
 
-test('une clé expirée fait attendre les emails jusqu’à la nouvelle', async () => {
+test('un secret expiré fait attendre les emails jusqu’au nouveau', async () => {
   await clearAlerts();
   microsoft.secret = 'nouveau~secret';
   microsoft.revoked.add(microsoft.tokens.at(-1).token);
@@ -258,7 +258,7 @@ test('une clé expirée fait attendre les emails jusqu’à la nouvelle', async 
 
   const renewed = { ...registration, secret: 'nouveau~secret' };
   assert.equal((await admin('PUT', '/microsoft', renewed)).status, 204);
-  assert.deepEqual(await problems(), [], 'réglée par la nouvelle clé');
+  assert.deepEqual(await problems(), [], 'réglée par le nouveau secret');
   assert.equal((await settled('patient')).email.status, 'sent');
 });
 
@@ -311,7 +311,7 @@ test('surveille la fin de la clé, et les boîtes qui ne suivent pas', async () 
   await expires(29, [[null, 'microsoft-key', 'warn']]);
   await expires(5, [[null, 'microsoft-key', 'error']]);
   await expires(-1, [[null, 'microsoft-key', 'error']]);
-  assert.equal((await openAlerts())[0].title, 'La clé Microsoft 365 a expiré');
+  assert.equal((await openAlerts())[0].title, 'Le secret de Microsoft 365 a expiré');
   const renewed = { ...registration, secret: 'nouveau~secret' };
   await admin('PUT', '/microsoft', renewed);
   assert.deepEqual(await problems(), []);

@@ -433,7 +433,7 @@ se répète ne fait qu'une alerte.
 
 | Dans les envois et le service | Niveau |
 |---|---|
-| SendGrid ou Microsoft refuse la clé du service, ou Redis ne répond plus | Critique |
+| SendGrid refuse la clé du service, Microsoft son secret, ou Redis ne répond plus | Critique |
 | Des messages attendent depuis 5 minutes et rien ne part | Critique |
 | Les 5 derniers emails, ou les 5 derniers push, d'une app ont échoué | Critique |
 | SendGrid ou Microsoft refuse une adresse d'envoi, ou Firebase refuse la clé d'une app | Erreur |

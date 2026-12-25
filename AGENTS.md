@@ -56,6 +56,9 @@ envoient et enregistrent le résultat.
 - **Date de départ** : `send_at` est la date que demande l'app, `due_at` celle où le message peut
   partir, horaires compris. BullMQ le garde jusque-là (`delay`), et `loadPending` vérifie encore
   l'heure au dernier moment. Les calculs d'horaires sont dans `schedule.ts`, en SQL.
+- **Email de secours** (`mail.ts`) : une panne de SendGrid fait passer les emails par `SMTP_URL`
+  pendant une minute. Une erreur propre à un email (adresse ou expéditeur refusé) ne change pas de
+  serveur. `notifications.via` et `error` disent lesquels sont partis ainsi, et pourquoi.
 - **App suspendue** (`apps.paused_at`) : `/notify` accepte et enregistre, sans mettre en file.
   `loadPending` ne rend rien pour elle. La reprise passe par `enqueueWaiting`.
 - **Erreurs** : `UnrecoverableError` arrête tout de suite, toute autre erreur est réessayée

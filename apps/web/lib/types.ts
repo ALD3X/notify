@@ -177,6 +177,8 @@ export interface Send {
   rejectReason: string | null;
   /** Lu dans la cloche. */
   readAt: string | null;
+  /** smtp : parti par le serveur de secours. error dit alors pourquoi. */
+  via: string | null;
   /** En échec, avec un contenu qui existe encore. */
   resendable: boolean;
 }

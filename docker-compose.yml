@@ -39,6 +39,7 @@ services:
       SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
       SENDGRID_API_URL: ${SENDGRID_API_URL:-}
       SENDGRID_WEBHOOK_KEY: ${SENDGRID_WEBHOOK_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
       # Clé de test. Mets la tienne dans .env avant de déposer une vraie clé Firebase.
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-Y2xlLWRlLXRlc3QtcG91ci1lc3NhaXMtZW4tbG9jYWw=}
       TIMEZONE: ${TIMEZONE:-Europe/Paris}

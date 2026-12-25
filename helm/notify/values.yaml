@@ -4,7 +4,7 @@ image:
   pullSecret: "" # à remplir si les images sont privées
 
 # Secrets envoyés par helm/secrets.sh (voir le README). La CI n'y touche pas.
-secretName: notify # DATABASE_URL, REDIS_URL, SENDGRID_API_KEY, SENDGRID_WEBHOOK_KEY, ENCRYPTION_KEY
+secretName: notify # DATABASE_URL, REDIS_URL, SENDGRID_API_KEY, ENCRYPTION_KEY... Modèle : env/api.env.example
 fcmSecretName: notify-fcm # facultatif : les clés Firebase en fichiers, si tu ne les déposes pas dans le dashboard
 
 env:

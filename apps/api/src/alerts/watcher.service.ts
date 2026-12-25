@@ -11,6 +11,7 @@ import type { Queue } from 'bullmq';
 import { Pool } from 'pg';
 import { alone, LOCKS } from '../db.js';
 import { READY_SINCE } from '../schedule.js';
+import { checkBackup } from '../smtp.js';
 import { STATS_DB } from '../stats-db.js';
 import { AlertsService, type Problem } from './alerts.service.js';
 
@@ -39,6 +40,8 @@ const MEASURED = [
   'redis',
   'bounces',
   'complaints',
+  'fallback',
+  'backup',
 ];
 
 /** Cherche les problèmes chaque minute, sans attendre qu'une personne regarde le dashboard. */
@@ -47,6 +50,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('alerts');
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
+  private backupChecked = 0;
   private readonly busiest = new Map<string, { count: number; until: number }>();
 
   constructor(
@@ -77,6 +81,8 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
         this.repeats(),
         this.silence(),
         this.rejections(),
+        this.fallback(),
+        this.backup(),
         this.redis(),
       ]);
       const problems = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
@@ -327,6 +333,48 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
     });
   }
 
+  /** SendGrid ne marche pas : les emails partent par le serveur de secours. */
+  private async fallback(): Promise<Problem[]> {
+    const { rows } = await this.statsDb.query<{ count: number; cause: string }>(
+      `SELECT count(*)::int AS count, mode() WITHIN GROUP (ORDER BY error) AS cause
+       FROM notifications
+       WHERE via IS NOT NULL AND error IS NOT NULL AND sent_at > now() - interval '5 minutes'`,
+    );
+    const [{ count, cause }] = rows;
+    if (!count) return [];
+    const key = cause.includes('SendGrid 401')
+      ? "Vérifiez SENDGRID_API_KEY, et le crédit d'envois du compte SendGrid."
+      : 'Le service réessaie SendGrid chaque minute.';
+    return [
+      {
+        app: null,
+        key: 'fallback',
+        level: 'error',
+        title: 'Les emails partent par le serveur de secours',
+        detail: `${count} en 5 minutes. Cause : ${cause}. ${key} Ces emails n'ont pas de suivi : ni livrés, ni ouverts.`,
+      },
+    ];
+  }
+
+  /** Un secours en panne ne se remarquerait que le jour où il doit servir. */
+  private async backup(): Promise<Problem[]> {
+    if (Date.now() < this.backupChecked + 60 * MINUTE) return [];
+    const problem = await checkBackup();
+    if (!problem) {
+      this.backupChecked = Date.now();
+      return [];
+    }
+    return [
+      {
+        app: null,
+        key: 'backup',
+        level: 'warn',
+        title: "Le serveur d'email de secours ne répond pas",
+        detail: `Si SendGrid tombe, les emails attendront son retour. Vérifiez SMTP_URL. Détail : ${problem}.`,
+      },
+    ];
+  }
+
   private async redis(): Promise<Problem[]> {
     // Sans Redis, une commande attend son retour au lieu d'échouer, d'où la limite de temps.
     const answer = this.queue.isPaused().then(() => null, (e: Error) => e.message);
@@ -361,7 +409,7 @@ export class AlertWatcher implements OnApplicationBootstrap, OnModuleDestroy {
          AND EXISTS (
            SELECT FROM notifications n
            WHERE n.sent_at > a.last_at AND n.created_at > a.last_at - interval '1 hour'
-             AND n.channel = split_part(a.key, ':', 2)
+             AND n.channel = split_part(a.key, ':', 2) AND n.via IS NULL
              AND (a.app_id IS NULL OR n.app_id = a.app_id))`,
     );
     // L'app demande de nouveau des envois.

@@ -23,8 +23,11 @@ export const adminDb = new pg.Pool({ connectionString: process.env.DATABASE_URL 
 export const dbName = `test_${randomUUID().replaceAll('-', '')}`;
 export const secrets = mkdtempSync(join(tmpdir(), 'notify-'));
 export const mails = []; // requêtes reçues par le faux SendGrid
-/** repaired : SendGrid accepte enfin l'expéditeur, pour les adresses « repare ». */
-export const fakes = { repaired: false };
+/**
+ * repaired : SendGrid accepte enfin l'expéditeur, pour les adresses « repare ».
+ * down : il est en panne, pour tout le monde.
+ */
+export const fakes = { repaired: false, down: false };
 export const pushes = []; // appels à Firebase
 export const checks = []; // envois à blanc, qui vérifient une clé déposée
 export const registered = []; // apps enregistrées dans les projets Firebase
@@ -38,6 +41,7 @@ const sendgrid = createServer(async (req, res) => {
   const to = mail.personalizations[0].to[0].email;
   mails.push({ ...mail, to, url: req.url, authorization: req.headers.authorization });
   const first = mails.filter((m) => m.to === to).length === 1;
+  if (fakes.down) return res.writeHead(503).end('en panne');
   const refuse = (message, field) =>
     res.writeHead(403).end(JSON.stringify({ errors: [{ message, field }] }));
 

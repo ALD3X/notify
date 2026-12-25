@@ -468,16 +468,23 @@ export class NotifyService {
     });
   }
 
-  async mark(id: string, status: Status, attempts: number, error?: string) {
+  /** via : le serveur de secours, si SendGrid n'a pas pris l'email. error dit alors pourquoi. */
+  async mark(
+    id: string,
+    status: Status,
+    attempts: number,
+    error?: string | null,
+    via?: string | null,
+  ) {
     // SendGrid peut confirmer la livraison pendant qu'on enregistre un échec, et une
     // personne abandonner un message pendant un essai. Un message parti le reste, et un
     // message abandonné ne repart pas.
     await this.db.query(
       `UPDATE notifications SET status = $2, error = $4,
-         attempts = GREATEST(attempts, $3),
+         attempts = GREATEST(attempts, $3), via = $5,
          sent_at = CASE WHEN $2 = 'sent' THEN now() ELSE sent_at END
        WHERE id = $1 AND (status = 'queued' OR $2 = 'sent' AND status <> 'sent')`,
-      [id, status, attempts, error ?? null],
+      [id, status, attempts, error ?? null, via ?? null],
     );
   }
 

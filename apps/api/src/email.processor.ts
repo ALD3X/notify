@@ -3,18 +3,24 @@ import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 import { AlertsService } from './alerts/alerts.service.js';
 import { compose, LOGO } from './email.js';
+import { type MailError, sendMail, type Sent } from './mail.js';
 import { type NotificationRow, NotifyService } from './notify.service.js';
 import { PreferencesService } from './preferences.service.js';
-import { sendMail, SendGridError } from './sendgrid.js';
 import { StyleService } from './style.service.js';
 
 interface EmailJob {
   id: string;
-  /** SendGrid a accepté l'email, il ne reste qu'à l'enregistrer. */
-  accepted?: boolean;
+  /** L'email est parti, il ne reste qu'à l'enregistrer. */
+  accepted?: Sent;
   /** Un essai est resté sans réponse : l'email est peut-être parti. */
   unconfirmed?: boolean;
 }
+
+/** Les messageries y prennent leur bouton « Se désinscrire ». */
+const unsubscribe = (page: string) => ({
+  'List-Unsubscribe': `<${page}/unsubscribe>`,
+  'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+});
 
 @Processor('email', { concurrency: 5 })
 export class EmailProcessor extends WorkerHost {
@@ -33,22 +39,23 @@ export class EmailProcessor extends WorkerHost {
     const n = await this.service.loadPending(job);
     if (!n) return;
 
+    let sent = job.data.accepted;
     if (process.env.DRY_RUN === 'true') {
       this.log.log(`[DRY_RUN] ${n.app_id} → ${n.recipient} : ${n.title}`);
-    } else if (!job.data.accepted) {
-      await this.send(job, n);
+    } else {
+      sent ??= await this.send(job, n);
     }
 
     try {
-      await this.service.mark(n.id, 'sent', job.attemptsMade + 1);
+      await this.service.mark(n.id, 'sent', job.attemptsMade + 1, sent?.cause, sent?.via);
     } catch (e) {
       // L'email est parti : le prochain essai ne refera que cette écriture.
-      await job.updateData({ ...job.data, accepted: true });
+      await job.updateData({ ...job.data, accepted: sent });
       throw e;
     }
   }
 
-  private async send(job: Job<EmailJob>, n: NotificationRow) {
+  private async send(job: Job<EmailJob>, n: NotificationRow): Promise<Sent> {
     const style = await this.style.get(n.app_id);
     const manage = n.optional
       ? await this.preferences.link(n.app_id, n.user_id, n.event)
@@ -59,7 +66,7 @@ export class EmailProcessor extends WorkerHost {
         ? await this.style.logo(n.app_id, style.logo.updatedAt)
         : null;
     try {
-      await sendMail({
+      return await sendMail({
         to: n.recipient!,
         from: style.from,
         replyTo: style.replyTo,
@@ -67,12 +74,12 @@ export class EmailProcessor extends WorkerHost {
         html,
         text,
         logo,
-        unsubscribe: manage && `${manage}/unsubscribe`,
+        headers: manage ? unsubscribe(manage) : undefined,
         category: n.app_id,
         notificationId: n.id,
       });
     } catch (e) {
-      const { message, failure, status } = e as SendGridError;
+      const { message, failure, status } = e as MailError;
       if (failure === 'unconfirmed') {
         // SendGrid n'a pas de clé anti-doublon. Sans réponse, on ne réessaie
         // qu'une fois : au pire, l'email arrive en deux exemplaires.

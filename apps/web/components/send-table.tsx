@@ -45,6 +45,7 @@ function describe(s: Send, timezone: string): { label: string; badge: string; de
     s.sentAt &&
       `${s.queuedAt ? 'Renvoyé, parti' : 'Parti'} en ${formatDuration(seconds(ready, s.sentAt))}`,
     s.attempts > 1 && `au ${s.attempts}e essai`,
+    s.via && `par le serveur de secours${s.error ? ` (${s.error})` : ''}`,
     s.openedAt && `ouvert ${formatDuration(seconds(s.createdAt, s.openedAt))} après`,
   ];
   return {

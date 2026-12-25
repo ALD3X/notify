@@ -39,7 +39,7 @@ function setup({ data = {}, row = pending } = {}) {
   };
   const service = {
     loadPending: async () => row,
-    mark: async (...args) => marks.push(args),
+    mark: async (id, status, attempts) => marks.push([id, status, attempts]),
   };
   const found = async (problem) => alerts.push(problem);
   return { job, marks, alerts, run: () => new EmailProcessor(service, styles, {}, { found }).process(job) };

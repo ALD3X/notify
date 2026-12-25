@@ -343,7 +343,9 @@ se répète ne fait qu'une alerte.
 | 10 % d'échecs ou plus en 15 minutes, à partir de 5 échecs | Erreur |
 | 10 emails rejetés ou plus en 24 heures, soit au moins 5 % | Avertissement, puis Erreur à 10 % |
 | 3 emails ou plus signalés comme spam en 24 heures, soit au moins 0,3 % | Avertissement |
+| SendGrid ne marche plus, les emails partent par le serveur de secours | Erreur |
 | Des messages attendent depuis 15 minutes, mais d'autres partent encore | Avertissement |
+| Le serveur d'email de secours ne répond pas | Avertissement |
 | Les envois d'une app sont suspendus depuis plus d'une heure, et des messages attendent | Avertissement |
 
 | Dans ce que demande une app | Niveau |
@@ -400,8 +402,8 @@ toutes. Au départ, une seule règle : les erreurs, pour les administrateurs.
   `POST` un JSON `{ alerts: [{ id, event, app, level, title, detail, count, openedAt, resolvedAt,
   resolvedBy, url }] }`, où `event` vaut `opened`, `raised`, `reminder` ou `resolved`.
 
-Prévois deux moyens différents pour les alertes graves : si SendGrid tombe, un email d'alerte ne
-part pas non plus. Une même destination reçoit un message par minute au plus, qui réunit toutes
+Prévois deux moyens différents pour les alertes graves : si SendGrid tombe et que tu n'as pas de
+serveur de secours, un email d'alerte ne part pas non plus. Une même destination reçoit un message par minute au plus, qui réunit toutes
 les alertes de cette minute.
 
 **Et si le service lui-même s'arrête ?** Il ne peut pas te le dire. Mets dans `HEARTBEAT_URL`
@@ -415,6 +417,7 @@ qui te prévient quand l'appel ne vient plus.
 |---|---|---|---|
 | Clé d'accès au service | une ou plusieurs par app | Dashboard, « Accès et réglages » | Non, elle se révoque |
 | Clé SendGrid | une pour tout le service | Variable `SENDGRID_API_KEY` | Non |
+| Serveur d'email de secours | un pour tout le service | Variable `SMTP_URL` | Selon ce serveur |
 | Domaine d'envoi des emails (SPF, DKIM) | un par domaine | DNS du domaine, authentifié dans SendGrid | Non |
 | Clé Firebase (`.json`) | une par projet Firebase | Assistant du dashboard | Non |
 | Clé Web Push, pour le navigateur | une par projet Firebase | Console Firebase, puis sa partie publique dans l'assistant | Non |
@@ -426,6 +429,16 @@ qui te prévient quand l'appel ne vient plus.
 **Emails.** Dans SendGrid, crée une clé limitée à « Mail Send », puis authentifie le domaine
 de chaque expéditeur (Settings, Sender Authentication) : il donne les enregistrements DNS à
 ajouter. Les statistiques SendGrid se filtrent par app, grâce à la catégorie du même nom.
+
+**Un secours pour les emails.** Si SendGrid tombe, ou refuse la clé, les emails peuvent partir par un
+autre serveur : mets son adresse dans `SMTP_URL`, par exemple
+`smtps://utilisateur:motdepasse@smtp.exemple.fr`. Les caractères spéciaux du mot de passe s'y
+écrivent encodés, comme `%40` pour `@`. Ce serveur doit avoir le droit d'envoyer pour les domaines
+de tes expéditeurs (SPF, DKIM), sinon ces emails finissent en indésirables.
+
+Le service passe par lui dès la première panne, réessaie SendGrid chaque minute, et ouvre une
+alerte. Il se connecte aussi à ce serveur une fois par heure, pour te prévenir s'il ne répond plus.
+Les alertes par email en profitent aussi. Ces envois n'ont pas de suivi : ni livrés, ni ouverts.
 
 **Suivre les emails après l'envoi.** Sans cette étape, le dashboard sait seulement que
 SendGrid a accepté l'email. Avec elle, il montre aussi ceux qui sont livrés, ouverts,
@@ -631,6 +644,7 @@ ne sont jamais exposées par le chart Helm.
 | `DATABASE_URL`, `REDIS_URL` | Connexions | obligatoires |
 | `SENDGRID_API_KEY` | Envoi des emails | |
 | `SENDGRID_API_URL` | `https://api.eu.sendgrid.com` pour un sous-compte UE | `https://api.sendgrid.com` |
+| `SMTP_URL` | Serveur d'email de secours, si SendGrid tombe | |
 | `SENDGRID_WEBHOOK_KEY` | Clé publique du webhook, pour suivre les emails | |
 | `DRY_RUN` | `true` : rien n'est envoyé | `false` |
 | `ENCRYPTION_KEY` | Chiffre les clés Firebase et les adresses des salons d'alerte | |

@@ -47,6 +47,7 @@ import {
 import { PreferencesService } from './preferences.service.js';
 import { PushProcessor } from './push.processor.js';
 import { SendGridWebhookController } from './sendgrid-webhook.controller.js';
+import { closeBackup } from './smtp.js';
 import { STATS_DB } from './stats-db.js';
 import { StyleService } from './style.service.js';
 import { TrackingService } from './tracking.service.js';
@@ -141,6 +142,7 @@ export class AppModule implements OnApplicationShutdown {
 
   // Dernière étape de l'arrêt : les jobs en cours sont déjà terminés.
   async onApplicationShutdown() {
+    closeBackup();
     await Promise.all([this.db.end(), this.statsDb.end()]);
   }
 }

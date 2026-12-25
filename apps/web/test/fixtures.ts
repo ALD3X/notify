@@ -24,6 +24,7 @@ export const send: Send = {
   rejectedAt: null,
   rejectReason: null,
   readAt: null,
+  via: null,
   resendable: false,
 };
 

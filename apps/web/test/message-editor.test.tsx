@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { MessageEditor } from '@/components/message-editor';
@@ -20,6 +20,8 @@ vi.mock('@/lib/app-actions', () => ({
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' });
+/** Changer les propriétés pendant un enregistrement perdrait parfois la mise à jour. */
+const finished = () => waitFor(() => expect(saveButton().disabled).toBe(false));
 const props = {
   app: 'boutique',
   sender: 'Ma Boutique',
@@ -152,6 +154,7 @@ test("un message urgent peut ignorer les horaires de l'app, si elle en a", async
   await userEvent.click(screen.getByLabelText('Envoyer à toute heure'));
   await userEvent.click(saveButton());
   expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({ anytime: true });
+  await finished();
   rerender(<MessageEditor {...props} hours={null} message={message} />);
   expect(screen.queryByLabelText('Envoyer à toute heure')).toBeNull();
 });
@@ -183,6 +186,7 @@ test("un message facultatif a besoin d'un nom, celui que voient les personnes", 
   fill('Nom affiché aux personnes', ' Suivi de colis ');
   await userEvent.click(saveButton());
   expect(vi.mocked(saveMessage).mock.lastCall?.[2]).toMatchObject({ label: 'Suivi de colis' });
+  await finished();
   rerender(<MessageEditor {...props} canUnsubscribe={false} message={message} />);
   // L'enregistrement précédent peut finir juste après : le texte arrive alors avec lui.
   expect(await screen.findByText(/l'email part sans lien pour se désinscrire/)).toBeTruthy();
